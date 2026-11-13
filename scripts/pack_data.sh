@@ -18,8 +18,8 @@
 #   ./scripts/pack_data.sh 192.168.2.2
 #   ./scripts/pack_data.sh 192.168.2.2 hs40 /volume1/docker/health-system
 #
-# 注：脚本内 scp 走默认 22 端口；若 NAS SSH 端口为 222，请用
-#     File Station / SMB 传输，或手工 `scp -P 222 ...`。
+# 注：NAS SSH 端口现为 22（默认端口），脚本内 scp 无需 -P 指定；
+#     若端口再次变更，请用 File Station / SMB 传输，或手工 `scp -P <port> ...`。
 # 打包后 NAS 侧操作见 README.md「部署」章节（现行单容器 ghcr.io 方案）。
 # ============================================================
 set -euo pipefail
@@ -112,7 +112,7 @@ else
   ✅ 打包完成（未指定 NAS 主机，故未传输）。
   下一步（任选其一传输）：
     ① 重新带上主机名（推荐）：./scripts/pack_data.sh <nas_host>
-    ② 手工 scp：scp -P 222 ${TARBALL} hs40@<NAS-IP>:${NAS_DIR}/
+    ② 手工 scp：scp ${TARBALL} hs40@<NAS-IP>:${NAS_DIR}/
     ③ File Station / SMB 拖拽：把 ${TARBALL} 传到 ${NAS_DIR}/ 后按 README 部署章节解压
 EOF
 fi

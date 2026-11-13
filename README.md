@@ -284,19 +284,19 @@ HS_TAG=v3.1.0 bash nas_deploy_single.sh
 > 明细改由 23:30 调度 job + 上传时就地补 gz 保障）。但**「脚本不进镜像、发版必须
 > 同步宿主」这条交付规则持续有效** —— 下面这段同步步骤仍然必做。
 
-同步与校验（开发机 → NAS，端口 222，账户 `hs40`）：
+同步与校验（开发机 → NAS，端口 22，账户 `hs40`）：
 
 ```bash
 # 1. 备份宿主旧版
-ssh -p 222 hs40@192.168.2.2 \
+ssh -p 22 hs40@192.168.2.2 \
   'cp /volume1/docker/health-system/nas_deploy_single.sh \
       /volume1/docker/health-system/nas_deploy_single.sh.bak'
 # 2. 同步新版并去掉 CRLF（避免 Windows 换行导致 bash 执行异常）
 tr -d '\r' < deploy/nas_deploy_single.sh | \
-  ssh -p 222 hs40@192.168.2.2 \
+  ssh -p 22 hs40@192.168.2.2 \
   'cat > /volume1/docker/health-system/nas_deploy_single.sh'
 # 3. 远端校验语法 + 双端比对 sha256（一致即说明同步完整，不依赖脚本内特定版本字样）
-ssh -p 222 hs40@192.168.2.2 \
+ssh -p 22 hs40@192.168.2.2 \
   'bash -n /volume1/docker/health-system/nas_deploy_single.sh && \
    sha256sum /volume1/docker/health-system/nas_deploy_single.sh'
 sha256sum deploy/nas_deploy_single.sh
