@@ -3,19 +3,13 @@
 用法::
 
     # 只读：用当前阈值跑一遍，看基线优先级分布
-    python -m app.domain.calibration_cli
+    python -m app.orchestrator.calibration_cli
 
     # 对照：ACWR_HIGH 从 1.5 调到 1.45，看有多少天换优先级
-    python -m app.domain.calibration_cli --set P1-LOAD-HRV.acwr_high=1.45
+    python -m app.orchestrator.calibration_cli --set P1-LOAD-HRV.acwr_high=1.45
 
-    # 多组候选并存比较
-    python -m app.domain.calibration_cli --set P1-LOAD-HRV.acwr_high=1.45
-    python -m app.domain.calibration_cli --set P1-LOAD-HRV.acwr_high=1.45 \\
-                                           --set P2-LOAD.acwr_high=1.25
-
-    # 读候选阈值数据文件（A.5.2 剩余）：文件格式与运行时生效的
-    # data/rule_thresholds.json 一致，可以先在这里验证，再拿去部署
-    python -m app.domain.calibration_cli --file ../data/rule_thresholds.json
+    # 读候选阈值数据文件（与运行时 data/rule_thresholds.json 同格式）
+    python -m app.orchestrator.calibration_cli --file ../data/rule_thresholds.json
 
 只读：不写库、不改全局规则集、不产生策略版本。输出 JSON 便于存档对比。
 """
@@ -30,7 +24,7 @@ from sqlmodel import Session
 
 from app.db.session import engine
 from app.domain import rule_registry as rr
-from app.domain.calibration import calibrate
+from app.services.calibration_service import calibrate
 
 
 def _parse_override(text: str) -> tuple[str, str, float]:

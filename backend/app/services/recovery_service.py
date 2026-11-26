@@ -20,13 +20,13 @@ from sqlmodel import Session, select
 from app.config import Settings
 from app.db.models import FaultRecoveryTaskRow
 from app.domain.fault_classifier import RECOVERY_STEPS, classify_fault, needs_user_confirm
-from app.domain.strategy_replay import load_metrics_available, replay_history
 from app.domain.strategy_validator import (
     BOUNDARY_CASES,
     DEPENDENCIES,
     validate_strategy,
 )
 from app.schemas.domain import FaultRecoveryTask
+from app.services.strategy_replay import load_metrics_available, replay_history
 from app.storage.strategy_store import StrategyVersionStore
 
 

@@ -13,8 +13,8 @@ from sqlmodel import Session
 from app.config import Settings
 from app.domain.baseline import with_thresholds
 from app.domain.environment_rules import evaluate_environment
-from app.domain.report_link import build_strategy_link
 from app.domain.season_policy import build_season_policy
+from app.services.report_link import build_strategy_link
 from app.storage.environment_store import get_environment
 
 

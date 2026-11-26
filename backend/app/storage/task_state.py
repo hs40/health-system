@@ -15,17 +15,24 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from pathlib import Path
 
 from sqlmodel import Session, select
 
 from app.db.models import TaskRunRow
 from app.schemas.domain import TaskError
-from app.schemas.enums import TaskStatus, TaskType
+from app.schemas.enums import AuditCategory, ErrorCode, TaskStatus, TaskType
+from app.storage.audit_store import record as audit
 
 # 可安全重试的状态（外部未产生副作用或已确认可重放）
 SAFE_RETRY_STATUSES = {TaskStatus.FAILED, TaskStatus.RETRY}
 # 严禁盲目重发的状态（需先回读核对外部真实结果）
 GUARDED_STATUSES = {TaskStatus.UNKNOWN}
+
+# 重算任务执行中判定口径（原在 recompute_service，下沉至此消除 daily_report ↔ recompute 循环导入）
+RECOMPUTE_TYPE = TaskType.RECOMPUTE.value
+RUNNING_STATUSES = {TaskStatus.RETRY.value}
+STALE_TASK_AFTER = dt.timedelta(hours=6)
 
 
 def new_id() -> str:
@@ -113,3 +120,58 @@ def may_retry(session: Session, idempotency_key: str) -> tuple[bool, str]:
     if status in SAFE_RETRY_STATUSES or status == TaskStatus.PARTIAL:
         return True, "可安全重试"
     return False, f"状态 {status.value} 不可重试"
+
+
+def running_recompute_task(session: Session) -> TaskRunRow | None:
+    """当前是否有重算任务在执行中（纯读，不回收僵尸）。"""
+    return session.exec(
+        select(TaskRunRow)
+        .where(
+            TaskRunRow.task_type == RECOMPUTE_TYPE,
+            TaskRunRow.status.in_(sorted(RUNNING_STATUSES)),  # type: ignore[attr-defined]
+        )
+        .order_by(TaskRunRow.started_at.desc())  # type: ignore[attr-defined]
+    ).first()
+
+
+def blocking_recompute_task(
+    session: Session,
+    *,
+    audit_dir: Path | None = None,
+    stale_after: dt.timedelta = STALE_TASK_AFTER,
+) -> TaskRunRow | None:
+    """日报闸门与变更登记共用的「重算执行中」判定：先收割僵尸再返回。"""
+    running = running_recompute_task(session)
+    if running is None:
+        return None
+    if dt.datetime.now() - running.started_at < stale_after:
+        return running
+
+    session.rollback()
+    age_h = (dt.datetime.now() - running.started_at).total_seconds() / 3600.0
+    message = (
+        f"重算任务启动 {age_h:.1f} 小时后仍无终态，判定进程已死，"
+        f"按僵尸任务终止（checkpoint={running.checkpoint}）"
+    )
+    finish(
+        session,
+        running.id,
+        TaskStatus.FAILED,
+        error=TaskError(code=ErrorCode.EXTERNAL_TIMEOUT.value, message=message),
+    )
+    if audit_dir is None:
+        from app.config import get_settings
+
+        audit_dir = get_settings().audit_dir
+    audit(
+        session,
+        AuditCategory.TASK,
+        ref=running.id,
+        detail={
+            "reason": "stale_recompute",
+            "age_hours": round(age_h, 2),
+            "checkpoint": running.checkpoint,
+        },
+        audit_dir=audit_dir,
+    )
+    return None

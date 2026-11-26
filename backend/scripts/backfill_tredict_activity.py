@@ -54,7 +54,8 @@ from app.domain.matching import (  # noqa: E402
     summarize,
     unmatched_garmin,
 )
-from app.domain.tredict_sync import (  # noqa: E402
+from app.storage.activity_source import load_activities  # noqa: E402
+from app.storage.tredict_store import (  # noqa: E402
     ACTIVITY_DIR,
     ENTITY,
     LIST_PATH,
@@ -66,7 +67,6 @@ from app.domain.tredict_sync import (  # noqa: E402
     upsert_rows,
     write_if_absent,
 )
-from app.storage.activity_source import load_activities  # noqa: E402
 
 MANIFEST_PATH = RAW_DIR / "asset_manifest.json"
 REPORT_PATH = RAW_DIR / "_match_report.json"

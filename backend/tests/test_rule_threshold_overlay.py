@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 
 from app.domain import rule_registry as rr
-from app.domain.calibration import calibrate
-from app.domain.calibration_cli import main as cli_main
+from app.orchestrator.calibration_cli import main as cli_main
+from app.services.calibration_service import calibrate
 
 
 @pytest.fixture(autouse=True)

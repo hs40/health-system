@@ -32,7 +32,7 @@ from app.config import Settings
 from app.db.models import TredictGeneratedRow
 from app.domain import load as load_domain
 from app.domain.load import validation as val
-from app.storage.activity_source import load_activities
+from app.storage.activity_source import load_activities, load_laps
 from app.storage.standard_store import load_standard_range
 
 _POWER_KEYS = ("avgPower", "averagePower")
@@ -102,13 +102,28 @@ def _weights_by_day(
     return out
 
 
-def _activity_load(payload: dict, day: dt.date, *, weight: float | None) -> float | None:
+def _activity_load(
+    payload: dict,
+    day: dt.date,
+    *,
+    weight: float | None,
+    raw_root: Path | None = None,
+) -> float | None:
     """单条活动的项目负荷（标准化 0–100 分值）；不可计算返回 ``None``。
 
-    与生产链路走**同一个** ``compute_day``（内部 TRIMP/volume + 标准化），
+    与生产链路走**同一个** ``compute_day``（含 FIT 圈分段 + 标准化），
     不另写一套公式 —— 否则验证的就不是生产口径。
     """
-    daily = load_domain.compute_day([payload], day, body_weight_kg=weight)
+    laps_by_activity = None
+    aid = payload.get("activityId")
+    if raw_root is not None and aid is not None:
+        laps_by_activity = {str(aid): load_laps(raw_root, str(aid))}
+    daily = load_domain.compute_day(
+        [payload],
+        day,
+        body_weight_kg=weight,
+        laps_by_activity=laps_by_activity,
+    )
     for c in daily.contributions:
         if c.computed:
             return float(c.score)
@@ -143,8 +158,8 @@ def collect_samples(
     ``info`` 记录可披露的配对情况：``activities`` / ``paired`` / ``no_load`` /
     ``unmatched_days`` / ``days``。
     """
-    _ = settings  # 当前不依赖外部连接；保留签名以便将来接入在线补数
-    acts = _group_by_day(Path(settings.raw_data_dir) / "garmin", start, end)
+    raw_root = Path(settings.raw_data_dir) / "garmin"
+    acts = _group_by_day(raw_root, start, end)
     if not acts:
         return [], {"activities": 0, "paired": 0, "no_load": 0, "unmatched_days": 0, "days": 0}
 
@@ -163,7 +178,7 @@ def collect_samples(
             stats["unmatched_days"] += 1
 
         for idx, (aid, _started, sport, payload) in enumerate(items):
-            load = _activity_load(payload, day, weight=weights.get(day))
+            load = _activity_load(payload, day, weight=weights.get(day), raw_root=raw_root)
             if load is None:
                 stats["no_load"] += 1
                 continue

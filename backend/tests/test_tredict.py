@@ -311,7 +311,7 @@ def test_fetch_activity_detail_can_opt_out_of_extra_values(monkeypatch):
 def test_fetch_details_pulls_new_ids_with_extra_values(monkeypatch, tmp_path):
     """fetch_details 拉新 id 必须走 extra_values=True（显式传或默认值均可）。"""
     from app.config import Settings
-    from app.domain import tredict_sync as ts
+    from app.storage import tredict_store as ts
 
     calls: list[tuple[str, bool]] = []
 
@@ -341,7 +341,7 @@ def test_fetch_details_pulls_new_ids_with_extra_values(monkeypatch, tmp_path):
 # S2b：raw append-only 的 refresh 覆盖语义（历史详情重拉依赖它）
 # ------------------------------------------------------------
 def test_write_if_absent_refresh_overwrites_changed_content(tmp_path):
-    from app.domain.tredict_sync import write_if_absent
+    from app.storage.tredict_store import write_if_absent
 
     p = tmp_path / "a.json"
     write_if_absent(p, {"summary": {"duration": 100}}, refresh=False)
@@ -358,7 +358,7 @@ def test_write_if_absent_without_refresh_refuses_overwrite(tmp_path):
     """未显式 refresh 而内容已变 → 报错，绝不静默覆盖历史证据。"""
     import pytest
 
-    from app.domain.tredict_sync import write_if_absent
+    from app.storage.tredict_store import write_if_absent
 
     p = tmp_path / "a.json"
     write_if_absent(p, {"v": 1}, refresh=False)
@@ -367,7 +367,7 @@ def test_write_if_absent_without_refresh_refuses_overwrite(tmp_path):
 
 
 def test_write_if_absent_skips_identical_content(tmp_path):
-    from app.domain.tredict_sync import write_if_absent
+    from app.storage.tredict_store import write_if_absent
 
     p = tmp_path / "a.json"
     _, fresh1 = write_if_absent(p, {"v": 1}, refresh=False)

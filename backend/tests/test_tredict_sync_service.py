@@ -63,7 +63,7 @@ class FakeTredict:
     def fetch_health(self):
         return self.health
 
-    def _post_batch(self, url, key, records):
+    def post_batch(self, url, key, records):
         self.post_batches.append((url, key, list(records)))
         return {"ok": len(records), "fail": 0, "errors": []}
 

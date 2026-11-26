@@ -1,24 +1,16 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
-import type { AuditEvent, HealthResponse, TaskRun } from '../api/types'
+import type { AuditEvent, HealthResponse, SyncStatusResponse, TaskRun } from '../api/types'
 import { Page, Section } from '../components/ui/layout'
 import { DateNav } from '../components/ui/DateNav'
 import { TierNav } from '../components/ui/TierNav'
 import { StatusPill } from '../components/Badges'
+import { todayISO } from '../lib/date'
 
 function fmt(ts?: string | null): string {
   if (!ts) return '—'
   return new Date(ts).toLocaleString('zh-CN', { hour12: false })
-}
-
-/** 数据同步状态（§8 运维：本地覆盖 + 最近校验）。 */
-interface SyncStatus {
-  generated_at: string
-  datasets: Record<string, { files: number; latest: string }>
-  tredict_activity_mirror: number
-  sync_ledger: { rows: number; failed: number }
-  last_verification: { report: string; generated_at?: string; diff?: number } | null
 }
 
 interface SyncResponse {
@@ -35,7 +27,7 @@ interface SyncResponse {
 
 export default function OpsPage({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient()
-  const [day, setDay] = useState<string>(new Date().toISOString().slice(0, 10))
+  const [day, setDay] = useState<string>(todayISO())
   const [message, setMessage] = useState<string | null>(null)
 
   const health = useQuery<HealthResponse, ApiError>({
@@ -51,9 +43,9 @@ export default function OpsPage({ embedded = false }: { embedded?: boolean }) {
     queryKey: ['audit'],
     queryFn: () => api.get<{ events: AuditEvent[] }>('/api/ops/audit?limit=50'),
   })
-  const syncStatus = useQuery<SyncStatus, ApiError>({
+  const syncStatus = useQuery<SyncStatusResponse, ApiError>({
     queryKey: ['syncStatus'],
-    queryFn: () => api.get<SyncStatus>('/api/ops/sync-status'),
+    queryFn: () => api.get<SyncStatusResponse>('/api/ops/sync-status'),
     refetchInterval: 30000,
   })
 
@@ -162,13 +154,13 @@ export default function OpsPage({ embedded = false }: { embedded?: boolean }) {
                   <span>Tredict 活动镜像 {syncStatus.data.tredict_activity_mirror} 条</span>
                   <span>
                     同步账本 {syncStatus.data.sync_ledger.rows} 行 · 失败{' '}
-                    <span className={syncStatus.data.sync_ledger.failed > 0 ? 'text-risk-high' : ''}>
+                    <span className={syncStatus.data.sync_ledger.failed > 0 ? 'hs-text-p1' : ''}>
                       {syncStatus.data.sync_ledger.failed}
                     </span>
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-1 md:grid-cols-3">
-                  {Object.entries(syncStatus.data.datasets).map(([name, v]) => (
+                  {Object.entries(syncStatus.data.datasets ?? {}).map(([name, v]) => (
                     <div key={name} className="flex justify-between text-xs hs-text-2">
                       <span>{name}</span>
                       <span className="hs-text-3">

@@ -11,11 +11,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session, select
 
+from app.config import Settings
+from app.db.models import SyncLedgerRow, TredictActivityRow
 from app.schemas.enums import MessageCategory, MessageImportance
 from app.services.notify_service import send_message
 
@@ -81,4 +84,36 @@ def build_sync_status(raw_root: Path) -> dict[str, Any]:
     }
 
 
-__all__ = ["REF_TYPE", "build_sync_status", "verification_message"]
+def get_full_sync_status(session: Session, settings: Settings) -> dict[str, Any]:
+    """完整运维台同步状态（本地 raw 覆盖 + Tredict 镜像 + 账本 + 最近云端校验）。"""
+    raw_root = Path(settings.raw_data_dir) / "garmin"
+    status = build_sync_status(raw_root)
+
+    with_mirror = len(session.exec(select(TredictActivityRow)).all())
+    ledger = session.exec(select(SyncLedgerRow)).all()
+    fail_states = ("mismatch", "missing_local", "missing_remote")
+    status["tredict_activity_mirror"] = with_mirror
+    status["sync_ledger"] = {
+        "rows": len(ledger),
+        "failed": sum(1 for r in ledger if r.state in fail_states),
+    }
+
+    audit_dir = Path(settings.audit_dir)
+    reports = sorted(audit_dir.glob("cloud-verify-*.json")) if audit_dir.exists() else []
+    if reports:
+        latest = reports[-1]
+        try:
+            data = json.loads(latest.read_text(encoding="utf-8"))
+            status["last_verification"] = {
+                "report": latest.name,
+                "generated_at": data.get("generated_at"),
+                "diff": data.get("diff"),
+            }
+        except Exception:  # noqa: BLE001 — 报告损坏不应让运维台挂掉
+            status["last_verification"] = {"report": latest.name, "error": "unreadable"}
+    else:
+        status["last_verification"] = None
+    return status
+
+
+__all__ = ["REF_TYPE", "build_sync_status", "get_full_sync_status", "verification_message"]

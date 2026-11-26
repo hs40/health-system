@@ -15,7 +15,7 @@
 历史报告若要重算（数据修正触发），必须标注 ``is_recalculation=True``，
 **不得伪装成当时生成的原始报告**。
 
-本模块为纯逻辑 + 只读查询，供 report_service / plan_service 组装关联块。
+本模块负责只读查询与关联块组装，供 report_service / plan_service 调用。
 """
 
 from __future__ import annotations
@@ -40,18 +40,7 @@ def build_strategy_link(
     is_recalculation: bool = False,
     recalc_of_generated_at: dt.datetime | None = None,
 ) -> dict:
-    """组装报告与策略版本的关联块（§11.1）。
-
-    :param session: 数据库会话（只读当前 active 策略）。
-    :param report_generated_at: 报告生成时间。
-    :param data_range: (起, 止) 数据范围（含端点）。
-    :param rule_version: 计算规则版本（如 ``candidate-0.1.0``）。
-    :param model_version: 模型版本（如 LLM 模型标识；无则空串）。
-    :param risk_state: 报告生成时的风险状态（如 ``normal``/``high``）。
-    :param strategy_type: 策略类型（默认 season）。
-    :param is_recalculation: 是否历史回顾性重算（§11.5）。
-    :param recalc_of_generated_at: 若为重算，原报告的生成时间（用于溯源；不得伪装成原报告）。
-    """
+    """组装报告与策略版本的关联块（§11.1）。"""
     store = StrategyVersionStore(session)
     active = store.get_active(strategy_type=strategy_type)
     start, end = data_range
@@ -88,7 +77,6 @@ def linkage_complete(link: dict) -> bool:
     )
     if not all(k in link for k in required):
         return False
-    # 有 strategy_status 就必须有版本标识
     if link.get("strategy_status"):
         return bool(link.get("strategy_version_id") and link.get("strategy_version_number"))
     return True

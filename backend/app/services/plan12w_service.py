@@ -94,8 +94,18 @@ def generate_plan12w(
     plan.strategy = strategy_link(
         session, settings, start, start + dt.timedelta(days=7 * PLAN12W_WEEKS - 1)
     )
+    existing = session.exec(
+        select(Plan12WeekRow)
+        .where(Plan12WeekRow.start_date == start)
+        .order_by(Plan12WeekRow.version.desc())  # type: ignore[attr-defined]
+    ).first()
+    next_version = (existing.version + 1) if existing is not None else 1
     session.add(
-        Plan12WeekRow(start_date=start, payload=plan.model_dump(mode="json"), version=1)
+        Plan12WeekRow(
+            start_date=start,
+            payload=plan.model_dump(mode="json"),
+            version=next_version,
+        )
     )
     session.commit()
     audit(

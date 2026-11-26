@@ -113,7 +113,7 @@ def tredict_local_section() -> dict[str, Any]:
 
     from app.db.models import TredictActivityRow
     from app.db.session import session_scope
-    from app.domain import tredict_generated as gen
+    from app.storage import tredict_store as gen
 
     with session_scope() as s:
         acts = s.exec(select(TredictActivityRow)).all()
@@ -297,7 +297,7 @@ def render(garmin: dict, tredict: dict, upload: dict, sync: dict) -> str:
     )
     L.append("")
     gen = tredict["generated"]
-    from app.domain.tredict_generated import PULLED_ENTITIES
+    from app.storage.tredict_store import PULLED_ENTITIES
 
     L.append("**Tredict 自生成数据**（`tredict_generated`）")
     L.append("")

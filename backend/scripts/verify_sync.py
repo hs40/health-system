@@ -65,13 +65,13 @@ from app.domain.verify import (  # noqa: E402
     CheckResult,
     check_standard_daily,
     check_tredict_activity,
-    code_fingerprint,
     compare_online_garmin,
     compare_online_health,
     compare_online_tredict,
     exit_code,
     summarize,
 )
+from app.services.verify_service import code_fingerprint  # noqa: E402
 
 RAW = ROOT / "data" / "raw"
 GARMIN_RAW = RAW / "garmin"

@@ -32,14 +32,10 @@ from app.services import report_service
 from app.storage import task_state
 from app.storage.audit_store import record as audit
 
-# 任务类型与状态口径
-RECOMPUTE_TYPE = TaskType.RECOMPUTE.value
-# 「执行中」= 未结束：状态机中执行中的行仍是 retry（begin 写入，finish 才落终态）
-RUNNING_STATUSES = {TaskStatus.RETRY.value}
-# 僵尸判定阈值：单步执行受 daily_sync.STEP_TIMEOUT_SEC=3600s 封顶，
-# 超过 6h 仍「执行中」只可能是进程已死（崩溃 / 被 kill / 断电）——必须收割，
-# 否则它会按 Q4 永久挡住当天日报，也让后续重算全部合并进一个死任务。
-STALE_TASK_AFTER = dt.timedelta(hours=6)
+# 任务类型与状态口径（权威定义在 storage/task_state.py，此处透出保持兼容）
+RECOMPUTE_TYPE = task_state.RECOMPUTE_TYPE
+RUNNING_STATUSES = task_state.RUNNING_STATUSES
+STALE_TASK_AFTER = task_state.STALE_TASK_AFTER
 
 
 def _settings():  # noqa: ANN202 - 延迟导入避免启动期循环依赖
@@ -49,57 +45,20 @@ def _settings():  # noqa: ANN202 - 延迟导入避免启动期循环依赖
 
 
 # ============================================================
-# 执行中判定（供日报生成入口复用，见 report_service.generate_daily）
+# 执行中判定（供日报生成入口与调用方复用）
 # ============================================================
 def running_task(session: Session) -> TaskRunRow | None:
     """当前是否有重算任务在执行中（纯读，不回收僵尸）。"""
-    return session.exec(
-        select(TaskRunRow)
-        .where(
-            TaskRunRow.task_type == RECOMPUTE_TYPE,
-            TaskRunRow.status.in_(sorted(RUNNING_STATUSES)),  # type: ignore[attr-defined]
-        )
-        .order_by(TaskRunRow.started_at.desc())  # type: ignore[attr-defined]
-    ).first()
+    return task_state.running_recompute_task(session)
 
 
 def blocking_task(session: Session) -> TaskRunRow | None:
-    """日报闸门与变更登记共用的「执行中」判定：**先收割僵尸再返回**。
-
-    崩溃残留的 ``retry`` 行不会自己变终态。若放任不管：
-    - ``generate_daily`` 会按 Q4 永久返回 409，日报再也生成不出来；
-    - 后续每次变更都合并进这个死任务，重算名存实亡。
-
-    收割动作：``rollback()``（会话可能停在失败事务里）→ 落 ``failed``
-    → 记审计。阈值见 ``STALE_TASK_AFTER``；未超时视为正常执行中。
-    """
-    running = running_task(session)
-    if running is None:
-        return None
-    if dt.datetime.now() - running.started_at < STALE_TASK_AFTER:
-        return running
-
-    session.rollback()  # 上一次 flush 失败会让会话卡在 PendingRollbackError
-    age_h = (dt.datetime.now() - running.started_at).total_seconds() / 3600.0
-    message = (
-        f"重算任务启动 {age_h:.1f} 小时后仍无终态，判定进程已死，"
-        f"按僵尸任务终止（checkpoint={running.checkpoint}）"
-    )
-    task_state.finish(
+    """日报闸门与变更登记共用的「执行中」判定：**先收割僵尸再返回**。"""
+    return task_state.blocking_recompute_task(
         session,
-        running.id,
-        TaskStatus.FAILED,
-        error=TaskError(code=ErrorCode.EXTERNAL_TIMEOUT.value, message=message),
-    )
-    audit(
-        session,
-        AuditCategory.TASK,
-        ref=running.id,
-        detail={"reason": "stale_recompute", "age_hours": round(age_h, 2),
-                "checkpoint": running.checkpoint},
         audit_dir=_settings().audit_dir,
+        stale_after=STALE_TASK_AFTER,
     )
-    return None
 
 
 def is_running(session: Session) -> bool:

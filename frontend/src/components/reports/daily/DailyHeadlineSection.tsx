@@ -5,14 +5,11 @@
  * 与把「重新分析」动作回调出去，不持有任何请求或状态。
  */
 import type { DailyReport } from '../../../api/types'
+import type { Headline } from '../../../lib/headline'
 import { Section } from '../../../components/ui/layout'
 import { DataQualityBadge, QualityAlertBar, RiskBadge } from '../../../components/ui/badges'
 
-export interface Headline {
-  verdict: string
-  tone: 'risk' | 'warn' | 'good' | 'default'
-  reasons: string[]
-}
+export type { Headline }
 
 const TONE_COLOR: Record<Headline['tone'], string> = {
   risk: 'var(--hs-p1)',

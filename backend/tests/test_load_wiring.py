@@ -87,9 +87,11 @@ def test_standardize_activities_empty_is_no_load(settings, monkeypatch):
 
 
 def test_daily_report_fills_load_and_acwr(session, settings, monkeypatch):
+    from app.storage import raw_store
+
     start = D - dt.timedelta(days=30)
     _seed_standard(session, start, 31)
-    monkeypatch.setattr(GarminAdapter, "read_raw", _one_run)
+    monkeypatch.setattr(raw_store, "read_raw_json", _one_run)
 
     # 按时间顺序逐日生成（负荷在派生层累积，ACWR 才有 28 天历史可用）
     rep = None
@@ -111,8 +113,10 @@ def test_daily_report_fills_load_and_acwr(session, settings, monkeypatch):
 
 
 def test_daily_report_without_activities_has_no_acwr(session, settings, monkeypatch):
+    from app.storage import raw_store
+
     _seed_standard(session, D - dt.timedelta(days=30), 31)
-    monkeypatch.setattr(GarminAdapter, "read_raw", lambda self, dataset, day: None)
+    monkeypatch.setattr(raw_store, "read_raw_json", lambda raw_root, dataset, day: None)
 
     rep = report_service.generate_daily(session, D, settings)
 

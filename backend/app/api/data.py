@@ -10,7 +10,6 @@ from sqlmodel import Session, select
 
 from app.db.models import BaselineRow, StandardDailyRow
 from app.db.session import get_session
-from app.domain.algo_version import algo_versions
 from app.domain.baseline import with_thresholds
 from app.domain.standard_fields import GARMIN_TO_DB
 from app.errors import AppError
@@ -189,58 +188,6 @@ def get_load_series(
             f"时间跨度 {span} 天超过上限 {SERIES_MAX_DAYS} 天，请缩小范围",
         )
 
-    from app.domain.load import acwr_for, hr_mod
-    from app.domain.load.standardize import DEFAULT_REFERENCE, REFERENCE_LOAD
-    from app.storage.derived_store import load_range
+    from app.services.load_service import build_load_series
 
-    # 预热：从 start 往前多取 56 天，让 EWMA 有足够历史（缺失日按 0 参与，需求 8.3）
-    warmup_start = start - dt_timedelta(days=SERIES_WARMUP_DAYS)
-    loads = load_range(session, warmup_start, end)
-    totals = {x.date: x.combined for x in loads}
-    by_date = {x.date: x for x in loads}
-    # 逐日固定 D−56 预热，与日报 refresh_acwr 同一口径：
-    # 避免预热起点随「显示范围」漂移，导致同一天在 28/90 天视图出现不同 ACWR。
-    states = {
-        d: acwr_for(totals, d, lookback_start=d - dt_timedelta(days=SERIES_WARMUP_DAYS))
-        for d in (start + dt_timedelta(days=i) for i in range(span))
-    }
-
-    days: list[dict] = []
-    d = start
-    while d <= end:
-        row = by_date.get(d)
-        st = states.get(d)
-        days.append(
-            {
-                "date": d.isoformat(),
-                "total": round(row.combined, 2) if row else 0.0,
-                "by_sport": (
-                    {k: round(v, 2) for k, v in sorted(row.by_sport.items())}
-                    if row
-                    else {}
-                ),
-                "acwr": round(st.ratio, 3) if st and st.ratio is not None else None,
-                "acwr_state": st.zone if st else "not_available",
-                "acwr_note": (st.note or None) if st else None,
-                # 需求 4.5：不可计算活动随负荷一并披露，附原因
-                "not_computable": list(row.not_computable) if row else [],
-                # 需求 6.3：可比性未验证的运动类型 → 状态（照常计分，只披露）
-                "unverified_sports": dict(row.unverified_sports) if row else {},
-            }
-        )
-        d += dt_timedelta(days=1)
-
-    return {
-        "start": start.isoformat(),
-        "end": end.isoformat(),
-        "days": days,
-        # 当前生效的心率参数与五区边界（Karvonen），供图表图例/说明区复用
-        "hr_params": hr_mod.params().to_dict(),
-        # 显式给出默认 R：有氧类共用一个 R，前端不必猜「未列出的类型」用哪个值
-        "reference_loads": {
-            **{"(default)": DEFAULT_REFERENCE},
-            **dict(sorted(REFERENCE_LOAD.items())),
-        },
-        # G-16：本图使用的口径版本（acwr 与参考负荷 R 变了要能追溯）
-        "algo_versions": algo_versions(),
-    }
+    return build_load_series(session, start, end)

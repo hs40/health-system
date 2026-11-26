@@ -21,9 +21,9 @@ from sqlmodel import Session
 
 from app.config import Settings
 from app.domain.season_policy import infer_season
-from app.domain.strategy_replay import load_metrics_available, replay_history
 from app.domain.strategy_validator import BOUNDARY_CASES, validate_strategy
 from app.schemas.enums import StrategyChangeType, StrategyStatus
+from app.services.strategy_replay import load_metrics_available, replay_history
 from app.storage.strategy_store import StrategyVersionStore
 
 _SEASON_PREFIX = "season"
@@ -217,3 +217,96 @@ def season_for(on_date: dt.date, *, override: str | None = None) -> str:
 
     ov = Season(override) if override else None
     return infer_season(on_date, override=ov).value
+
+
+def validate_version(session: Session, settings: Settings, version_id: str):  # noqa: ANN201
+    """对指定策略版本执行完整运行校验并写回状态（从 ``api/strategy.py`` 下沉）。"""
+    from app.errors import AppError
+    from app.schemas.enums import ErrorCode
+
+    store = StrategyVersionStore(session)
+    row = store.get_version(version_id)
+    if row is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {version_id}")
+
+    replay = replay_history(session)
+    report = validate_strategy(
+        row.payload or {},
+        cases=BOUNDARY_CASES,
+        available_metrics=load_metrics_available(session),
+        replay_total=replay.total,
+        replay_matched=replay.matched,
+        min_replay_match=settings.validate_min_replay_match,
+    )
+    store.set_validation(
+        version_id,
+        status="passed" if report.passed else "failed",
+        result=report.to_dict(),
+    )
+    store.append_event(
+        event_type="validate",
+        target_version_id=version_id,
+        validation_result=report.to_dict(),
+    )
+    return store.get_version(version_id)
+
+
+def restore_version(
+    session: Session, settings: Settings, version_id: str, *, reason: str
+):  # noqa: ANN201
+    """手动恢复历史策略（§9.1~9.5）：检查可恢复性 → 新建版本 → 原子激活 → 通知。"""
+    from app.domain.strategy_restore import check_restorable
+    from app.errors import AppError
+    from app.schemas.enums import ErrorCode
+    from app.services.notify_service import notify_strategy_change
+
+    store = StrategyVersionStore(session)
+    row = store.get_version(version_id)
+    if row is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {version_id}")
+
+    replay = replay_history(session)
+    gate = check_restorable(
+        target=dict(row.payload or {}),
+        available_metrics=load_metrics_available(session),
+        safety_boundary_ok=True,
+        replay_total=replay.total,
+        replay_matched=replay.matched,
+        min_replay_match=settings.validate_min_replay_match,
+    )
+    if not gate["allowed"]:
+        raise AppError(
+            ErrorCode.STRATEGY_NOT_VERIFIED,
+            "目标版本不满足恢复前检查，不得恢复",
+            {"conflicts": gate["conflicts"], "checks": gate["checks"]},
+        )
+
+    active = store.get_active(strategy_type=settings.strategy_type)
+    new = store.create_version(
+        payload=dict(row.payload or {}),
+        change_type=StrategyChangeType.MANUAL_RESTORE,
+        change_reason=reason,
+        created_by="user",
+        parent_version_id=active.strategy_version_id if active else None,
+        evidence_summary=f"手动恢复自 {row.version_number}",
+        safety_constraints=dict(row.safety_constraints or {}),
+        limitations=list(row.limitations or []),
+        strategy_type=settings.strategy_type,
+    )
+    store.set_validation(
+        new.strategy_version_id, status="passed", result={"manualRestore": True}
+    )
+    store.activate(new.strategy_version_id)
+    store.append_event(
+        event_type="restore",
+        target_version_id=new.strategy_version_id,
+        trigger_reason=reason,
+    )
+    notify_strategy_change(
+        session,
+        change_type=StrategyChangeType.MANUAL_RESTORE.value,
+        version_number=new.version_number,
+        version_id=new.strategy_version_id,
+        reason=reason,
+    )
+    return store.get_version(new.strategy_version_id)

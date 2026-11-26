@@ -32,20 +32,6 @@ class ConflictResolution(StrEnum):
     BLOCKED = "blocked"
 
 
-class RiskLevel(StrEnum):
-    """三级风险（REQ-RISK-001）。
-
-    .. deprecated::
-       2026-10-22 风险引擎重设计（Q1/Q8/Q12）后**已退役**：判定结果改为
-       ``PriorityLevel``（P1–P4）+ ``DataState``（A/B/C）。本枚举仅保留给
-       历史代码引用过渡，新代码一律不得使用。
-    """
-
-    NORMAL = "normal"  # 正常波动
-    NEEDS_ADJUSTMENT = "needsAdjustment"  # 需要调整
-    HIGH = "high"  # 高风险
-
-
 class DataState(StrEnum):
     """数据质量三态关卡（2026-10-22 风险引擎重设计，Q7/Q22/Q23）。
 

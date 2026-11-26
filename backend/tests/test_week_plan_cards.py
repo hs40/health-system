@@ -12,7 +12,6 @@ import datetime as dt
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.adapters.garmin import GarminAdapter
 from app.api.plans import get_weekly
 from app.config import Settings
 from app.db.models import DailyReportRow, TrainingSessionRow, WeeklyPlanRow
@@ -92,7 +91,9 @@ def _read_raw(self, dataset: str, day: dt.date):  # noqa: ANN001
 
 def test_weekly_plan_response_carries_per_day_cards(seeded, settings, monkeypatch):
     """S4 主路径：周二被日报调整（30→25）→ 卡片带徽标与五项详情；周三原样。"""
-    monkeypatch.setattr(GarminAdapter, "read_raw", _read_raw)
+    from app.storage import raw_store
+
+    monkeypatch.setattr(raw_store, "read_raw_json", _read_raw)
     seeded.add(
         TrainingSessionRow(
             id=f"session-{TUE.isoformat()}",
@@ -130,7 +131,9 @@ def test_weekly_plan_response_carries_per_day_cards(seeded, settings, monkeypatc
 
 def test_weekly_plan_cards_empty_when_nothing_adjusted(seeded, settings, monkeypatch):
     """无任何调整 → 全部 is_adjusted=False，不出徽标（不制造噪音）。"""
-    monkeypatch.setattr(GarminAdapter, "read_raw", _read_raw)
+    from app.storage import raw_store
+
+    monkeypatch.setattr(raw_store, "read_raw_json", _read_raw)
     plan = get_weekly(week_start=MON, session=seeded)
     for card in plan.cards.values():
         assert card["is_adjusted"] is False
@@ -139,7 +142,9 @@ def test_weekly_plan_cards_empty_when_nothing_adjusted(seeded, settings, monkeyp
 
 def test_weekly_plan_cards_survive_legacy_payload(seeded, settings, monkeypatch):
     """旧 payload 无 cards 字段 → 现算照常产出（Q10-A：读取时算，不依赖存储）。"""
-    monkeypatch.setattr(GarminAdapter, "read_raw", _read_raw)
+    from app.storage import raw_store
+
+    monkeypatch.setattr(raw_store, "read_raw_json", _read_raw)
     row = seeded.exec(__import__("sqlmodel").select(WeeklyPlanRow)).first()
     assert "cards" not in (row.payload or {})
     plan = get_weekly(week_start=MON, session=seeded)

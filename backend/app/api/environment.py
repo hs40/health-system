@@ -56,18 +56,23 @@ def refresh(
 
 
 @router.get("/locations", response_model=LocationsResponse)
-def locations(session: Session = Depends(get_session)) -> LocationsResponse:
+def locations(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> LocationsResponse:
     """列出常用训练区域（REQ §13.7）。"""
-    return LocationsResponse(locations=list_locations(session))
+    return LocationsResponse(locations=list_locations(session, settings))
 
 
 @router.put("/locations", response_model=LocationsResponse)
 def update_locations(
-    payload: LocationsUpdateRequest, session: Session = Depends(get_session)
+    payload: LocationsUpdateRequest,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> LocationsResponse:
     """用户手动设置常用训练区域（§13.7：AI 建议需用户确认方可新增）。"""
     set_locations(session, payload.locations)
-    return LocationsResponse(locations=list_locations(session))
+    return LocationsResponse(locations=list_locations(session, settings))
 
 
 def _parse_date(value: str | None) -> date_cls:

@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     # —— Tredict ——
     tredict_token: SecretStr | None = None
     tredict_api_base: str = "https://www.tredict.com/api/oauth/v2"
+    user_height_cm: int = 170
 
     # —— LLM ——
     llm_provider: str = "deepseek"

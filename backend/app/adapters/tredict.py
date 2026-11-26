@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
 import logging
 import os
@@ -27,6 +26,7 @@ from typing import Any
 import httpx
 
 from app.config import Settings
+from app.domain.hashing import canonical_sha256 as canonical_sha256
 from app.errors import AppError
 from app.schemas.enums import ErrorCode
 
@@ -314,12 +314,6 @@ def trim_series_sampled(payload: dict) -> dict:
     return out
 
 
-def canonical_sha256(payload: Any) -> str:
-    """规范哈希：键排序 + 紧凑分隔符，跨进程稳定。"""
-    blob = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
 def parse_utc_iso(value: Any) -> dt.datetime | None:
     """Tredict 的 ``date``（真 UTC，带毫秒）→ 朴素 UTC ``datetime``。
 
@@ -605,7 +599,8 @@ class TredictAdapter:
         )
         return {"ok": 200 <= r.status_code < 300, "status": r.status_code, "text": r.text[:200]}
 
-    def _post_batch(self, url: str, key: str, records: list[dict]) -> dict:
+    def post_batch(self, url: str, key: str, records: list[dict]) -> dict:
+        """分批 POST 健康数据到 Tredict（公开接口，替代调用私有 ``_post_batch``）。"""
         ok = fail = 0
         errors: list[str] = []
         for i in range(0, len(records), HEALTH_BATCH):
@@ -623,6 +618,9 @@ class TredictAdapter:
                 errors.append(f"HTTP {r.status_code}: {r.text[:150]}")
             time.sleep(GAP_MS / 1000)
         return {"ok": ok, "fail": fail, "errors": errors}
+
+    # 兼容别名：部分旧测试仍 monkeypatch `_post_batch`
+    _post_batch = post_batch
 
     def sync_sleep(self, records: list[dict], *, force: bool = False) -> dict:
         """睡眠「先删后传」（幂等）。

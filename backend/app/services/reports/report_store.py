@@ -94,17 +94,19 @@ def _persist_weekly(session: Session, report: WeeklyReport, settings: Settings) 
         select(WeeklyReportRow).where(WeeklyReportRow.week_start == report.week_start)
     ).first()
     if existing is None:
-        session.add(WeeklyReportRow(week_start=report.week_start, payload=payload, version=1))
+        version = 1
+        session.add(WeeklyReportRow(week_start=report.week_start, payload=payload, version=version))
     else:
         existing.payload = payload
         existing.version += 1
+        version = existing.version
         session.add(existing)
     session.commit()
     audit(
         session,
         AuditCategory.CALCULATION,
         ref=f"weekly:{report.week_start.isoformat()}",
-        detail={"report": "weekly", "version": 1},
+        detail={"report": "weekly", "version": version},
         audit_dir=settings.audit_dir,
     )
 
@@ -115,16 +117,18 @@ def _persist_monthly(session: Session, report: MonthlyReport, settings: Settings
         select(MonthlyReportRow).where(MonthlyReportRow.month == report.month)
     ).first()
     if existing is None:
-        session.add(MonthlyReportRow(month=report.month, payload=payload, version=1))
+        version = 1
+        session.add(MonthlyReportRow(month=report.month, payload=payload, version=version))
     else:
         existing.payload = payload
         existing.version += 1
+        version = existing.version
         session.add(existing)
     session.commit()
     audit(
         session,
         AuditCategory.CALCULATION,
         ref=f"monthly:{report.month}",
-        detail={"report": "monthly"},
+        detail={"report": "monthly", "version": version},
         audit_dir=settings.audit_dir,
     )

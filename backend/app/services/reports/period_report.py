@@ -24,7 +24,6 @@ from app.domain.adjustment import (
     build_week_execution,
 )
 from app.domain.algo_version import algo_versions
-from app.domain.report_link import build_strategy_link, strategy_changes_in_window
 from app.errors import AppError
 from app.schemas.api import MonthlyReport, WeeklyReport
 from app.schemas.domain import (
@@ -34,6 +33,7 @@ from app.schemas.enums import (
     AuditCategory,
     ErrorCode,
 )
+from app.services.report_link import build_strategy_link, strategy_changes_in_window
 from app.services.reports.goal_progress import load_goal_progress
 from app.services.reports.report_store import _persist_monthly, _persist_weekly
 from app.storage.audit_store import record as audit

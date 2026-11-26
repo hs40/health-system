@@ -9,7 +9,6 @@ import datetime as dt
 
 from sqlmodel import Session, select
 
-from app.adapters.garmin import GarminAdapter
 from app.config import Settings
 from app.db.models import (
     DailyReportRow,
@@ -35,7 +34,6 @@ from app.domain.load import (
 )
 from app.domain.load.types import VS_INSUFFICIENT, VS_UNREGISTERED
 from app.domain.quality import REQUIRED_METRICS, grade
-from app.domain.report_link import build_strategy_link
 from app.domain.risk import (
     RECOVERY_ADVISORY,
     RiskInput,
@@ -57,14 +55,18 @@ from app.schemas.enums import (
     QualityGrade,
     QualityLevel,
 )
+from app.services.load_service import standardize_day_activities
+from app.services.report_link import build_strategy_link
 from app.services.reports.daily_load import latest_weight, loads_and_acwr
 from app.services.reports.goal_progress import load_goal_progress
 from app.services.reports.report_store import _persist
+from app.storage import raw_store
 from app.storage.derived_store import (
     load_acwr,
     upsert_baselines,
 )
 from app.storage.standard_store import get_standard, load_standard_range
+from app.storage.task_state import blocking_recompute_task
 
 # 基线回溯起点（E23）：静息心率/睡眠改用「全历史均值 ± 1σ」后，基线必须看到
 # 截至当日的**全部**历史，故不再设 90 天截断。性能影响可忽略（470 行量级）。
@@ -251,7 +253,7 @@ def _day_actual_summary(settings: Settings, day: dt.date) -> str | None:
     卡片回答的是「实际发生了什么」，与完成度判定（只算 counted 档）是两回事，
     故这里列全部活动；无记录返回 None。
     """
-    raw = GarminAdapter(settings).read_raw("activities", day) or []
+    raw = raw_store.read_raw_json(settings.raw_data_dir / "garmin", "activities", day) or []
     parts: list[str] = []
     for a in raw:
         sport = (a.get("activityType") or {}).get("typeKey") or "other"
@@ -341,7 +343,7 @@ def _yesterday_completion(
 
     # 实际活动：Garmin raw 归一成 {sport, minutes, average_hr}
     # （sport 归一到计划侧词汇，供同口径比较；分钟/心率保持原值）
-    raw = GarminAdapter(settings).read_raw("activities", y) or []
+    raw = raw_store.read_raw_json(settings.raw_data_dir / "garmin", "activities", y) or []
     acts = [
         {
             "sport": _plan_sport((a.get("activityType") or {}).get("typeKey")),
@@ -386,15 +388,19 @@ def _yesterday_training(
     导致前端「前一日运动训练回顾」永远空白——即便 raw 活动已同步、完成度也已判定。
     """
     y = day - dt.timedelta(days=1)
-    adapter = GarminAdapter(settings)
-    raw = adapter.read_raw("activities", y) or []
+    garmin_root = settings.raw_data_dir / "garmin"
+    raw = raw_store.read_raw_json(garmin_root, "activities", y) or []
     if not raw:
         return None
 
-    # 逐活动负荷：与当日同口径（standardize_activities 的 contributions）
+    # 逐活动负荷：与当日同口径（standardize_day_activities 的 contributions）
     sd = get_standard(session, y) or StandardDaily(date=y)
-    daily = adapter.standardize_activities(
-        y, sd, body_weight_kg=latest_weight(session, y) or sd.weight_kg
+    daily = standardize_day_activities(
+        garmin_root,
+        y,
+        sd,
+        body_weight_kg=latest_weight(session, y) or sd.weight_kg,
+        raw_activities=raw,
     )
     score_by_id = {str(c.activity_id): c.score for c in daily.contributions}
     status = (completion or {}).get("status")
@@ -442,11 +448,9 @@ def generate_daily(
         sync_errors = _sync_errors_from_audit(session, day)
 
     if not during_recompute:
-        from app.services import recompute_service  # 局部导入：避免循环依赖
-
-        # blocking_task：先收割僵尸（崩溃残留的 retry）再判定——
+        # blocking_recompute_task：先收割僵尸（崩溃残留的 retry）再判定——
         # 否则一个死任务会按 Q4 永久挡住日报生成
-        running = recompute_service.blocking_task(session)
+        running = blocking_recompute_task(session, audit_dir=settings.audit_dir)
         if running is not None:
             raise AppError(
                 ErrorCode.TASK_IN_PROGRESS,

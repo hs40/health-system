@@ -25,11 +25,22 @@ from typing import Any
 
 from app.config import Settings
 from app.domain import load as load_domain
+from app.domain.garmin_standardize import (
+    _epoch_ms_to_local as _epoch_ms_to_local,
+)
+from app.domain.garmin_standardize import (
+    _grams_to_kg as _grams_to_kg,
+)
+from app.domain.garmin_standardize import (
+    _int,
+    standardize_day,
+)
 from app.domain.load import compute_day
 from app.errors import AppError
 from app.schemas.domain import RawDailyRef, StandardDaily
 from app.schemas.enums import ErrorCode
 from app.storage.activity_source import load_laps
+from app.storage.raw_store import load_raw_dataset, load_raw_weight_list
 
 logger = logging.getLogger("hs.adapters.garmin")
 
@@ -557,54 +568,15 @@ class GarminAdapter:
         return refs
 
     def standardize(self, day: dt.date) -> StandardDaily:
-        """把原始 JSON 归一化为 ``StandardDaily``（单位/时区/跨日睡眠口径统一）。"""
-        summary = self.read_raw("daily_summary", day) or {}
-        sleep = self.read_raw("sleep", day) or {}
-        hrv = self.read_raw("hrv", day) or {}
-        spo2 = self.read_raw("spo2", day) or {}
-        resp = self.read_raw("respiration", day) or {}
-        weight_raw = self.read_raw("weight", day) or {}
-
-        dto = sleep.get("dailySleepDTO", {}) if isinstance(sleep, dict) else {}
-        hrv_summary = hrv.get("hrvSummary", {}) if isinstance(hrv, dict) else {}
-        # Garmin 自带 HRV 基线区间（E24）：onboarding 期 baseline 为 null → 全部留空，
-        # 上层据此走保守分支（不判定），**不得**用自算值顶替。
-        hrv_base = hrv_summary.get("baseline")
-        hrv_base = hrv_base if isinstance(hrv_base, dict) else {}
-
-        return StandardDaily(
-            date=day,
-            resting_heart_rate=_int(summary.get("restingHeartRate")),
-            min_heart_rate=_int(summary.get("minHeartRate")),
-            max_heart_rate=_int(summary.get("maxHeartRate")),
-            sleep_duration_sec=_int(dto.get("sleepTimeSeconds")),
-            sleep_start_ts=_epoch_ms_to_local(dto.get("sleepStartTimestampLocal")),
-            sleep_end_ts=_epoch_ms_to_local(dto.get("sleepEndTimestampLocal")),
-            hrv_last_night_avg=_float(hrv_summary.get("lastNightAvg")),
-            hrv_low_upper=_float(hrv_base.get("lowUpper")),
-            hrv_balanced_low=_float(hrv_base.get("balancedLow")),
-            hrv_balanced_high=_float(hrv_base.get("balancedUpper")),
-            hrv_weekly_avg=_float(hrv_summary.get("weeklyAvg")),
-            hrv_status=(hrv_summary.get("status") or None),
-            body_battery_wake=_int(summary.get("bodyBatteryMostRecentValue")),
-            # 风险引擎口径（Q11）：醒时电量与睡眠得分，缺失留空（不填 0）
-            body_battery_morning=_int(summary.get("bodyBatteryAtWakeTime")),
-            sleep_score=_int((dto.get("sleepScores") or {}).get("overall", {}).get("value")),
-            weight_kg=_grams_to_kg(summary.get("weight") or weight_raw.get("weight")),
-            steps=_int(summary.get("totalSteps")),
-            active_calories=_int(summary.get("activeKilocalories")),
-            intensity_moderate_min=_int(summary.get("moderateIntensityMinutes")),
-            intensity_vigorous_min=_int(summary.get("vigorousIntensityMinutes")),
-            # 口径修正：Garmin 的 spo2 载荷**没有** `spO2Values` 键，日均值在 `averageSpO2`
-            # （实测 469 天载荷均如此，旧代码取 `spO2Values` 导致 spo2_avg 恒为 None）。
-            spo2_avg=_float(
-                (spo2.get("averageSpO2") if isinstance(spo2, dict) else None)
-                or (_first(spo2.get("spO2Values")) if isinstance(spo2, dict) else None)
-            ),
-            respiration_avg=_float(
-                summary.get("avgWakingRespirationValue")
-                or (resp.get("avgRespirationRate") if isinstance(resp, dict) else None)
-            ),
+        """把原始 JSON 归一化为 ``StandardDaily``（委托纯函数 ``domain/garmin_standardize``）。"""
+        return standardize_day(
+            day,
+            summary=self.read_raw("daily_summary", day),
+            sleep=self.read_raw("sleep", day),
+            hrv=self.read_raw("hrv", day),
+            spo2=self.read_raw("spo2", day),
+            resp=self.read_raw("respiration", day),
+            weight_raw=self.read_raw("weight", day),
             source_refs=self._source_refs(day),
         )
 
@@ -763,72 +735,6 @@ class GarminAdapter:
 # ------------------------------------------------------------
 # 归一化小工具
 # ------------------------------------------------------------
-def load_raw_dataset(raw_root: Path, dataset: str) -> dict[str, Any]:
-    """读 ``raw/<dataset>/<date>.json`` 全部 → ``{YYYY-MM-DD: payload}``。
-
-    ``sync_tredict.py``（上传）与 ``verify_sync.py``（在线滞后比对）共用同一份读取口径，
-    避免两边对「本地有哪些天」的理解出现分歧。
-    """
-    root = raw_root / dataset
-    out: dict[str, Any] = {}
-    if not root.exists():
-        return out
-    for p in sorted(root.glob("*.json")):
-        try:
-            out[p.stem] = json.loads(p.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as e:
-            logger.warning("跳过损坏文件 %s: %s", p, e)
-    return out
-
-
-def load_raw_weight_list(raw_root: Path) -> list[dict]:
-    """``weight`` 数据集 → ``[{weight, timestampGMT}]``。
-
-    这是 ``build_bodyvalue_records`` 需要的形态。
-    """
-    root = raw_root / "weight"
-    out: list[dict] = []
-    if not root.exists():
-        return out
-    for p in sorted(root.glob("*.json")):
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            continue
-        if d.get("weight") is not None and d.get("timestampGMT") is not None:
-            out.append({"weight": d["weight"], "timestampGMT": d["timestampGMT"]})
-    return out
-
-
-def _int(v: Any) -> int | None:
-    try:
-        return int(v) if v is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _float(v: Any) -> float | None:
-    try:
-        return float(v) if v is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _grams_to_kg(v: Any) -> float | None:
-    f = _float(v)
-    return round(f / 1000.0, 1) if f is not None else None
-
-
-def _epoch_ms_to_local(v: Any) -> dt.datetime | None:
-    ms = _int(v)
-    if ms is None:
-        return None
-    # Garmin 的 sleepStartTimestampLocal 名义为"本地时间戳"，此处按 UTC 还原墙钟时间。
-    return dt.datetime.fromtimestamp(ms / 1000.0, tz=dt.UTC).replace(tzinfo=None)
-
-
-def _first(v: Any) -> Any:
-    if isinstance(v, list) and v:
-        item = v[0]
-        return item.get("value") if isinstance(item, dict) else item
-    return None
+# 原始数据读取已迁至 ``storage/raw_store.py``，此处保留重导出维持兼容。
+# ------------------------------------------------------------
+__all_raw_helpers__ = (load_raw_dataset, load_raw_weight_list)

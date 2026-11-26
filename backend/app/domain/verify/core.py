@@ -6,33 +6,15 @@
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
-import json
 from typing import Any
 
+from app.domain.hashing import _jsonable, canonical_sha256
 from app.domain.verify.states import ABS_TOL, REL_TOL, STANDARD_DAILY_FIELDS
-
 
 # ============================================================
 # 基础工具
 # ============================================================
-def _jsonable(value: Any) -> Any:
-    """把 datetime / date / set 转成可 JSON 序列化的形式。"""
-    if isinstance(value, dt.datetime):
-        return value.isoformat(sep=" ")
-    if isinstance(value, dt.date):
-        return value.isoformat()
-    if isinstance(value, dict):
-        return {k: _jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(v) for v in value]
-    return value
-
-
-def canonical_sha256(payload: Any) -> str:
-    """规范哈希：键排序 + 紧凑分隔符 + 不转义中文，跨进程稳定。"""
-    blob = json.dumps(_jsonable(payload), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+__all__ = ["canonical_sha256"]
 
 
 def same_value(a: Any, b: Any, *, rel: float = REL_TOL, abs_: float = ABS_TOL) -> bool:

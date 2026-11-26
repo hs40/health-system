@@ -81,14 +81,7 @@ def replay_history(
     *,
     limit: int = DEFAULT_SAMPLE_LIMIT,
 ) -> ReplaySummary:
-    """用 470 天真实数据重跑判定，检验**新规则自身的稳定性**（Q13）。
-
-    **已变更的比较基准**：旧实现拿「当时记录的三级 level」比对，规则换代后必然
-    全量不一致而失去意义。现改为：同一份输入、同一套规则，**两次独立求值结果必须
-    相同**；不一致即说明判定存在不确定性（例如依赖了未排序的集合、隐式时间戳等）。
-
-    同时统计优先级分布，供人工判断阈值是否切在合理位置。
-    """
+    """用 470 天真实数据重跑判定，检验**新规则自身的稳定性**（Q13）。"""
     baselines = _latest_baselines(session)
     records = session.exec(
         select(DailyReportRow).order_by(DailyReportRow.date.asc())  # type: ignore[attr-defined]
@@ -107,14 +100,13 @@ def replay_history(
         second = evaluate(inp)
         actual = first.priority.value
         distribution[actual] = distribution.get(actual, 0) + 1
-        # 自一致性：两次求值的优先级与数据状态都必须相同
         consistent = (
             first.priority is second.priority and first.data_state is second.data_state
         )
         outcomes.append(
             ReplayOutcome(
                 date=rep.date,
-                expected_level=actual,  # 自一致性语义下，「期望值」即首次求值结果
+                expected_level=actual,
                 actual_level=second.priority.value,
                 match=consistent,
                 detail="" if consistent else "两次求值不一致：判定非确定性",

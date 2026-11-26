@@ -622,12 +622,12 @@ def ordered_specs() -> tuple[RuleSpec, ...]:
 
 
 def active_rules() -> dict[str, RuleSpec]:
-    """返回当前生效的规则集（四级优先级规则族全部生效）。"""
-    return dict(RULES)
+    """返回当前生效的规则集（含阈值覆盖文件）。"""
+    return effective_rules()
 
 
 def get_rule(rule_id: str) -> RuleSpec:
-    return RULES[rule_id]
+    return effective_rules()[rule_id]
 
 
 def rules_for_priority(priority: str) -> list[RuleSpec]:

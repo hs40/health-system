@@ -74,7 +74,8 @@ from app.domain.strength.notes import (  # noqa: E402
     data_fingerprints,
     truncate_notes,
 )
-from app.domain.tredict_sync import (  # noqa: E402
+from app.storage.activity_source import load_activities, load_sets  # noqa: E402
+from app.storage.tredict_store import (  # noqa: E402
     ACTIVITY_DIR,
     DIRECTION_PUSH,
     LIST_PATH,
@@ -84,7 +85,6 @@ from app.domain.tredict_sync import (  # noqa: E402
     upsert_ledger,
     upsert_rows,
 )
-from app.storage.activity_source import load_activities, load_sets  # noqa: E402
 
 FIT_DIR = ROOT / "data" / "raw" / "garmin" / "fit"
 JSONL_DIR = ROOT / "data" / "raw" / "garmin" / "fit_jsonl"

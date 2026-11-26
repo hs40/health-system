@@ -25,7 +25,6 @@ from app.domain.verify import (
     check_garmin_activity,
     check_standard_daily,
     check_tredict_activity,
-    code_fingerprint,
     compare_online_garmin,
     compare_online_health,
     compare_online_tredict,
@@ -34,6 +33,7 @@ from app.domain.verify import (
     same_value,
     summarize,
 )
+from app.services.verify_service import code_fingerprint
 
 DAY = dt.date(2026, 10, 17)
 UTC = dt.datetime(2026, 10, 12, 9, 59, 32, 156000)

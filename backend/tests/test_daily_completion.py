@@ -14,7 +14,6 @@ import datetime as dt
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.adapters.garmin import GarminAdapter
 from app.config import Settings
 from app.db.models import DailyReportRow, TrainingSessionRow, WeeklyPlanRow
 from app.schemas.domain import StandardDaily
@@ -130,12 +129,14 @@ def _seed_daily_session(
 
 
 def _activities(monkeypatch, acts: list[dict]) -> None:  # noqa: ANN001
-    def _read_raw(self, dataset: str, day: dt.date):  # noqa: ANN001
+    from app.storage import raw_store
+
+    def _read_raw(raw_root, dataset: str, day: dt.date):  # noqa: ANN001
         if dataset == "activities" and day == Y:
             return acts
         return None
 
-    monkeypatch.setattr(GarminAdapter, "read_raw", _read_raw)
+    monkeypatch.setattr(raw_store, "read_raw_json", _read_raw)
 
 
 # ------------------------------------------------------------

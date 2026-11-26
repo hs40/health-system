@@ -69,7 +69,6 @@ from app.domain.verify.fields import (
     compare_health_fields,
     duration_fields,
 )
-from app.domain.verify.fingerprint import code_fingerprint
 from app.domain.verify.online import (
     HEALTH_KINDS,
     NON_DATA_FIELDS,
@@ -132,7 +131,6 @@ __all__ = [
     "check_garmin_activity",
     "check_standard_daily",
     "check_tredict_activity",
-    "code_fingerprint",
     "compare_activity_coverage",
     "compare_cloud_pair",
     "compare_health_fields",

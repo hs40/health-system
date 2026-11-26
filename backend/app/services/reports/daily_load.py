@@ -16,10 +16,10 @@ import datetime as dt
 
 from sqlmodel import Session
 
-from app.adapters.garmin import GarminAdapter
 from app.config import Settings
 from app.domain.load import CHRONIC_DAYS, METHOD_MIXED, acwr_for
 from app.schemas.domain import AcwrSnapshot, StandardDaily, TrainingLoad
+from app.services.load_service import standardize_day_activities
 from app.storage.derived_store import load_range, upsert_acwr, upsert_load
 from app.storage.standard_store import get_standard, load_standard_range
 
@@ -69,9 +69,11 @@ def compute_day_load(
     session: Session, day: dt.date, sd: StandardDaily, settings: Settings
 ) -> TrainingLoad | None:
     """标准化当日活动 → 负荷并落库；无活动则返回 ``None``。"""
-    adapter = GarminAdapter(settings)
-    daily = adapter.standardize_activities(
-        day, sd, body_weight_kg=latest_weight(session, day) or sd.weight_kg
+    daily = standardize_day_activities(
+        settings.raw_data_dir / "garmin",
+        day,
+        sd,
+        body_weight_kg=latest_weight(session, day) or sd.weight_kg,
     )
     if not (daily.contributions or daily.not_computable):
         return None

@@ -211,3 +211,72 @@ class TestLoggingConventions:
             "logger 必须使用 hs.* 命名空间（见 app/logging_conf.LOGGER_NAMESPACES）：\n  "
             + "\n  ".join(offenders)
         )
+
+
+class TestDomainPurity:
+    """domain 层零 IO 与单向依赖守卫（AGENTS.md §3 / §7）。
+
+    ``domain/`` 只放纯计算，不得导入数据库、HTTP 客户端、storage、adapters、
+    parsers、services、api 或 orchestrator。
+    """
+
+    FORBIDDEN_PREFIXES = (
+        "sqlmodel",
+        "sqlalchemy",
+        "httpx",
+        "app.db",
+        "app.storage",
+        "app.adapters",
+        "app.parsers",
+        "app.services",
+        "app.api",
+        "app.orchestrator",
+    )
+
+    def test_domain_does_not_import_io_or_upper_layers(self):
+        offenders: list[str] = []
+        for path in (APP / "domain").rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                mods: list[str] = []
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    mods.append(node.module)
+                elif isinstance(node, ast.Import):
+                    mods.extend(alias.name for alias in node.names)
+                for mod in mods:
+                    if any(
+                        mod == prefix or mod.startswith(prefix + ".")
+                        for prefix in self.FORBIDDEN_PREFIXES
+                    ):
+                        rel = path.relative_to(APP).as_posix()
+                        offenders.append(f"{rel}:{node.lineno} -> {mod}")
+        assert offenders == [], (
+            "domain 层违反纯计算/零 IO 原则，存在禁止依赖：\n  " + "\n  ".join(offenders)
+        )
+
+
+class TestApiAndServiceBoundaries:
+    """API 薄层与服务无循环依赖守卫。"""
+
+    def test_api_does_not_import_orchestrator(self):
+        offenders: list[str] = []
+        for path in (APP / "api").rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                mod = None
+                if isinstance(node, ast.ImportFrom):
+                    mod = node.module
+                elif isinstance(node, ast.Import):
+                    mod = node.names[0].name if node.names else None
+                if mod and (mod == "app.orchestrator" or mod.startswith("app.orchestrator.")):
+                    rel = path.relative_to(APP).as_posix()
+                    offenders.append(f"{rel}:{node.lineno} -> {mod}")
+        assert offenders == [], (
+            "api 层不得直接依赖 orchestrator：\n  " + "\n  ".join(offenders)
+        )
+
+    def test_daily_report_does_not_import_recompute_service(self):
+        src = (APP / "services" / "reports" / "daily_report.py").read_text(encoding="utf-8")
+        assert "recompute_service" not in src, (
+            "daily_report.py 不得反向导入 recompute_service（应复用 storage.task_state）"
+        )

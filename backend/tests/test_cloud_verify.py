@@ -312,10 +312,10 @@ def test_health_raw_comparable_keys_are_read_by_standardize():
     """
     import inspect
 
-    from app.adapters.garmin import GarminAdapter
+    from app.domain.garmin_standardize import standardize_day
     from app.domain.verify import HEALTH_RAW_ALIASES, HEALTH_RAW_COMPARABLE
 
-    src = inspect.getsource(GarminAdapter.standardize)
+    src = inspect.getsource(standardize_day)
     merged: dict[str, tuple[tuple[str, str | None], ...]] = {}
     for mapping in (HEALTH_RAW_COMPARABLE, HEALTH_RAW_ALIASES):
         for dataset, fields in mapping.items():

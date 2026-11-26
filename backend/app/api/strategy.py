@@ -135,30 +135,8 @@ def validate(
     settings: Settings = Depends(get_settings),
 ) -> StrategyResponse:
     """对指定候选执行完整运行校验（重新校验）。"""
-    store = StrategyVersionStore(session)
-    row = store.get_version(version_id)
-    if row is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {version_id}")
-    from app.domain.strategy_replay import load_metrics_available, replay_history
-    from app.domain.strategy_validator import BOUNDARY_CASES, validate_strategy
-
-    replay = replay_history(session)
-    report = validate_strategy(
-        row.payload or {},
-        cases=BOUNDARY_CASES,
-        available_metrics=load_metrics_available(session),
-        replay_total=replay.total,
-        replay_matched=replay.matched,
-        min_replay_match=settings.validate_min_replay_match,
-    )
-    store.set_validation(version_id, status="passed" if report.passed else "failed",
-                         result=report.to_dict())
-    store.append_event(
-        event_type="validate",
-        target_version_id=version_id,
-        validation_result=report.to_dict(),
-    )
-    return StrategyResponse(**_to_domain(store.get_version(version_id)).model_dump())
+    row = strategy_service.validate_version(session, settings, version_id)
+    return StrategyResponse(**_to_domain(row).model_dump())
 
 
 @router.post("/{version_id}/restore", response_model=StrategyResponse)
@@ -169,68 +147,10 @@ def restore(
     settings: Settings = Depends(get_settings),
 ):
     """手动恢复历史策略（§9.1~9.5）：产生新版本，不删后续版本、不重算旧报告。"""
-    store = StrategyVersionStore(session)
-    row = store.get_version(version_id)
-    if row is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {version_id}")
-
-    # 恢复前检查（§9.2）：存在冲突 → 不得直接恢复
-    from app.domain.strategy_replay import load_metrics_available, replay_history
-    from app.domain.strategy_restore import check_restorable
-
-    replay = replay_history(session)
-    gate = check_restorable(
-        target=dict(row.payload or {}),
-        available_metrics=load_metrics_available(session),
-        safety_boundary_ok=True,
-        replay_total=replay.total,
-        replay_matched=replay.matched,
-        min_replay_match=settings.validate_min_replay_match,
+    row = strategy_service.restore_version(
+        session, settings, version_id, reason=payload.reason
     )
-    if not gate["allowed"]:
-        raise AppError(
-            ErrorCode.STRATEGY_NOT_VERIFIED,
-            "目标版本不满足恢复前检查，不得恢复",
-            {"conflicts": gate["conflicts"], "checks": gate["checks"]},
-        )
-
-    # 恢复 = 以目标 payload 新建版本（不修改历史、不删后续版本，§9.5）
-    new = store.create_version(
-        payload=dict(row.payload or {}),
-        change_type=StrategyChangeType.MANUAL_RESTORE,
-        change_reason=payload.reason,
-        created_by="user",
-        parent_version_id=store.get_active(strategy_type=settings.strategy_type).strategy_version_id
-        if store.get_active(strategy_type=settings.strategy_type)
-        else None,
-        evidence_summary=f"手动恢复自 {row.version_number}",
-        safety_constraints=dict(row.safety_constraints or {}),
-        limitations=list(row.limitations or []),
-        strategy_type=settings.strategy_type,
-    )
-    store.set_validation(new.strategy_version_id, status="passed", result={"manualRestore": True})
-    from app.orchestrator.concurrency_guard import ConcurrencyGuard
-
-    guard = ConcurrencyGuard(session, strategy_type=settings.strategy_type)
-    guard.activate_if_verified(
-        new.strategy_version_id, expected_current_id=guard.active_version_id()
-    )
-    store.append_event(
-        event_type="restore",
-        target_version_id=new.strategy_version_id,
-        trigger_reason=payload.reason,
-    )
-    from app.services.notify_service import notify_strategy_change
-
-    notify_strategy_change(
-        session,
-        change_type=StrategyChangeType.MANUAL_RESTORE.value,
-        version_number=new.version_number,
-        version_id=new.strategy_version_id,
-        reason=payload.reason,
-        key_changes=f"恢复自 {row.version_number}",
-    )
-    return StrategyResponse(**_to_domain(new).model_dump())
+    return StrategyResponse(**_to_domain(row).model_dump())
 
 
 @router.get("/diff", response_model=StrategyDiff)

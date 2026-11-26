@@ -8,12 +8,11 @@
  * 区间标签在带内垂直居中（修复此前标签压在上边界、看起来标错区间的问题）。
  */
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import type { EChartsOption } from 'echarts'
-import { api, ApiError } from '../api/client'
+import type { ApiError } from '../api/client'
 import { Chart } from '../components/ui/Chart'
-import type { LoadSeriesResponse } from '../api/types'
 import { Metric, Page, Section } from '../components/ui/layout'
+import { useLoadSeries } from '../hooks/reportQueries'
 import { addDays, todayISO } from '../lib/date'
 import { sportColor, sportLabel, sportRank } from '../lib/sports'
 import { ACWR_LINE_COLOR, ACWR_ZONES } from '../lib/acwr'
@@ -32,11 +31,8 @@ export default function LoadPage() {
   const [from, setFrom] = useState<string>(addDays(todayISO(), -27))
   const [to, setTo] = useState<string>(todayISO())
 
-  const series = useQuery<LoadSeriesResponse, ApiError>({
-    queryKey: ['load-series', from, to],
-    queryFn: () => api.get<LoadSeriesResponse>(`/api/data/load-series?from=${from}&to=${to}`),
-    retry: false,
-  })
+  const series = useLoadSeries(from, to)
+  const seriesErr = series.error as ApiError | null
 
   const days = series.data?.days ?? []
   const dates = useMemo(() => days.map((d) => d.date), [days])
@@ -266,10 +262,10 @@ export default function LoadPage() {
 
       {series.isLoading && <div className="hs-card hs-skeleton h-32" />}
 
-      {series.error && (
+      {seriesErr && (
         <div className="hs-card">
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
-            读取失败：[{series.error.code}] {series.error.message}
+            读取失败：[{seriesErr.code}] {seriesErr.message}
           </p>
           <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
             可先缩小日期范围后重试；若仍失败，请在运维台检查数据同步状态。

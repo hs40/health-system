@@ -15,7 +15,6 @@ import datetime as dt
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.adapters.garmin import GarminAdapter
 from app.config import Settings
 from app.domain.load.types import (
     VS_INSUFFICIENT,
@@ -79,7 +78,9 @@ def _seed_activity(monkeypatch, type_key: str):  # noqa: ANN001
             ]
         return None
 
-    monkeypatch.setattr(GarminAdapter, "read_raw", _one_run)
+    from app.storage import raw_store
+
+    monkeypatch.setattr(raw_store, "read_raw_json", _one_run)
 
 
 # ------------------------------------------------------------
@@ -119,7 +120,9 @@ def test_one_unverified_sport_does_not_taint_others(seeded, settings, monkeypatc
             ]
         return None
 
-    monkeypatch.setattr(GarminAdapter, "read_raw", _two_acts)
+    from app.storage import raw_store
+
+    monkeypatch.setattr(raw_store, "read_raw_json", _two_acts)
     report = report_service.generate_daily(seeded, D, settings)
 
     assert report.load is not None

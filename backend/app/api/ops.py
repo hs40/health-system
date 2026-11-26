@@ -20,6 +20,7 @@ from app.schemas.api import (
     HealthResponse,
     PrecheckResponse,
     SyncRequest,
+    SyncStatusResponse,
     TaskListResponse,
 )
 from app.schemas.domain import FaultRecoveryTask
@@ -77,55 +78,14 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
     )
 
 
-@router.get("/sync-status")
+@router.get("/sync-status", response_model=SyncStatusResponse)
 def sync_status(
     session: Session = Depends(get_session),
 ) -> dict:
-    """数据同步状态（2026-10-21 决策 Q8：运维台展示本地覆盖 + 最近校验）。
+    """数据同步状态（2026-10-21 决策 Q8：运维台展示本地覆盖 + 最近校验）。"""
+    from app.services.sync_status import get_full_sync_status
 
-    返回：各 Garmin raw 数据集的本地覆盖（文件数 / 最新日期）、Tredict 镜像计数、
-    最近一次云端校验报告的摘要（从 ``data/audit/cloud-verify-*.json`` 读）。
-    纯本地读取，不联网。
-    """
-    from pathlib import Path as _Path
-
-    from sqlmodel import select as _select
-
-    from app.db.models import SyncLedgerRow, TredictActivityRow
-    from app.services.sync_status import build_sync_status
-
-    settings = get_settings()
-    raw_root = _Path(settings.raw_data_dir) / "garmin"
-    status = build_sync_status(raw_root)
-
-    with_mirror = len(session.exec(_select(TredictActivityRow)).all())
-    ledger = session.exec(_select(SyncLedgerRow)).all()
-    _FAIL = ("mismatch", "missing_local", "missing_remote")
-    status["tredict_activity_mirror"] = with_mirror
-    status["sync_ledger"] = {
-        "rows": len(ledger),
-        "failed": sum(1 for r in ledger if r.state in _FAIL),
-    }
-
-    # 最近一次云端校验报告
-    audit_dir = _Path(settings.audit_dir)
-    reports = sorted(audit_dir.glob("cloud-verify-*.json")) if audit_dir.exists() else []
-    if reports:
-        import json as _json
-
-        latest = reports[-1]
-        try:
-            data = _json.loads(latest.read_text(encoding="utf-8"))
-            status["last_verification"] = {
-                "report": latest.name,
-                "generated_at": data.get("generated_at"),
-                "diff": data.get("diff"),
-            }
-        except Exception:  # noqa: BLE001 — 报告损坏不应让运维台挂掉
-            status["last_verification"] = {"report": latest.name, "error": "unreadable"}
-    else:
-        status["last_verification"] = None
-    return status
+    return get_full_sync_status(session, get_settings())
 
 
 @router.get("/tasks", response_model=TaskListResponse)

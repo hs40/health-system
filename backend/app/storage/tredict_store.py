@@ -1,23 +1,9 @@
-"""Tredict 活动同步的共享层（P6 回填 / P8 上传共用，Q14）。
+"""Tredict 同步与自算数据的持久化仓储（原 ``tredict_sync`` + ``tredict_generated``）。
 
-为什么抽出来
-------------
-P6（``backfill_tredict_activity.py``）与 P8（``upload_tredict_activity.py``）用的是
-**同一套** raw 落盘规则、同一套 ``tredict_activity`` 行构造、同一张 ``sync_ledger``。
-如果各写一份，P8 增量回填出来的行与 P6 全量回填出来的行迟早会漂移——
-而 P7 的校验引擎正是拿这两边逐字段比对的，漂移会变成假警报。
-
-所以这里只放「不依赖业务判断」的部分：
+集中承担：
 - raw 层 append-only 读写（``write_if_absent`` / ``fetch_details``）
-- ``TredictRef`` / ``TredictActivityRow`` 的构造
-- ``sync_ledger`` 写入
-
-匹配策略、报告结构、CLI 开关仍留在各自脚本里。
-
-raw 层为什么 append-only
-------------------------
-``data/raw`` 是**取证层**：一旦写入就代表「那一刻远端长这样」。内容变了要显式
-``--refresh``，绝不静默覆盖——否则事后无法解释「为什么昨天的报告说 298 条」。
+- ``tredict_activity`` / ``sync_ledger`` 行构造与幂等落库
+- ``tredict_generated`` 版本化落库与现状摘要
 """
 
 from __future__ import annotations
@@ -27,9 +13,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.adapters.tredict import canonical_sha256, parse_utc_iso, trim_series_sampled
-from app.db.models import SyncLedgerRow, TredictActivityRow
+from sqlmodel import Session, select
+
+from app.adapters.tredict import parse_utc_iso, trim_series_sampled
+from app.db.models import SyncLedgerRow, TredictActivityRow, TredictGeneratedRow
 from app.db.session import session_scope
+from app.domain.hashing import canonical_sha256
 from app.domain.matching import GarminRef, TredictRef, pick_duration
 from app.storage.activity_source import load_activities
 
@@ -47,10 +36,50 @@ ENTITY = "tredict_activity"
 DIRECTION_PULL = "tredict2local"
 DIRECTION_PUSH = "local2tredict"
 
+# ---- tredict_generated 类别 ----
+ENTITY_EFFORT = "effort"
+ENTITY_CAPACITY = "capacity"
+ENTITY_ZONES = "zones"
+ENTITY_PLANNED = "planned_workout"
+ENTITY_EQUIPMENT = "equipment"
+
+ENTITIES: tuple[str, ...] = (
+    ENTITY_EFFORT,
+    ENTITY_CAPACITY,
+    ENTITY_ZONES,
+    ENTITY_PLANNED,
+    ENTITY_EQUIPMENT,
+)
+
+PULLED_ENTITIES: tuple[str, ...] = (
+    ENTITY_EFFORT,
+    ENTITY_CAPACITY,
+    ENTITY_ZONES,
+)
+
+UPDATABLE_FIELDS: tuple[str, ...] = (
+    "utc_datetime",
+    "local_date",
+    "sport_type",
+    "sub_sport_type",
+    "title",
+    "duration_total_sec",
+    "duration_sec",
+    "distance_m",
+    "has_notes",
+    "training_type",
+    "payload_sha256",
+)
+
 
 # ============================================================
 # raw 层
 # ============================================================
+def content_hash(payload: Any) -> str:
+    """规范化哈希（统一复用 ``domain/hashing.canonical_sha256``）。"""
+    return canonical_sha256(payload)
+
+
 def write_if_absent(path: Path, payload: dict | list, *, refresh: bool) -> tuple[str, bool]:
     """写 raw（append-only）→ ``(sha256, 是否新写)``。
 
@@ -76,10 +105,7 @@ def write_if_absent(path: Path, payload: dict | list, *, refresh: bool) -> tuple
 def fetch_details(
     ids: list[str], *, refresh: bool, dry_run: bool
 ) -> tuple[dict[str, dict], dict[str, str], list[str]]:
-    """逐条取详情并落 raw → ``(详情, 哈希表, 失败列表)``。
-
-    已存在的 raw 文件默认直接复用（天然幂等，也让失败项下次重试）。
-    """
+    """逐条取详情并落 raw → ``(详情, 哈希表, 失败列表)``。"""
     from app.adapters.tredict import TredictAdapter
     from app.config import get_settings
 
@@ -137,14 +163,10 @@ def fetch_details(
 
 
 # ============================================================
-# 库层
+# 活动与账本库层
 # ============================================================
 def load_garmin_refs(raw_root: Path) -> tuple[list[GarminRef], int]:
-    """读全部 Garmin 活动 → 匹配用的最小视图（``(refs, 总数)``）。
-
-    2026-10-21：改读 raw（``garmin_activity`` 表已废弃——它只由一次性 backfill
-    写入，日常管线从不更新，导致新活动永远进不了匹配/上传）。
-    """
+    """读全部 Garmin 活动 → 匹配用的最小视图（``(refs, 总数)``）。"""
     acts = load_activities(raw_root)
     refs = [
         GarminRef(
@@ -191,21 +213,6 @@ def build_row(aid: str, payload: dict[str, Any], sha: str, ref: TredictRef) -> T
         training_type=str(payload.get("trainingType") or "file"),
         payload_sha256=sha,
     )
-
-
-UPDATABLE_FIELDS: tuple[str, ...] = (
-    "utc_datetime",
-    "local_date",
-    "sport_type",
-    "sub_sport_type",
-    "title",
-    "duration_total_sec",
-    "duration_sec",
-    "distance_m",
-    "has_notes",
-    "training_type",
-    "payload_sha256",
-)
 
 
 def upsert_rows(
@@ -265,14 +272,7 @@ def upsert_ledger(
     detail_key: str | None = None,
     direction: str = DIRECTION_PULL,
 ) -> None:
-    """写一条 ``sync_ledger``（同一 (entity, entity_id, direction) 只保留一行）。
-
-    ``detail_key`` 为 ``None`` 时字段直接并到根部（P6/P8 的写法，沿用存量 298 行的形状）；
-    给值时做命名空间隔离（P7 用 ``"verify"``），避免两个用途互相覆盖。
-    ``first_failed_at`` 只在「首次失败」时写入，成功时清空（P7 定义的语义）。
-    """
-    from sqlmodel import select
-
+    """写一条 ``sync_ledger``（同一 (entity, entity_id, direction) 只保留一行）。"""
     row = session.exec(
         select(SyncLedgerRow).where(
             SyncLedgerRow.entity == ENTITY,
@@ -318,3 +318,63 @@ def upsert_ledger(
     row.last_checked_at = now
     row.attempts += 1
     row.first_failed_at = None if ok else (row.first_failed_at or now)
+
+
+# ============================================================
+# tredict_generated 库层
+# ============================================================
+def upsert_generated(
+    session: Session,
+    entity: str,
+    entity_key: str,
+    payload: Any,
+    *,
+    remote_updated_at: dt.datetime | None = None,
+) -> str:
+    """写入一条 ``tredict_generated``；返回 ``"insert"`` / ``"update"`` / ``"same"``。"""
+    digest = content_hash(payload)
+    rows = session.exec(
+        select(TredictGeneratedRow).where(
+            TredictGeneratedRow.entity == entity,
+            TredictGeneratedRow.entity_key == entity_key,
+        )
+    ).all()
+    latest = max(rows, key=lambda r: r.version) if rows else None
+
+    if latest is not None and latest.content_hash == digest:
+        latest.fetched_at = dt.datetime.now()
+        session.add(latest)
+        session.commit()
+        return "same"
+
+    session.add(
+        TredictGeneratedRow(
+            entity=entity,
+            entity_key=entity_key,
+            version=(latest.version + 1) if latest else 1,
+            content_hash=digest,
+            remote_updated_at=remote_updated_at,
+            payload=payload if isinstance(payload, dict) else {"value": payload},
+        )
+    )
+    session.commit()
+    return "update" if latest is not None else "insert"
+
+
+def snapshot(session: Session) -> dict[str, dict[str, Any]]:
+    """各类别现状摘要（供 MD 渲染 / 巡检用）。"""
+    rows = session.exec(select(TredictGeneratedRow)).all()
+    out: dict[str, dict[str, Any]] = {}
+    for entity in ENTITIES:
+        mine = [r for r in rows if r.entity == entity]
+        if not mine:
+            out[entity] = {"keys": 0, "versions": 0, "latest_fetched_at": None}
+            continue
+        out[entity] = {
+            "keys": len({r.entity_key for r in mine}),
+            "versions": len(mine),
+            "latest_fetched_at": max(r.fetched_at for r in mine).isoformat(
+                timespec="seconds"
+            ),
+        }
+    return out

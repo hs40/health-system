@@ -26,8 +26,8 @@ from app.domain.calibration import (
     CalibrationReport,
     OverrideError,
     build_candidate_rules,
-    calibrate,
 )
+from app.services.calibration_service import calibrate
 
 
 @pytest.fixture()

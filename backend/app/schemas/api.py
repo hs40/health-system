@@ -22,7 +22,7 @@ from app.schemas.domain import (
     TrainingSession,
     WeekPlanDay,
 )
-from app.schemas.enums import ErrorCode, RiskLevel
+from app.schemas.enums import ErrorCode
 
 
 # ============================================================
@@ -551,6 +551,31 @@ class DetailResponse(BaseModel):
     activity: ActivityDetail | None = None
 
 
+class SyncDatasetStatus(BaseModel):
+    files: int
+    latest: str
+
+
+class SyncLedgerSummary(BaseModel):
+    rows: int
+    failed: int
+
+
+class SyncVerificationSummary(BaseModel):
+    report: str
+    generated_at: str | None = None
+    diff: int | None = None
+    error: str | None = None
+
+
+class SyncStatusResponse(BaseModel):
+    generated_at: str
+    datasets: dict[str, SyncDatasetStatus] = Field(default_factory=dict)
+    tredict_activity_mirror: int = 0
+    sync_ledger: SyncLedgerSummary
+    last_verification: SyncVerificationSummary | None = None
+
+
 __all__ = [
     "ActivityDetail",
     "ApiError",
@@ -562,6 +587,7 @@ __all__ = [
     "CalendarResponse",
     "CalendarType",
     "DailyReport",
+    "DataChangeRequest",
     "DataQualityReport",
     "DepStatus",
     "DetailResponse",
@@ -573,9 +599,12 @@ __all__ = [
     "FaultRecoveryTask",
     "HealthResponse",
     "HrDataState",
+    "HrParamsView",
     "HrPoint",
     "HrZoneRow",
     "HrZoneStats",
+    "LoadSeriesDay",
+    "LoadSeriesResponse",
     "LocationsResponse",
     "LocationsUpdateRequest",
     "Message",
@@ -586,10 +615,12 @@ __all__ = [
     "MonthlyReport",
     "MuscleRegion",
     "MuscleRow",
+    "NotComputableItem",
     "Plan12Week",
+    "Plan12WeekItem",
+    "PlanConflict",
     "PlanEvaluation",
     "PrecheckResponse",
-    "RiskLevel",
     "SegmentRow",
     "SeriesPoint",
     "SeriesResponse",
@@ -604,11 +635,16 @@ __all__ = [
     "StrengthTimeline",
     "SwimmingData",
     "SwimmingLength",
+    "SyncDatasetStatus",
+    "SyncLedgerSummary",
     "SyncRequest",
+    "SyncStatusResponse",
+    "SyncVerificationSummary",
     "TaskListResponse",
     "TrainingEffect",
     "TrainingSession",
     "UploadResult",
+    "WeekPlanCard",
     "WeeklyPlan",
     "WeeklyPlanGenerateRequest",
     "WeeklyReport",

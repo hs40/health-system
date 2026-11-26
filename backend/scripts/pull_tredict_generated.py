@@ -49,7 +49,7 @@ sys.path.insert(0, str(BACKEND))
 from app.adapters.tredict import TredictAdapter  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db.session import session_scope  # noqa: E402
-from app.domain import tredict_generated as gen  # noqa: E402
+from app.storage import tredict_store as gen  # noqa: E402
 
 RAW_DIR = ROOT / "data" / "raw" / "tredict" / "generated"
 DEFAULT_EFFORT_SINCE = dt.date(2024, 1, 1)

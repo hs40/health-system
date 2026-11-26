@@ -1,5 +1,7 @@
 /** 报告页公共**纯**数据层：类型、常量、索引/格式化（React hooks 见 hooks/reportQueries.ts）。 */
-import type { DailyReport, MonthlyReport, WeeklyReport } from '../api/types'
+import type { DailyReport, MonthlyReport, PlanConflict, WeeklyReport } from '../api/types'
+
+export type { PlanConflict }
 
 /* ---------- 后端新增字段（与 backend/app/schemas 对齐） ---------- */
 
@@ -29,15 +31,6 @@ export const GOAL_NAMES: Record<GoalKey, string> = {
   fatLoss: '减脂减重',
   muscleEndurance: '肌肉耐力',
   maxStrength: '最大力量',
-}
-
-export interface PlanConflict {
-  days: string[]
-  kind: string
-  severity: 'info' | 'warn' | 'block'
-  hard_block: boolean
-  message: string
-  source: 'rule' | 'ai'
 }
 
 export const CONFLICT_KIND_LABEL: Record<string, string> = {

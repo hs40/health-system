@@ -20,7 +20,6 @@ import datetime as dt
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.adapters.garmin import GarminAdapter
 from app.config import Settings
 from app.db.models import AcwrRow, DailyReportRow, TaskRunRow
 from app.domain.load import CHRONIC_DAYS, acwr_for
@@ -90,15 +89,17 @@ def wire(monkeypatch, settings):
         return settings
 
     monkeypatch.setattr(recompute_service, "_settings", fake_settings)
-    # report_service 内部的 GarminAdapter 通过 read_raw 读原始活动
+    from app.storage import raw_store
+
+    # report_service 内部通过 raw_store.read_raw_json 读原始活动
     state: dict[dt.date, list[dict]] = {}
 
-    def read_raw(self, dataset: str, day: dt.date):  # noqa: ANN001, ANN201
+    def read_raw(raw_root, dataset: str, day: dt.date):  # noqa: ANN001, ANN201
         if dataset == "activities":
             return state.get(day)
         return None
 
-    monkeypatch.setattr(GarminAdapter, "read_raw", read_raw)
+    monkeypatch.setattr(raw_store, "read_raw_json", read_raw)
     return state
 
 

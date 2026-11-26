@@ -51,6 +51,7 @@ export type TaskStatus = 'success' | 'partial' | 'failed' | 'retry' | 'unknown'
 
 export type DepStatus = S['DepStatus']
 export type HealthResponse = S['HealthResponse']
+export type SyncStatusResponse = S['SyncStatusResponse']
 export type TaskRun = S['TaskRun']
 export type AuditEvent = S['AuditEvent']
 export type RiskAssessment = S['RiskAssessment']

@@ -51,11 +51,6 @@ logger = logging.getLogger("hs.services.plan")
 _SPORTS = {s.value: s for s in Sport}
 
 
-def _idem(session_id: str) -> str:
-    return f"garmin:plan:{session_id}"
-
-
-
 # ============================================================
 # 周计划（TB.1/TB.2/TB.3 / REQ-PLAN-006 / D17 / D18）
 # ============================================================

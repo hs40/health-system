@@ -292,7 +292,7 @@ def _record_upload_ledger(
     """
     import hashlib
 
-    from app.domain.tredict_sync import DIRECTION_PUSH, upsert_ledger
+    from app.storage.tredict_store import DIRECTION_PUSH, upsert_ledger
 
     try:
         upsert_ledger(
@@ -385,8 +385,8 @@ def _upsert_cloud_mirror(session: Session, cloud_list: list[dict]) -> int:
     sha 口径（清单项 vs 详情）反复互相覆盖。单条失败不影响主流程。
     """
     from app.db.models import TredictActivityRow
-    from app.domain.tredict_sync import build_row, to_tredict_ref
     from app.domain.verify import canonical_sha256
+    from app.storage.tredict_store import build_row, to_tredict_ref
 
     inserted = 0
     for item in cloud_list:
@@ -448,7 +448,7 @@ def _sync_health(settings: Settings, tredict: Any) -> dict:
         if not records:
             continue
         try:
-            r = tredict._post_batch(url, key, records)  # noqa: SLF001
+            r = tredict.post_batch(url, key, records)
             posted += int(r.get("ok", 0))
             errors += [str(e) for e in r.get("errors", [])]
         except Exception as e:  # noqa: BLE001

@@ -108,8 +108,8 @@ def verify_tredict_details(adapter_tredict, *, sample: int) -> dict[str, Any]:
     from app.adapters.tredict import trim_series_sampled
     from app.db.models import TredictActivityRow
     from app.db.session import session_scope
-    from app.domain.tredict_sync import ACTIVITY_DIR
     from app.domain.verify import compare_tredict_details
+    from app.storage.tredict_store import ACTIVITY_DIR
 
     with session_scope() as s:
         recent = s.exec(
