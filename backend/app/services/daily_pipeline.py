@@ -16,6 +16,7 @@ from app.config import Settings
 from app.errors import AppError
 from app.schemas.domain import DailyReport
 from app.schemas.enums import AuditCategory
+from app.services.health_backfill import backfill_recent_incomplete_health
 from app.services.report_service import (
     generate_daily,
     recompute_day_load,
@@ -101,6 +102,10 @@ def sync_daily(
     # training_load。07:30 任务只同步当天，这里幂等补齐（含负荷），避免回顾空白
     # 与 ACWR 图缺柱。
     _ensure_previous_day_activities(session, adapter, day, settings)
+    # 2026-11-30 根因修复（11-13 / 11-20 故障）：仅在首跑（not refresh）时扫描
+    # 近 5 天滚动窗口内缺睡眠/HRV 的日期做延迟自愈，避免每小时重试重复拉历史。
+    if not refresh:
+        backfill_recent_incomplete_health(session, adapter, day, settings)
 
     audit(
         session,

@@ -424,8 +424,41 @@ class TredictAdapter:
         )
         r = self._request("GET", u, headers=self._headers())
         if r.status_code != 200:
-            raise AppError(ErrorCode.EXTERNAL_UNKNOWN, f"GET {url} 失败 HTTP {r.status_code}")
+            detail = (r.text or "").strip()[:200]
+            msg = f"GET {url} 失败 HTTP {r.status_code}"
+            if detail:
+                msg += f": {detail}"
+            raise AppError(ErrorCode.EXTERNAL_UNKNOWN, msg)
         return r.json().get(key, {}) or {}
+
+    def check_health_access(self) -> dict[str, Any]:
+        """上传前只读探针：检查健康数据接口权限（防 401/403 下盲传 FIT 被剥离心率）。
+
+        2026-11-26 ~ 11-29 真实故障：Tredict 缺少健康数据隐私同意时 ``GET /hrv``
+        返回 403，但 ``POST /activity/upload`` 仍返回 200 并在服务端静默剥离全部心率。
+        在活动上传前先做一次极轻量的 2 天窗口 ``GET /hrv`` 探针，401/403 立即识别并熔断。
+        """
+        now = dt.datetime.now(tz=dt.UTC)
+        start = now.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        end = (now - dt.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        u = f"{HRV_URL}?startDate={start}&endDate={end}"
+        try:
+            r = self._request("GET", u, headers=self._headers(), tries=2)
+        except Exception as e:  # noqa: BLE001 — 网络/超时等作为探针错误返回
+            return {
+                "ok": False,
+                "status": None,
+                "kind": "error",
+                "detail": f"{type(e).__name__}: {e}",
+            }
+        if r.status_code == 200:
+            return {"ok": True, "status": 200, "kind": "ok", "detail": ""}
+        detail = (r.text or "").strip()[:200]
+        if r.status_code == 401:
+            return {"ok": False, "status": 401, "kind": "token_inactive", "detail": detail}
+        if r.status_code == 403:
+            return {"ok": False, "status": 403, "kind": "consent_required", "detail": detail}
+        return {"ok": False, "status": r.status_code, "kind": "error", "detail": detail}
 
     def fetch_health(self) -> dict:
         """拉取三类健康数据（睡眠/HRV 带日期范围；bodyvalues 全量）。"""
@@ -594,6 +627,17 @@ class TredictAdapter:
             f"{ACTIVITY_UPDATE_URL}/{activity_id}",
             headers=self._headers({"Content-Type": "application/json"}),
             content=json.dumps({"training": patch}, ensure_ascii=False),
+            tries=4,
+            backoff_exp=True,
+        )
+        return {"ok": 200 <= r.status_code < 300, "status": r.status_code, "text": r.text[:200]}
+
+    def delete_activity(self, activity_id: str) -> dict:
+        """``DELETE /activity/<id>``（仅用于受控离线修复脚本，常驻日任务绝不自动调用）。"""
+        r = self._request(
+            "DELETE",
+            f"{ACTIVITY_DETAIL_URL}/{activity_id}",
+            headers=self._headers(),
             tries=4,
             backoff_exp=True,
         )

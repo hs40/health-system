@@ -36,6 +36,14 @@ class ActivityRef:
         """归属自然日（按开始时间；缺失时 None，由调用方跳过）。"""
         return self.start_local.date() if self.start_local else None
 
+    @property
+    def avg_hr(self) -> float | None:
+        """Garmin 活动列表汇总平均心率（有效正数，否则 None）。"""
+        v = self.payload.get("averageHR")
+        if isinstance(v, (int, float)) and v > 0:
+            return float(v)
+        return None
+
 
 def _parse_dt(value: object) -> dt.datetime | None:
     """``"YYYY-MM-DD HH:MM:SS"`` / ISO → datetime；不可解析返回 None。"""

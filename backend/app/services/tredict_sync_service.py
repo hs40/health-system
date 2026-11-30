@@ -32,8 +32,9 @@ from typing import Any
 from sqlmodel import Session
 
 from app.config import Settings
-from app.schemas.enums import AuditCategory, MessageCategory, MessageImportance
+from app.schemas.enums import AuditCategory
 from app.services.strength_notes_service import build_strength_activity_notes
+from app.services.tredict_alerts import emit_tredict_alerts, find_missing_hr_activities
 
 logger = logging.getLogger("hs.services.tredict_sync")
 
@@ -480,15 +481,17 @@ def _verify_coverage(
     pending = sorted(confirmed - cloud_matched)
     covered = cloud_matched | set(pending)
     cov = compare_activity_coverage({g.activity_id for g in grefs}, covered)
+    missing_hr = find_missing_hr_activities(activities, cloud_list, outcomes)
     return {
         "only_garmin": cov["only_garmin"],
         "only_tredict": cov["only_tredict"],
         "pending_cloud_index": pending,
+        "missing_hr": missing_hr,
     }
 
 
 # ============================================================
-# 可观测：audit + 消息中心
+# 可观测：audit + 消息中心 / 钉钉
 # ============================================================
 def _write_audit(session: Session, settings: Settings, result: dict, today: dt.date) -> None:
     from app.storage.audit_store import record
@@ -500,6 +503,7 @@ def _write_audit(session: Session, settings: Settings, result: dict, today: dt.d
             ref=f"{ENTITY_REF}:{today.isoformat()}",
             detail={
                 "ok": result["ok"],
+                "health_access": result.get("health_access"),
                 "activities": {k: (len(v) if isinstance(v, list) else v)
                                for k, v in result["activities"].items()},
                 "health": result["health"],
@@ -515,54 +519,8 @@ def _write_audit(session: Session, settings: Settings, result: dict, today: dt.d
 
 
 def _alert(session: Session, settings: Settings, result: dict, today: dt.date) -> None:
-    """失败或校验有差异 → 消息中心告警（同一天同一结论只发一次）。"""
-    from sqlmodel import select
-
-    from app.db.models import MessageRow
-    from app.services.notify_service import send_message
-
-    reasons: list[str] = []
-    a = result["activities"]
-    if a["failed"]:
-        reasons.append(f"活动上传失败 {len(a['failed'])} 条")
-    if a["no_fit"]:
-        reasons.append(f"缺 FIT {len(a['no_fit'])} 条")
-    if a.get("meta_failed"):
-        reasons.append(f"补 notes 失败 {len(a['meta_failed'])} 条")
-    if result["errors"]:
-        reasons.append(f"异常 {len(result['errors'])} 项")
-    if result["verify"]["only_garmin"]:
-        reasons.append(f"覆盖仍缺 {len(result['verify']['only_garmin'])} 条")
-    if result["verify"].get("pending_cloud_index"):
-        reasons.append(
-            f"已上传但云端尚未索引 {len(result['verify']['pending_cloud_index'])} 条（待复核）"
-        )
-    if result["health"]["errors"]:
-        reasons.append(f"健康上传错误 {len(result['health']['errors'])} 项")
-    if not reasons:
-        return
-
-    ref_id = f"{ENTITY_REF}:{today.isoformat()}"
-    try:
-        exists = session.exec(
-            select(MessageRow).where(
-                MessageRow.ref_type == ENTITY_REF, MessageRow.ref_id == ref_id
-            )
-        ).first()
-        if exists is not None:
-            return
-        send_message(
-            session,
-            category=MessageCategory.NEED_ACTION,
-            title="Tredict 同步异常",
-            body="；".join(reasons) + "。请查看运维台 audit 与容器日志。",
-            ref_type=ENTITY_REF,
-            ref_id=ref_id,
-            link="/ops",
-            importance=MessageImportance.HIGH,
-        )
-    except Exception as e:  # noqa: BLE001
-        logger.error("写告警失败：%s", e)
+    """失败或校验有差异 → 消息中心告警 + 严重情形即时推钉钉（同日去重）。"""
+    emit_tredict_alerts(session, settings, result, today, entity_ref=ENTITY_REF)
 
 
 # ============================================================
@@ -599,11 +557,13 @@ def run_tredict_sync(
     result: dict[str, Any] = {
         "ok": False,
         "date": today.isoformat(),
+        "health_access": {"ok": True, "status": 200, "kind": "ok", "detail": ""},
         "activities": {"local": 0, "cloud": 0, "missing": [], "uploaded": [],
                        "exists": [], "failed": [], "no_fit": [],
                        "meta_updated": [], "meta_failed": []},
         "health": {"hrv": 0, "sleep": 0, "bodyvalues": 0, "posted": 0, "errors": []},
-        "verify": {"only_garmin": [], "only_tredict": [], "pending_cloud_index": []},
+        "verify": {"only_garmin": [], "only_tredict": [], "pending_cloud_index": [],
+                   "missing_hr": []},
         "cloud_mirror_inserted": 0,
         "today_refresh": {"date": today.isoformat(), "refreshed": False, "empty": False,
                           "attempts": 0, "errors": []},
@@ -620,6 +580,24 @@ def run_tredict_sync(
             logger.error("当天活动刷新失败：%s", e)
         for err in result["today_refresh"].get("errors") or []:
             result["errors"].append(f"当天活动刷新：{err}")
+
+    # 前置健康权限门控（2026-11-30 根因修复）：
+    # Tredict 403（缺少健康数据隐私同意）期间 POST /activity/upload 仍返回 200，
+    # 但服务端会静默剥离全部心率。401/403 时立即熔断活动与健康上传，绝不盲传。
+    probe_fn = getattr(tredict, "check_health_access", None)
+    if callable(probe_fn):
+        ha = probe_fn()
+        result["health_access"] = ha
+        if ha.get("kind") in ("token_inactive", "consent_required"):
+            msg = (
+                f"Tredict 权限门控熔断（HTTP {ha.get('status')} / {ha.get('kind')}）："
+                f"{ha.get('detail') or '拒绝访问健康接口，已中止活动上传以防心率丢失'}"
+            )
+            result["errors"].append(msg)
+            logger.error("%s", msg)
+            _write_audit(session, settings, result, today)
+            _alert(session, settings, result, today)
+            return result
 
     activities: dict = {}
     cloud_list: list[dict] = []
@@ -671,6 +649,7 @@ def run_tredict_sync(
         or a["no_fit"]
         or result["health"]["errors"]
         or result["verify"]["only_garmin"]
+        or result["verify"].get("missing_hr")
     )
 
     _write_audit(session, settings, result, today)
