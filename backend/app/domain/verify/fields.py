@@ -16,11 +16,13 @@ from app.domain.verify.online import HEALTH_KINDS, compare_online_health
 # ``rmssd`` 传成 0、睡眠时长传成 0，一样是绿的。10-15~17 那次是「整段没有」，
 # 被键集合接住了；但「有记录、值错了」这类问题一个都发现不了。
 
-# ``GET /bodyvalues`` 能读回的字段。上传时带的 ``hrRestDynamic`` / ``hrMaxDynamic``
-# **读不回来**，必须排除，否则天天假红。
+# ``GET /bodyvalues`` 能读回并参与比对的字段（含 ``hrRestDynamic`` / ``hrMaxDynamic``，
+# 2026-11-30 实测全量 515/515 条 100% 返回）。
 # （与 ``app.adapters.tredict.BODYVALUES_READABLE`` 必须一致，有单测锁住。）
 BODYVALUES_COMPARABLE: tuple[str, ...] = (
     "restingHeartrate",
+    "hrRestDynamic",
+    "hrMaxDynamic",
     "bodyHeightInCentimeter",
     "weightInKilograms",
     "bodyFatInPercent",

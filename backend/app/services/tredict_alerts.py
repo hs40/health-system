@@ -128,6 +128,22 @@ def classify_tredict_alert(result: dict[str, Any]) -> tuple[list[str], list[str]
         msg_reasons.append(tip)
         dt_reasons.append(tip)
 
+    cv = result.get("cloud_verify") or {}
+    h_diff = int(cv.get("health_diff") or 0)
+    db_diff = int(cv.get("db_diff") or 0)
+    if h_diff > 0:
+        tip = f"健康数据三路校验存在 {h_diff} 处差异（报告：{cv.get('report_path') or '未落盘'}）"
+        msg_reasons.append(tip)
+        dt_reasons.append(tip)
+    if db_diff > 0:
+        tip = f"本地 raw 与数据库存在 {db_diff} 处不一致"
+        msg_reasons.append(tip)
+        dt_reasons.append(tip)
+
+    hr = result.get("health_refresh") or {}
+    if hr.get("errors"):
+        msg_reasons.append(f"近 5 天健康刷新异常 {len(hr['errors'])} 项")
+
     errors = result.get("errors") or []
     if errors and ha_kind not in ("token_inactive", "consent_required"):
         msg_reasons.append(f"异常 {len(errors)} 项")

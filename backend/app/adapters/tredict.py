@@ -57,10 +57,13 @@ TZ_OFFSET_MS = 8 * 3600 * 1000
 HEIGHT_CM = 170
 DEFAULT_CONFIG = Path(r"F:/WorkBuddy AI/Garmin_Tredict/_tools/tredict.config.json")
 
-# ``GET /bodyvalues`` 只返回这几个字段；上传时带的 ``hrRestDynamic`` /
-# ``hrMaxDynamic`` **读不回来**，逐字段校验必须排除，否则天天假红。
+# ``GET /bodyvalues`` 实际可读回并参与差集比对的字段。
+# 2026-11-30 实测全量 515/515 条记录均完整返回 ``hrRestDynamic`` 与 ``hrMaxDynamic``，
+# 此前误将二者排除导致全天最高/最低心率修正后永不触发 merge 重传，现纳入白名单。
 BODYVALUES_READABLE: tuple[str, ...] = (
     "restingHeartrate",
+    "hrRestDynamic",
+    "hrMaxDynamic",
     "bodyHeightInCentimeter",
     "weightInKilograms",
     "bodyFatInPercent",

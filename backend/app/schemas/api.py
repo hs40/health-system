@@ -576,6 +576,15 @@ class SyncStatusResponse(BaseModel):
     last_verification: SyncVerificationSummary | None = None
 
 
+class HealthBackfillRequest(BaseModel):
+    since: str = Field(description="起始日期 YYYY-MM-DD（含）")
+    until: str | None = Field(default=None, description="结束日期 YYYY-MM-DD（默认今天）")
+    force: bool = Field(
+        default=False,
+        description="是否允许覆盖超出 5 天滚动窗口的历史日期（旧版仍留痕 _superseded/）",
+    )
+
+
 __all__ = [
     "ActivityDetail",
     "ApiError",
@@ -597,6 +606,7 @@ __all__ = [
     "FaultListResponse",
     "FaultReportRequest",
     "FaultRecoveryTask",
+    "HealthBackfillRequest",
     "HealthResponse",
     "HrDataState",
     "HrParamsView",

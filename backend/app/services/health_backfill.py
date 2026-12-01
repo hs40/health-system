@@ -1,30 +1,36 @@
-"""近 N 天不完整健康数据延迟自愈回补（2026-11-30）。
+"""近 N 天健康数据滚动刷新与延迟自愈回补（2026-11-30）。
 
-背景（2026-11-13 / 2026-11-20 真实故障）
-----------------------------------------
-当天 07:30 ~ 12:00 期间若手表尚未与手机同步到 Garmin Connect，睡眠与 HRV 会落盘为
-全 null 空占位（或缺失）；12:00 到达兜底线后系统生成 ``quality=insufficient`` 日报，
-此后永远不再重拉前几日的健康数据 —— 即使下午或次日手表已同步到 Garmin，本地与
-Tredict 也会永久缺失该日睡眠与 HRV。
+背景
+----
+1. **11-13 / 11-20 故障**：当天 07:30 ~ 12:00 手表未同步到 Garmin Connect 时，睡眠与
+   HRV 落盘为空占位；12:00 兜底后系统永不再补拉。
+2. **10-28 ~ 11-30 全面失真（根源 R-1）**：迁入 NAS 单容器后，旧 PC 端
+   ``scripts/pull_garmin_health.py`` 的「5 天滚动刷新」从未进容器。07:30 ``daily``
+   只拉一次当天早晨残缺快照即冻结，导致 07:30 后称的体重漏拉、全天步数停在个位数、
+   ``daily_summary.maxHeartRate`` 远低于同日运动峰值，并连锁把残缺数据传给 Tredict。
 
-修复策略
+两层保障
 --------
-在每日 07:30 同步时，扫描 ``[today - (RAW_REFRESH_WINDOW_DAYS - 1), today - 1]``：
-- 已有完整睡眠（``sleep_duration_sec``）且有 HRV（``hrv_last_night_avg``）的日期
-  直接跳过（常态 **0 次额外 Garmin 请求**）；
-- 缺失任一项的日期调用 ``adapter.refresh_day(d)``（严格受 5 天滚动窗口保护，旧版
-  自动留痕 ``_superseded/``）；
-- 若确实补到有效数据，重新标准化入库并刷新该日日报；单日失败局部容错，绝不阻断主流程。
+- ``backfill_recent_incomplete_health``：07:30 首跑快速扫描近 4 日缺睡眠/HRV 的日期自愈
+  （常态 0 次额外 Garmin 请求）；
+- ``refresh_rolling_health``：23:00 ``tredict_sync`` 前对最近 5 天（含当天）的 6 个
+  核心健康集（``ROLLING_HEALTH_DATASETS``）做滚动窗口刷新 → 标准化入库；同时支持
+  受控历史区间回补（``force=True``，旧版仍全量留痕 ``_superseded/``）。
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import logging
+from typing import Any
 
 from sqlmodel import Session
 
-from app.adapters.garmin import RAW_REFRESH_WINDOW_DAYS, GarminAdapter
+from app.adapters.garmin import (
+    RAW_REFRESH_WINDOW_DAYS,
+    ROLLING_HEALTH_DATASETS,
+    GarminAdapter,
+)
 from app.config import Settings
 from app.schemas.domain import StandardDaily
 from app.schemas.enums import AuditCategory
@@ -57,6 +63,21 @@ def _improved(old: StandardDaily | None, new: StandardDaily) -> bool:
         (old.sleep_duration_sec is None and new.sleep_duration_sec is not None)
         or (old.hrv_last_night_avg is None and new.hrv_last_night_avg is not None)
         or (old.resting_heart_rate is None and new.resting_heart_rate is not None)
+    )
+
+
+def _recovery_changed(old: StandardDaily | None, new: StandardDaily) -> bool:
+    """判断关键恢复/安全字段（睡眠、HRV、静息心率）是否补齐或发生变化。
+
+    步数/体重/最高心率等日内累积指标刷新时只需更新 ``standard_daily``，
+    不应无故重写历史日报版本与历史 AI 点评；仅当关键恢复指标变化时才重算日报。
+    """
+    if old is None:
+        return _improved(None, new)
+    return (
+        old.sleep_duration_sec != new.sleep_duration_sec
+        or old.hrv_last_night_avg != new.hrv_last_night_avg
+        or old.resting_heart_rate != new.resting_heart_rate
     )
 
 
@@ -123,3 +144,114 @@ def backfill_recent_incomplete_health(
         repaired.append(day)
 
     return repaired
+
+
+def refresh_rolling_health(
+    session: Session,
+    adapter: GarminAdapter,
+    today: dt.date,
+    settings: Settings,
+    *,
+    window_days: int = RAW_REFRESH_WINDOW_DAYS,
+    datasets: tuple[str, ...] | list[str] = ROLLING_HEALTH_DATASETS,
+    since: dt.date | None = None,
+    until: dt.date | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """滚动刷新最近 ``window_days`` 天（或指定 ``since..until``）的 Garmin 核心健康集。
+
+    供 23:00 ``tredict_sync`` 前刷新全天定稿（体重/全天步数/全天最高心率等），
+    也供运维端点 ``POST /api/ops/backfill-health`` 一次性修复历史残缺快照。
+    所有覆盖均通过 ``adapter.refresh_day`` 落盘并自动留痕 ``_superseded/``。
+    """
+    end = until or today
+    start = since or (end - dt.timedelta(days=max(window_days, 1) - 1))
+    if start > end:
+        raise ValueError(f"起始日期 {start} 晚于结束日期 {end}")
+
+    days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+    if force:
+        effective_window = max(window_days, (dt.date.today() - start).days + 2, len(days) + 1)
+    else:
+        effective_window = window_days
+
+    out: dict[str, Any] = {
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "window_days": effective_window,
+        "days_checked": len(days),
+        "refreshed_days": [],
+        "weight_updated": [],
+        "reports_regenerated": [],
+        "errors": [],
+    }
+
+    for day in days:
+        old_sd = get_standard(session, day)
+        try:
+            sync, _changed = adapter.refresh_day(
+                day, window_days=effective_window, datasets=datasets
+            )
+        except Exception as e:  # noqa: BLE001 — 单日异常局部吸收
+            msg = f"{day.isoformat()}: {type(e).__name__}: {e}"
+            out["errors"].append(msg)
+            logger.warning("滚动健康刷新异常 %s", msg)
+            continue
+
+        for ds_name, err in (sync.errors or {}).items():
+            out["errors"].append(f"{day.isoformat()}/{ds_name}: {err}")
+
+        changed_sets = set(sync.written) | set(sync.superseded)
+        if not changed_sets and old_sd is not None:
+            continue
+
+        try:
+            new_sd = adapter.standardize(day)
+        except Exception as e:  # noqa: BLE001
+            msg = f"{day.isoformat()}/standardize: {type(e).__name__}: {e}"
+            out["errors"].append(msg)
+            logger.warning("滚动健康标准化失败 %s", msg)
+            continue
+
+        upsert_standard(session, new_sd)
+        out["refreshed_days"].append(day.isoformat())
+        if "weight" in changed_sets:
+            out["weight_updated"].append(day.isoformat())
+
+        if day < today and _recovery_changed(old_sd, new_sd):
+            try:
+                generate_daily(session, day, settings, sync_errors=sync.errors)
+                out["reports_regenerated"].append(day.isoformat())
+            except Exception as e:  # noqa: BLE001
+                logger.warning("滚动刷新重生成日报失败 %s: %s", day, e)
+
+    if out["refreshed_days"] or out["errors"]:
+        try:
+            audit(
+                session,
+                AuditCategory.DATA_SOURCE,
+                ref=f"rollingHealth:{today.isoformat()}",
+                detail={
+                    "since": out["since"],
+                    "until": out["until"],
+                    "refreshed_days": out["refreshed_days"],
+                    "weight_updated": out["weight_updated"],
+                    "reports_regenerated": out["reports_regenerated"],
+                    "errors": out["errors"][:20],
+                },
+                audit_dir=settings.audit_dir,
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.warning("写滚动健康刷新审计失败: %s", e)
+
+    logger.info(
+        "滚动健康刷新 %s~%s: checked=%d refreshed=%d weight=%d regen=%d errors=%d",
+        out["since"],
+        out["until"],
+        out["days_checked"],
+        len(out["refreshed_days"]),
+        len(out["weight_updated"]),
+        len(out["reports_regenerated"]),
+        len(out["errors"]),
+    )
+    return out

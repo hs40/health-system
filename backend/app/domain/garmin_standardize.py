@@ -86,7 +86,7 @@ def standardize_day(
         body_battery_wake=_int(s.get("bodyBatteryMostRecentValue")),
         body_battery_morning=_int(s.get("bodyBatteryAtWakeTime")),
         sleep_score=_int((dto.get("sleepScores") or {}).get("overall", {}).get("value")),
-        weight_kg=_grams_to_kg(s.get("weight") or wt.get("weight")),
+        weight_kg=_grams_to_kg(wt.get("weight") or s.get("weight")),
         steps=_int(s.get("totalSteps")),
         active_calories=_int(s.get("activeKilocalories")),
         intensity_moderate_min=_int(s.get("moderateIntensityMinutes")),

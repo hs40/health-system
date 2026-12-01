@@ -241,12 +241,36 @@ def test_bodyvalues_todo_skips_identical_record():
     assert bodyvalues_todo([rec], [dict(rec)]) == []
 
 
-def test_bodyvalues_todo_ignores_fields_cloud_cannot_return():
-    """云端读不回的字段（hrRestDynamic/hrMaxDynamic）不得造成永久假差集。"""
-    local = [{"timestamp": "2026-10-15T14:00:00Z", "weightInKilograms": 69.8,
-              "hrRestDynamic": 55, "hrMaxDynamic": 180}]
-    cloud = [{"timestamp": "2026-10-15T14:00:00Z", "weightInKilograms": 69.8}]
-    assert bodyvalues_todo(local, cloud) == []
+def test_bodyvalues_todo_detects_dynamic_hr_and_ignores_unknown_fields():
+    """hrRestDynamic/hrMaxDynamic 变化必须触发重传；未知字段不得造成假差集。"""
+    local = [
+        {
+            "timestamp": "2026-10-15T14:00:00Z",
+            "weightInKilograms": 69.8,
+            "hrRestDynamic": 48,
+            "hrMaxDynamic": 153,
+            "customNoise": "x",
+        }
+    ]
+    cloud_stale = [
+        {
+            "timestamp": "2026-10-15T14:00:00Z",
+            "weightInKilograms": 69.8,
+            "hrRestDynamic": 48,
+            "hrMaxDynamic": 77,
+        }
+    ]
+    assert len(bodyvalues_todo(local, cloud_stale)) == 1
+
+    cloud_same = [
+        {
+            "timestamp": "2026-10-15T14:00:00Z",
+            "weightInKilograms": 69.8,
+            "hrRestDynamic": 48,
+            "hrMaxDynamic": 153,
+        }
+    ]
+    assert bodyvalues_todo(local, cloud_same) == []
 
 
 # ------------------------------------------------------------

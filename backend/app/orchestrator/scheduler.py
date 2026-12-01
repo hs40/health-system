@@ -37,6 +37,7 @@ from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
 from app.services.fit_backfill import run_backfill
+from app.services.health_backfill import refresh_rolling_health
 from app.services.plan_service import generate_weekly_plan, upload_session
 from app.services.recovery_service import report_fault
 from app.services.report_service import analyze_monthly, generate_monthly, generate_weekly
@@ -237,16 +238,30 @@ def run_tredict_sync_job() -> dict:
     云端覆盖校验 → 写 audit + 失败告警。
     """
     settings = get_settings()
+    garmin_box: list[GarminAdapter] = []
+
+    def _garmin() -> GarminAdapter:
+        if not garmin_box:
+            garmin_box.append(GarminAdapter(settings))
+        return garmin_box[0]
 
     def _refresher(day: dt.date) -> dict:
-        return refresh_today_activities(GarminAdapter(settings), settings, day)
+        return refresh_today_activities(_garmin(), settings, day)
 
     try:
         with (
             log_context(task_id="tredict_sync", date=dt.date.today()),
             session_scope() as session,
         ):
-            return run_tredict_sync(session, settings, today_refresher=_refresher)
+            def _health_refresher(day: dt.date) -> dict:
+                return refresh_rolling_health(session, _garmin(), day, settings)
+
+            return run_tredict_sync(
+                session,
+                settings,
+                today_refresher=_refresher,
+                health_refresher=_health_refresher,
+            )
     except Exception as e:  # noqa: BLE001 — 兜底，绝不崩调度器进程
         # 日志必须留在上下文块内：``with ... except`` 时 ``__exit__`` 先执行、
         # contextvar 已被 reset，在 except 里打的日志会丢掉 task_id。

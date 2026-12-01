@@ -33,8 +33,10 @@ from sqlmodel import Session
 
 from app.config import Settings
 from app.schemas.enums import AuditCategory
+from app.services.cloud_verify_service import verify_post_sync
 from app.services.strength_notes_service import build_strength_activity_notes
 from app.services.tredict_alerts import emit_tredict_alerts, find_missing_hr_activities
+from app.services.tredict_mirror import reconcile_cloud_mirror, sync_tredict_generated
 
 logger = logging.getLogger("hs.services.tredict_sync")
 
@@ -379,34 +381,6 @@ def _sync_activities(
     }
 
 
-def _upsert_cloud_mirror(session: Session, cloud_list: list[dict]) -> int:
-    """Q2 遗留③：把云端**新出现**的活动补进 ``tredict_activity`` 镜像。
-
-    只做「不存在则插入」：已存在的行交给 backfill（详情 sha）维护，避免两套
-    sha 口径（清单项 vs 详情）反复互相覆盖。单条失败不影响主流程。
-    """
-    from app.db.models import TredictActivityRow
-    from app.domain.verify import canonical_sha256
-    from app.storage.tredict_store import build_row, to_tredict_ref
-
-    inserted = 0
-    for item in cloud_list:
-        if not isinstance(item, dict) or item.get("id") is None:
-            continue
-        tid = str(item["id"])
-        try:
-            if session.get(TredictActivityRow, tid) is not None:
-                continue
-            ref = to_tredict_ref(tid, item)
-            if ref is None:
-                continue
-            session.add(build_row(tid, item, canonical_sha256(item), ref))
-            inserted += 1
-        except Exception as e:  # noqa: BLE001 — 镜像写失败不阻断上传
-            logger.warning("镜像写入跳过 %s：%s", tid, e)
-    return inserted
-
-
 def _sync_health(settings: Settings, tredict: Any) -> dict:
     """健康数据差集上传（读回云端，只传缺失）——与 sync_tredict.py 同口径。"""
     from app.adapters.garmin import load_raw_dataset, load_raw_weight_list
@@ -507,9 +481,17 @@ def _write_audit(session: Session, settings: Settings, result: dict, today: dt.d
                 "activities": {k: (len(v) if isinstance(v, list) else v)
                                for k, v in result["activities"].items()},
                 "health": result["health"],
+                "health_refresh": result.get("health_refresh"),
                 "verify": result["verify"],
+                "cloud_verify": {
+                    k: v
+                    for k, v in (result.get("cloud_verify") or {}).items()
+                    if k in ("diff", "health_diff", "db_diff", "activity_diff", "report_path")
+                },
                 "today_refresh": result.get("today_refresh"),
+                "cloud_mirror": result.get("cloud_mirror"),
                 "cloud_mirror_inserted": result.get("cloud_mirror_inserted", 0),
+                "generated": result.get("generated"),
                 "errors": result["errors"],
             },
             audit_dir=Path(settings.audit_dir),
@@ -535,14 +517,14 @@ def run_tredict_sync(
     fit_fetcher: Callable[[str], bytes | None] | None = None,
     today: dt.date | None = None,
     today_refresher: Callable[[dt.date], dict] | None = None,
+    health_refresher: Callable[[dt.date], dict] | None = None,
 ) -> dict:
-    """执行「当天刷新 + 活动上传 + 健康上传 + 云端校验」，返回结构化结果，不抛异常。
+    """执行「当天活动刷新 + 近 5 天健康刷新 + 活动上传 + 健康上传 + 镜像对账 + 三路校验」。
 
     ``garmin`` / ``tredict`` 缺省时由本服务构造真实 adapter（生产路径）；
     测试注入 fake。``fit_fetcher`` 缺省时用 ``default_fit_fetcher(garmin)``。
-    ``today_refresher`` 由 job 层注入（2026-11-07 根因修复）：在读取本地快照
-    **之前**刷新当天 activities，使当天 07:30 后完成的训练当天即可见。
-    缺省 ``None`` 保持纯编排语义，便于既有测试注入 fake。
+    ``today_refresher`` / ``health_refresher`` 由 job 层注入，缺省 ``None`` 保持
+    纯编排语义，便于既有测试注入 fake。
     """
     from app.adapters.garmin import GarminAdapter
     from app.adapters.tredict import TredictAdapter
@@ -562,9 +544,13 @@ def run_tredict_sync(
                        "exists": [], "failed": [], "no_fit": [],
                        "meta_updated": [], "meta_failed": []},
         "health": {"hrv": 0, "sleep": 0, "bodyvalues": 0, "posted": 0, "errors": []},
+        "health_refresh": None,
         "verify": {"only_garmin": [], "only_tredict": [], "pending_cloud_index": [],
                    "missing_hr": []},
+        "cloud_verify": None,
+        "cloud_mirror": {},
         "cloud_mirror_inserted": 0,
+        "generated": None,
         "today_refresh": {"date": today.isoformat(), "refreshed": False, "empty": False,
                           "attempts": 0, "errors": []},
         "errors": [],
@@ -580,6 +566,15 @@ def run_tredict_sync(
             logger.error("当天活动刷新失败：%s", e)
         for err in result["today_refresh"].get("errors") or []:
             result["errors"].append(f"当天活动刷新：{err}")
+
+    # 根因 R-1 修复（2026-11-30）：上传健康前滚动刷新最近 5 天核心健康集，
+    # 把当天晚间体重、全天步数、全天最高/最低心率落盘并入库 standard_daily。
+    if health_refresher is not None:
+        try:
+            result["health_refresh"] = health_refresher(today)
+        except Exception as e:  # noqa: BLE001 — 局部容错，不阻断后续同步
+            result["health_refresh"] = {"errors": [f"{type(e).__name__}: {e}"]}
+            logger.error("近 5 天健康刷新失败：%s", e)
 
     # 前置健康权限门控（2026-11-30 根因修复）：
     # Tredict 403（缺少健康数据隐私同意）期间 POST /activity/upload 仍返回 200，
@@ -630,19 +625,40 @@ def run_tredict_sync(
         result["errors"].append(f"健康上传失败：{type(e).__name__}: {e}")
         logger.error("%s", result["errors"][-1])
 
-    # 云端校验：本次确认上传成功的活动算已覆盖（云端索引可能延迟）
+    # 云端校验 + 镜像全量对账 + Tredict 自生成数据拉取 + 三路健康校验落盘
     if cloud_ok:
         try:
             a = result["activities"]
             confirmed = set(a["uploaded"]) | set(a["exists"])
             after = list(tredict.fetch_activity_list(extended=True))
             result["verify"] = _verify_coverage(activities, after, confirmed)
-            result["cloud_mirror_inserted"] = _upsert_cloud_mirror(session, after)
+            mirror = reconcile_cloud_mirror(session, after, activities)
+            result["cloud_mirror"] = mirror
+            result["cloud_mirror_inserted"] = mirror["inserted"]
         except Exception as e:  # noqa: BLE001
             result["errors"].append(f"云端校验失败：{type(e).__name__}: {e}")
             logger.error("%s", result["errors"][-1])
 
+        try:
+            result["generated"] = sync_tredict_generated(session, tredict, today)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("拉取 Tredict 自生成数据失败：%s", e)
+
+        try:
+            after_health = tredict.fetch_health()
+            result["cloud_verify"] = verify_post_sync(
+                session,
+                settings,
+                cloud_health=after_health,
+                activity_verify=result["verify"],
+                mirror_stats=result["cloud_mirror"],
+                today=today,
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.warning("三路健康校验失败：%s", e)
+
     a = result["activities"]
+    cv = result.get("cloud_verify") or {}
     result["ok"] = not (
         result["errors"]
         or a["failed"]
@@ -650,6 +666,8 @@ def run_tredict_sync(
         or result["health"]["errors"]
         or result["verify"]["only_garmin"]
         or result["verify"].get("missing_hr")
+        or int(cv.get("health_diff") or 0) > 0
+        or int(cv.get("db_diff") or 0) > 0
     )
 
     _write_audit(session, settings, result, today)

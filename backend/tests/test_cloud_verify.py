@@ -186,11 +186,12 @@ def test_health_field_value_handles_shape_mismatch() -> None:
 # ============================================================
 # 4. bodyvalues 可比字段
 # ============================================================
-def test_bodyvalues_excludes_unreadable_hr_fields() -> None:
-    """``hrRestDynamic`` / ``hrMaxDynamic`` 上传能进、GET 不返回 → 必须排除。"""
-    assert "hrRestDynamic" not in BODYVALUES_COMPARABLE
-    assert "hrMaxDynamic" not in BODYVALUES_COMPARABLE
+def test_bodyvalues_includes_dynamic_hr_fields() -> None:
+    """``hrRestDynamic`` / ``hrMaxDynamic`` 实测 100% 可读回，必须纳入比对。"""
+    assert "hrRestDynamic" in BODYVALUES_COMPARABLE
+    assert "hrMaxDynamic" in BODYVALUES_COMPARABLE
     assert "restingHeartrate" in BODYVALUES_COMPARABLE
+    assert "weightInKilograms" in BODYVALUES_COMPARABLE
 
 
 def test_compare_health_fields_detects_rmssd_drift() -> None:

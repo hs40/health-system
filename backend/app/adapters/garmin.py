@@ -85,6 +85,11 @@ _STANDARDIZE_SOURCES: tuple[str, ...] = (
     "weight",
 )
 
+# 23:00 容器内 5 天滚动健康刷新目标集（与 ``_STANDARDIZE_SOURCES`` 同源）：
+# 覆盖全部参与计算、前端趋势展示与 Tredict 健康上传的核心数据集（5 天 × 6 = 30 请求，
+# 避免全量 24 集 × 5 天 = 120 请求触发 Garmin 限流）。
+ROLLING_HEALTH_DATASETS: tuple[str, ...] = _STANDARDIZE_SOURCES
+
 # 可选数据集：空载荷属**正常**（如休息日无活动 / 当天没称重 / 没打卡 / 无训练准备度），
 # 不计入 missing / 不判 partial。
 OPTIONAL_DATASETS: frozenset[str] = frozenset(
@@ -155,6 +160,31 @@ def _default_plugin_session() -> Path:
             ),
         )
     )
+
+
+def _pick_latest_weight(records: list[Any]) -> dict[str, Any] | None:
+    """从 Garmin ``dateWeightList`` 选取当日最新一条有效体重记录。
+
+    2026-11-30 修正：原 ``records[0]`` 取首条，与 Tredict「当日最后一次体重」口径相反，
+    且同日既有 ``USER_SETTING`` 又有实测（``MANUAL`` / 秤）时可能取错。
+    优先保留非 ``USER_SETTING`` 的实测记录，再按 ``timestampGMT``（回退 ``date``）取最新。
+    """
+    valid = [r for r in records if isinstance(r, dict) and r.get("weight") is not None]
+    if not valid:
+        return None
+    measured = [r for r in valid if str(r.get("sourceType") or "").upper() != "USER_SETTING"]
+    pool = measured or valid
+
+    def _ts(item: dict[str, Any]) -> int:
+        v = item.get("timestampGMT")
+        if v is None:
+            v = item.get("date")
+        try:
+            return int(v) if v is not None else 0
+        except (TypeError, ValueError):
+            return 0
+
+    return max(pool, key=_ts)
 
 
 def _merge_activities(old: Any, new: Any) -> Any:
@@ -354,11 +384,11 @@ class GarminAdapter:
         if dataset == "respiration":
             return g.get_respiration_data(d)
         if dataset == "weight":
-            # 与既有 weight/<date>.json 单条格式兼容：取当日首条称重记录；
+            # 与既有 weight/<date>.json 单条格式兼容：取当日最新一条有效称重记录；
             # 当天没称 → None（可选数据集，不计缺失）
             comp = g.get_body_composition(d, d) or {}
             records = comp.get("dateWeightList") or []
-            return records[0] if records else None
+            return _pick_latest_weight(records)
         if dataset == "lifestyle_logging":
             return g.get_lifestyle_logging_data(d)
         if dataset == "hydration":
@@ -461,12 +491,18 @@ class GarminAdapter:
         return result
 
     def refresh_day(
-        self, day: dt.date, *, window_days: int = RAW_REFRESH_WINDOW_DAYS
+        self,
+        day: dt.date,
+        *,
+        window_days: int = RAW_REFRESH_WINDOW_DAYS,
+        datasets: list[str] | tuple[str, ...] | None = None,
     ) -> tuple[GarminSyncResult, dict[str, tuple[Any, Any]]]:
         """重拉单日并按**滚动窗口**覆盖；返回 ``(结果, {dataset: (旧, 新)})``。
 
         与 ``sync_day`` 的唯一区别是写盘语义：这里走 ``refresh_raw``，
         最近 ``window_days`` 天的文件允许被云端覆盖（旧版留痕），更早的冻结。
+        ``datasets`` 缺省拉全量 ``DATASETS``；滚动健康刷新可传入
+        ``ROLLING_HEALTH_DATASETS`` 以降低请求量。
 
         第二个返回值是「本地 ↔ Garmin 云端」校验的原始材料：
         ``{dataset: (旧 payload, 新 payload)}``，只包含**确实变了**的数据集
@@ -474,21 +510,22 @@ class GarminAdapter:
         """
         result = GarminSyncResult(date=day)
         changed: dict[str, tuple[Any, Any]] = {}
+        targets = list(datasets or DATASETS)
         try:
             g = self.client()
         except Exception as e:  # noqa: BLE001 — 认证/网络层失败：逐数据集记错，不中断
             msg = f"{type(e).__name__}: {e}"
-            for dataset in DATASETS:
+            for dataset in targets:
                 result.errors[dataset] = msg
             logger.error(
                 "Garmin 重拉 %s: 客户端初始化失败，全部 %d 个数据集标记为失败 —— %s",
                 day,
-                len(DATASETS),
+                len(targets),
                 msg,
             )
             return result, changed
 
-        for dataset in DATASETS:
+        for dataset in targets:
             try:
                 payload = self._fetch(g, dataset, day)
             except Exception as e:  # noqa: BLE001 — 逐项容错

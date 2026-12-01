@@ -17,6 +17,7 @@ from app.schemas.api import (
     DepStatus,
     FaultListResponse,
     FaultReportRequest,
+    HealthBackfillRequest,
     HealthResponse,
     PrecheckResponse,
     SyncRequest,
@@ -267,4 +268,66 @@ def validate_load(
         get_settings(),
         start=start,
         end=end,
+    )
+
+
+@router.post("/backfill-health")
+def backfill_health(
+    req: HealthBackfillRequest,
+    session: Session = Depends(get_session),
+) -> dict:
+    """受控批量刷新指定日期区间的核心健康集并标准化入库（单次上限 45 天）。"""
+    from app.adapters.garmin import GarminAdapter
+    from app.errors import AppError
+    from app.schemas.enums import ErrorCode
+    from app.services.health_backfill import refresh_rolling_health
+
+    try:
+        start = dt_date.fromisoformat(req.since)
+        end = dt_date.fromisoformat(req.until) if req.until else dt_date.today()
+    except ValueError as exc:
+        raise AppError(ErrorCode.VALIDATION, f"日期格式不合法：{exc}") from exc
+    if start > end:
+        raise AppError(ErrorCode.VALIDATION, f"起始日期 {start} 晚于结束日期 {end}")
+    if (end - start).days + 1 > 45:
+        raise AppError(ErrorCode.VALIDATION, "单次批量回补最多支持 45 天")
+
+    settings = get_settings()
+    adapter = GarminAdapter(settings)
+    return refresh_rolling_health(
+        session,
+        adapter,
+        dt_date.today(),
+        settings,
+        since=start,
+        until=end,
+        force=req.force,
+    )
+
+
+@router.post("/tredict-sync")
+def trigger_tredict_sync(
+    refresh_health: bool = Query(default=True, description="同步前是否先刷新近 5 天健康数据"),
+    session: Session = Depends(get_session),
+) -> dict:
+    """手动触发一次完整 Tredict 同步（活动刷新 + 近 5 天健康刷新 + 上传 + 镜像对账 + 三路校验）。"""
+    from app.adapters.garmin import GarminAdapter
+    from app.services.health_backfill import refresh_rolling_health
+    from app.services.tredict_sync_service import refresh_today_activities, run_tredict_sync
+
+    settings = get_settings()
+    garmin = GarminAdapter(settings)
+
+    def _today_refresher(day: dt_date) -> dict:
+        return refresh_today_activities(garmin, settings, day)
+
+    def _health_refresher(day: dt_date) -> dict:
+        return refresh_rolling_health(session, garmin, day, settings)
+
+    return run_tredict_sync(
+        session,
+        settings,
+        garmin=garmin,
+        today_refresher=_today_refresher,
+        health_refresher=_health_refresher if refresh_health else None,
     )

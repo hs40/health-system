@@ -8,11 +8,15 @@ from pathlib import Path
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.adapters.garmin import GarminSyncResult
+from app.adapters.garmin import GarminSyncResult, _pick_latest_weight
 from app.config import Settings
 from app.db.models import AuditEventRow
+from app.domain.garmin_standardize import standardize_day
 from app.schemas.domain import StandardDaily
-from app.services.health_backfill import backfill_recent_incomplete_health
+from app.services.health_backfill import (
+    backfill_recent_incomplete_health,
+    refresh_rolling_health,
+)
 from app.storage.standard_store import get_standard, upsert_standard
 
 
@@ -46,7 +50,7 @@ class _FakeGarmin:
         self.fail_days = fail_days or set()
         self.refreshed: list[dt.date] = []
 
-    def refresh_day(self, day: dt.date, *, window_days: int = 5):
+    def refresh_day(self, day: dt.date, *, window_days: int = 5, datasets=None):
         self.refreshed.append(day)
         if day in self.fail_days:
             raise RuntimeError("network timeout")
@@ -143,3 +147,105 @@ def test_unimproved_or_failed_day_is_isolated(session, settings, monkeypatch):
     repaired = backfill_recent_incomplete_health(session, adapter, today, settings, window_days=5)
     assert repaired == [d3]
     assert regen_calls == [d3]
+
+
+def test_pick_latest_weight_and_standardize_priority():
+    """同日多条体重优先实测最新一条；标准化优先消费 weight_raw。"""
+    records = [
+        {"weight": 70000, "timestampGMT": 1000, "sourceType": "MANUAL"},
+        {"weight": 69200, "timestampGMT": 3000, "sourceType": "MANUAL"},
+        {"weight": 71000, "timestampGMT": 5000, "sourceType": "USER_SETTING"},
+    ]
+    picked = _pick_latest_weight(records)
+    assert picked is not None
+    assert picked["weight"] == 69200
+
+    # 仅有 USER_SETTING 时仍能回退
+    only_setting = [{"weight": 69500, "timestampGMT": 2000, "sourceType": "USER_SETTING"}]
+    assert _pick_latest_weight(only_setting)["weight"] == 69500
+
+    # standardize_day 优先取 weight_raw
+    sd = standardize_day(
+        dt.date(2026, 11, 20),
+        summary={"weight": 71000.0},
+        weight_raw={"weight": 69100.0},
+    )
+    assert sd.weight_kg == 69.1
+
+
+def test_refresh_rolling_health_updates_weight_without_unnecessary_report_regen(
+    session, settings, monkeypatch
+):
+    """5 天滚动刷新：仅补体重/步数时只更新 standard_daily，关键恢复指标变化才重算日报。"""
+    today = dt.date(2026, 11, 30)
+    d_weight_only = dt.date(2026, 11, 29)
+    d_recovery_fixed = dt.date(2026, 11, 28)
+
+    upsert_standard(
+        session,
+        StandardDaily(
+            date=d_weight_only,
+            sleep_duration_sec=25000,
+            hrv_last_night_avg=70.0,
+            resting_heart_rate=50,
+            steps=200,
+            max_heart_rate=85,
+            weight_kg=None,
+        ),
+    )
+    upsert_standard(
+        session,
+        StandardDaily(date=d_recovery_fixed, sleep_duration_sec=None, hrv_last_night_avg=None),
+    )
+
+    class _RollingGarmin:
+        def __init__(self):
+            self.calls: list[tuple[dt.date, int, tuple | list | None]] = []
+
+        def refresh_day(self, day: dt.date, *, window_days: int = 5, datasets=None):
+            self.calls.append((day, window_days, datasets))
+            if day == d_weight_only:
+                return GarminSyncResult(
+                    date=day, written=["weight"], superseded=["daily_summary"]
+                ), {}
+            if day == d_recovery_fixed:
+                return GarminSyncResult(date=day, written=["hrv"], superseded=["sleep"]), {}
+            return GarminSyncResult(date=day, skipped=["daily_summary"]), {}
+
+        def standardize(self, day: dt.date) -> StandardDaily:
+            if day == d_weight_only:
+                return StandardDaily(
+                    date=day,
+                    sleep_duration_sec=25000,
+                    hrv_last_night_avg=70.0,
+                    resting_heart_rate=50,
+                    steps=9500,
+                    max_heart_rate=150,
+                    weight_kg=68.9,
+                )
+            if day == d_recovery_fixed:
+                return StandardDaily(
+                    date=day,
+                    sleep_duration_sec=27000,
+                    hrv_last_night_avg=69.0,
+                    resting_heart_rate=51,
+                )
+            return StandardDaily(date=day)
+
+    regen: list[dt.date] = []
+    monkeypatch.setattr(
+        "app.services.health_backfill.generate_daily",
+        lambda sess, d, cfg, sync_errors=None: regen.append(d),
+    )
+
+    ga = _RollingGarmin()
+    out = refresh_rolling_health(session, ga, today, settings, window_days=3)
+
+    assert out["days_checked"] == 3
+    assert out["weight_updated"] == ["2026-11-29"]
+    assert out["reports_regenerated"] == ["2026-11-28"]
+    assert regen == [d_recovery_fixed]
+
+    sd_w = get_standard(session, d_weight_only)
+    assert sd_w is not None and sd_w.weight_kg == 68.9 and sd_w.steps == 9500
+    assert sd_w.max_heart_rate == 150
