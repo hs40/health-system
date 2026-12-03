@@ -139,7 +139,8 @@ def test_generate_plan12w_structure(session):
     assert phases[11] == "deload"
     # 每 4 周评估一次
     assert [w.week_index for w in plan.weeks if w.evaluation_due] == [4, 8, 12]
-    assert plan.goal_weights["endurance"] == 0.4
+    assert plan.goal_weights["cardio"] == 0.35
+    assert plan.goal_weights["fatLossMuscle"] == 0.25
 
 
 def test_latest_plan12w_returns_last(session):
@@ -169,8 +170,8 @@ def test_plan12w_re_evaluates_season_per_week(session):
 
 
 def test_plan12w_winter_season_priority(session):
-    """冬季长期优先级以肌耐力/力量为先（季节策略内容）。"""
+    """冬季仍严格遵循用户 5 大优先级（心肺最高，季节仅作环境提示）。"""
     plan = plan_service.generate_plan12w(session, SETTINGS, start_date=dt.date(2026, 12, 7))
     first = plan.weeks[0]
     assert first.season == "winter"
-    assert first.long_term_priority[0] in ("muscleEndurance", "maxStrength")
+    assert first.long_term_priority[0] == "cardio"

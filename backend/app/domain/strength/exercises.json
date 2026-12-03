@@ -58,6 +58,17 @@
    "bw_factor": 0.0,
    "iso_factor": 0.1
   },
+  "BENCH_PRESS/BARBELL_FLOOR_PRESS": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "BENCH_PRESS/DUMBBELL_BENCH_PRESS": {
    "tier": "counted",
    "mode": "machine",
@@ -66,6 +77,17 @@
    "reps": 62,
    "duration_sec": 352.2,
    "activities": 1,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "BENCH_PRESS/DUMBBELL_FLOOR_PRESS": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
@@ -90,6 +112,39 @@
    "activities": 9,
    "bw_factor": 0.0,
    "iso_factor": 0.3
+  },
+  "CARDIO/JUMPING_JACKS": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "开合跳，reps×0.2×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.2,
+   "iso_factor": 0.0
+  },
+  "CORE/RUSSIAN_TWIST": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "俄罗斯转体，reps×0.3×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.3,
+   "iso_factor": 0.0
+  },
+  "CRUNCH/STANDING_SIDE_CRUNCH": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "站姿侧卷腹，reps×0.25×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.25,
+   "iso_factor": 0.0
   },
   "CURL/": {
    "tier": "counted",
@@ -124,6 +179,17 @@
    "bw_factor": 0.7,
    "iso_factor": 0.0
   },
+  "DEADLIFT/BARBELL_ROMANIAN_DEADLIFT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "DEADLIFT/DUMBBELL_DEADLIFT": {
    "tier": "counted",
    "mode": "machine",
@@ -132,6 +198,28 @@
    "reps": 68,
    "duration_sec": 326.7,
    "activities": 1,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "DEADLIFT/DUMBBELL_ROMANIAN_DEADLIFT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "DEADLIFT/DUMBBELL_SINGLE_LEG_DEADLIFT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
@@ -144,6 +232,28 @@
    "duration_sec": 1250.0,
    "activities": 5,
    "bw_factor": 0.5,
+   "iso_factor": 0.0
+  },
+  "DEADLIFT/ROMANIAN_DEADLIFT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
    "iso_factor": 0.0
   },
   "DEADLIFT/STRAIGHT_LEG_DEADLIFT": {
@@ -210,6 +320,17 @@
    "duration_sec": 1739.3,
    "activities": 9,
    "bw_factor": 0.25,
+   "iso_factor": 0.0
+  },
+  "HIP_RAISE/HIP_RAISE": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "自重臀桥，reps×0.4×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.4,
    "iso_factor": 0.0
   },
   "HIP_RAISE/HIP_RAISE_WITH_KNEE_SQUEEZE": {
@@ -300,6 +421,39 @@
    "bw_factor": 0.7,
    "iso_factor": 0.0
   },
+  "LUNGE/BULGARIAN_SPLIT_SQUAT": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "自重保加利亚分腿蹲，reps×0.75×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.75,
+   "iso_factor": 0.0
+  },
+  "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "LUNGE/DUMBBELL_LUNGE": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "LUNGE/LUNGE": {
    "tier": "counted",
    "mode": "bodyweight",
@@ -344,6 +498,28 @@
    "bw_factor": 0.0,
    "iso_factor": 0.5
   },
+  "PLANK/MOUNTAIN_CLIMBER": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "登山者，reps×0.35×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.35,
+   "iso_factor": 0.0
+  },
+  "PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH": {
+   "tier": "counted",
+   "mode": "isometric",
+   "why": "撑凳登山者等长核心，秒×体重×0.45÷3",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.45
+  },
   "PLANK/PLANK": {
    "tier": "counted",
    "mode": "isometric",
@@ -386,6 +562,28 @@
    "duration_sec": 260.2,
    "activities": 9,
    "bw_factor": 0.7,
+   "iso_factor": 0.0
+  },
+  "PULL_UP/": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "自重引体向上，reps×0.95×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.95,
+   "iso_factor": 0.0
+  },
+  "PULL_UP/PULL_UP": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "自重引体向上，reps×0.95×体重",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.95,
    "iso_factor": 0.0
   },
   "PUSH_UP/": {
@@ -487,6 +685,17 @@
    "bw_factor": 0.1,
    "iso_factor": 0.0
   },
+  "ROW/BARBELL_ROW": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "ROW/BENT_OVER_ROW_WITH_DUMBELL": {
    "tier": "counted",
    "mode": "machine",
@@ -519,6 +728,72 @@
    "activities": 1,
    "bw_factor": 0.0,
    "iso_factor": 0.6
+  },
+  "RUN/JOG": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "HIIT/力训间歇过渡慢跑，不计力量负荷",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "RUN/RUN": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "HIIT/力训间歇过渡跑，不计力量负荷",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "RUN/WALK": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "HIIT/力训间歇过渡步行，不计力量负荷",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "RUN_INDOOR/": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "HIIT/力训间歇过渡室内跑，不计力量负荷",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SHOULDER_PRESS/ARNOLD_PRESS": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SHOULDER_PRESS/DUMBBELL_SHOULDER_PRESS": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
   },
   "SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS": {
    "tier": "counted",
@@ -619,6 +894,50 @@
    "bw_factor": 0.7,
    "iso_factor": 0.0
   },
+  "SQUAT/BARBELL_SIFF_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SQUAT/BOX_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SQUAT/DUMBBELL_BOX_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SQUAT/DUMBBELL_GOBLET_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "SQUAT/DUMBBELL_SQUAT": {
    "tier": "counted",
    "mode": "machine",
@@ -627,6 +946,17 @@
    "reps": 57,
    "duration_sec": 377.6,
    "activities": 1,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "SQUAT/GOBLET_SQUAT": {
+   "tier": "counted",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
@@ -663,6 +993,17 @@
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
+  "SUSPENSION/": {
+   "tier": "counted",
+   "mode": "isometric",
+   "why": "等长悬吊（汇总），按累计时长×体重×0.6÷3 计入",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.6
+  },
   "SUSPENSION/GLUTE_BRIDGE": {
    "tier": "counted",
    "mode": "bodyweight",
@@ -673,6 +1014,17 @@
    "activities": 3,
    "bw_factor": 0.4,
    "iso_factor": 0.0
+  },
+  "SUSPENSION/PULL_UP": {
+   "tier": "counted",
+   "mode": "isometric",
+   "why": "等长悬吊（吊杠），按累计时长×体重×0.6÷3 计入",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.6
   },
   "TOTAL_BODY/BURPEE": {
    "tier": "counted",
@@ -740,6 +1092,17 @@
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
+  "WARM_UP/FORWARD_AND_BACKWARD_LEG_SWINGS": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "热身/拉伸（历史补全）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "WARM_UP/GLUTES_STRETCH": {
    "tier": "excluded",
    "mode": "none",
@@ -773,6 +1136,17 @@
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
+  "WARM_UP/SIDE_TO_SIDE_LEG_SWINGS": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "热身/拉伸（历史补全）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
   "WARM_UP/STANDING_HAMSTRING_STRETCH": {
    "tier": "excluded",
    "mode": "none",
@@ -781,6 +1155,17 @@
    "reps": 0,
    "duration_sec": 966.3,
    "activities": 26,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "WARM_UP/STRETCH_ABS": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "热身/拉伸（历史补全）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
@@ -825,6 +1210,17 @@
    "reps": 0,
    "duration_sec": 390.0,
    "activities": 12,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "WARM_UP/STRETCH_FORWARD_GLUTES": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "热身/拉伸（历史补全）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   },
@@ -957,6 +1353,17 @@
    "reps": 62,
    "duration_sec": 221.6,
    "activities": 9,
+   "bw_factor": 0.0,
+   "iso_factor": 0.0
+  },
+  "WARM_UP/WALKING_HIGH_KNEES": {
+   "tier": "excluded",
+   "mode": "none",
+   "why": "热身/拉伸（历史补全）",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
    "bw_factor": 0.0,
    "iso_factor": 0.0
   }

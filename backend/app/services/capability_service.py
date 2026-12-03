@@ -122,8 +122,9 @@ def assess_athlete_capability(
                 f"户外跑步 + 居家徒手 + 成对可调哑铃单只 {list(profile.dumbbell_weights_kg)} kg"
             ),
             "schedule_constraint": (
-                f"每周 {profile.weekly_days_min}-{profile.weekly_days_max} 天，"
-                f"每次 {profile.session_min_minutes}-{profile.session_max_minutes} 分钟，夜班轮班"
+                "常规周 3 跑 + 3 力量 + 1 休息日柔韧（力量课后附带拉伸），"
+                f"每次 {profile.session_min_minutes}-{profile.session_max_minutes} 分钟，"
+                "夜班轮班自适应"
             ),
             "hr_zones_karvonen": zones,
             "history_summary": summary,
@@ -145,7 +146,7 @@ def assess_athlete_capability(
                     },
                 ],
                 model=llm_cfg.model_reasoning,
-                max_tokens=2000,
+                max_tokens=8192,
                 required_keys=("aerobic_level", "strength_level", "summary"),
             )
             assessment = {**data, "source": "llm"}

@@ -63,9 +63,13 @@ def compute(
         inputs["unknown_exercises"] = unknown
 
     if value <= 0:
-        reason = "所有动作均被剔除或缺少体重"
         if detail.get("not_computable"):
             reason = "；".join(detail["not_computable"])
+        elif unknown:
+            names = "、".join(str(u["key"]) for u in unknown[:5])
+            reason = f"含未登记动作（{names}），待补充动作口径后计入"
+        else:
+            reason = "所有动作均已剔除或无有效组次"
         inputs["not_computable"] = reason
 
     return RawLoad(activity_id, type_key, value, UNIT, FORMULA, inputs)

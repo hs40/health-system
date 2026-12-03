@@ -221,6 +221,63 @@ def test_strength_unknown_exercise_is_reported() -> None:
     keys = [u["key"] for u in raw.inputs.get("unknown_exercises", [])]
     assert "NEW_MOVE/SOMETHING" in keys
     assert raw.value == 0.0, "未登记动作默认不计入"
+    assert "含未登记动作" in str(raw.inputs.get("not_computable") or "")
+    assert "缺少体重" not in str(raw.inputs.get("not_computable") or "")
+
+
+def test_strength_suspension_pull_up_and_new_weighted_exercises() -> None:
+    """SUSPENSION/PULL_UP 按纯等长悬吊计入，新哑铃地板卧推/罗马尼亚硬拉按 volume 计入。"""
+    from app.domain.strength.notes import load_moves
+
+    moves = load_moves()
+
+    act_hang = {
+        "activityId": "s-hang",
+        "activityType": {"typeKey": "strength_training"},
+        "summarizedExerciseSets": [
+            {
+                "category": "SUSPENSION",
+                "subCategory": "PULL_UP",
+                "sets": 3,
+                "reps": 6,
+                "volume": 0,
+                "duration": 75000.0,
+            }
+        ],
+    }
+    raw_hang = str_mod.compute(act_hang, body_weight_kg=69.0)
+    # 75s * 69 * 0.6 / 3 = 1035.0
+    assert raw_hang.value == pytest.approx(1035.0, rel=0.01)
+    assert not raw_hang.inputs.get("not_computable")
+
+    act_new = {
+        "activityId": "s-new",
+        "activityType": {"typeKey": "strength_training"},
+        "summarizedExerciseSets": [
+            {
+                "category": "BENCH_PRESS",
+                "subCategory": "DUMBBELL_FLOOR_PRESS",
+                "sets": 4,
+                "reps": 36,
+                "volume": 288000,
+                "duration": 208879.0,
+            },
+            {
+                "category": "DEADLIFT",
+                "subCategory": "ROMANIAN_DEADLIFT",
+                "sets": 4,
+                "reps": 32,
+                "volume": 128000,
+                "duration": 182559.0,
+            },
+        ],
+    }
+    raw_new = str_mod.compute(act_new, body_weight_kg=69.0)
+    assert raw_new.value == pytest.approx(416.0, rel=0.01)
+    assert not raw_new.inputs.get("unknown_exercises")
+    assert moves["BENCH_PRESS/DUMBBELL_FLOOR_PRESS"] == "哑铃地板卧推"
+    assert moves["DEADLIFT/ROMANIAN_DEADLIFT"] == "罗马尼亚硬拉"
+    assert moves["SUSPENSION/PULL_UP"] == "悬吊引体向上"
 
 
 def test_strength_missing_body_weight_blocks_bodyweight_only() -> None:

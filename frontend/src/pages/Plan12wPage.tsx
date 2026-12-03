@@ -24,15 +24,18 @@ const PHASE: Record<string, { label: string; tone: 'neutral' | 'p3' | 'p2' | 'p4
   deload: { label: '减量恢复周', tone: 'p4' },
 }
 
+const GOAL_ORDER = ['cardio', 'fatLossMuscle', 'flexibility', 'muscleEndurance', 'maxStrength'] as const
+
 const GOAL_LABEL: Record<string, string> = {
-  cardio: '1. 心肺功能',
-  fat_loss_muscle: '2. 减脂增肌',
-  fatLoss: '2. 减脂增肌',
-  flexibility: '3. 柔韧度',
-  muscle_endurance: '4. 肌肉耐力',
-  muscleEndurance: '4. 肌肉耐力',
-  max_strength: '5. 最大力量',
-  maxStrength: '5. 最大力量',
+  cardio: '提升心肺功能',
+  fatLossMuscle: '减脂增肌',
+  fat_loss_muscle: '减脂增肌',
+  fatLoss: '减脂增肌',
+  flexibility: '提高柔韧度',
+  muscleEndurance: '提高肌肉耐力',
+  muscle_endurance: '提高肌肉耐力',
+  maxStrength: '提高最大力量',
+  max_strength: '提高最大力量',
   endurance: '耐力',
   strength: '力量',
   recovery: '恢复',
@@ -151,7 +154,13 @@ export default function Plan12wPage() {
   const priorities =
     d?.goal_priorities && d.goal_priorities.length > 0
       ? d.goal_priorities
-      : ['心肺功能', '减脂增肌', '柔韧度', '肌肉耐力', '最大力量']
+      : [...GOAL_ORDER]
+  const sortedGoalWeights = Object.entries(d?.goal_weights ?? {}).sort(([a], [b]) => {
+    const ia = GOAL_ORDER.indexOf(a as (typeof GOAL_ORDER)[number])
+    const ib = GOAL_ORDER.indexOf(b as (typeof GOAL_ORDER)[number])
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+  })
+  const nightWeeks = [twoWeekDates.slice(0, 7), twoWeekDates.slice(7, 14)]
 
   return (
     <Page className="space-y-[var(--hs-gap)] py-[var(--hs-gap)]">
@@ -316,42 +325,51 @@ export default function Plan12wPage() {
             <span className="text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
               目标严格顺序：
             </span>
-            {priorities.map((label, i) => (
-              <Chip key={label} tone={i === 0 ? 'accent' : 'neutral'}>
-                {i + 1}. {label}
+            {priorities.map((key, i) => (
+              <Chip key={key} tone={i === 0 ? 'accent' : 'neutral'}>
+                {i + 1}. {GOAL_LABEL[key] ?? key}
               </Chip>
             ))}
             <span className="ml-auto text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              每周 4–5 天 · 每次 40–60 min · 户外跑 + 哑铃/自重 + 柔韧拉伸
+              常规周 3跑 + 3力量 + 1休息日柔韧（力量课后附带拉伸） · 每次 40–60 min
             </span>
           </div>
 
           <div>
             <div className="mb-1.5 text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
-              未来两周夜班勾选（已选 {nightShifts.length} 天）：
+              未来两周夜班勾选（已选 {nightShifts.length} 天，一周一行对齐）：
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {twoWeekDates.map((dt, idx) => {
-                const active = nightShifts.includes(dt)
-                const wd = WEEKDAYS[idx % 7] ?? ''
-                return (
-                  <button
-                    key={dt}
-                    type="button"
-                    onClick={() => toggleNightShift(dt)}
-                    className="rounded-[var(--hs-r-sm)] border px-2 py-1 text-[var(--hs-fs-micro)] transition"
-                    style={{
-                      borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
-                      background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
-                      color: active ? 'var(--hs-p2)' : 'var(--hs-ink-2)',
-                      fontWeight: active ? 700 : 500,
-                    }}
-                  >
-                    {dt.slice(5)} {wd}
-                    {active ? ' · 夜班' : ''}
-                  </button>
-                )
-              })}
+            <div className="overflow-x-auto">
+              <div className="min-w-[600px] space-y-1.5">
+                {nightWeeks.map((weekDates, wIdx) => (
+                  <div key={wIdx} className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
+                    <span className="text-[var(--hs-fs-micro)] font-medium" style={{ color: 'var(--hs-ink-4)' }}>
+                      第 {wIdx + 1} 周（{weekDates[0]?.slice(5)}）
+                    </span>
+                    {weekDates.map((dt, dIdx) => {
+                      const active = nightShifts.includes(dt)
+                      const wd = WEEKDAYS[dIdx] ?? ''
+                      return (
+                        <button
+                          key={dt}
+                          type="button"
+                          onClick={() => toggleNightShift(dt)}
+                          className="rounded-[var(--hs-r-sm)] border px-2 py-1 text-center text-[var(--hs-fs-micro)] transition"
+                          style={{
+                            borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
+                            background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
+                            color: active ? 'var(--hs-p2)' : 'var(--hs-ink-2)',
+                            fontWeight: active ? 700 : 500,
+                          }}
+                        >
+                          {dt.slice(5)} {wd}
+                          {active ? ' · 夜班' : ''}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -369,12 +387,12 @@ export default function Plan12wPage() {
 
       {d && (
         <>
-          <Section title="目标资源权重" hint="根据五项长期目标严格排序分配每周跑步 / 力量 / 柔韧占比">
+          <Section title="目标资源权重" hint="根据五项长期目标严格降序分配每周心肺 / 力量减脂增肌 / 柔韧占比">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              {Object.entries(d.goal_weights ?? {}).map(([k, v]) => (
+              {sortedGoalWeights.map(([k, v], idx) => (
                 <div key={k} className="flex items-baseline gap-1.5">
                   <span className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-                    {GOAL_LABEL[k] ?? k}
+                    {idx + 1}. {GOAL_LABEL[k] ?? k}
                   </span>
                   <span
                     className="text-[var(--hs-fs-h3)] font-bold"

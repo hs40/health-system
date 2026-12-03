@@ -30,6 +30,14 @@ GOAL_LABELS: dict[str, str] = {
     "maxStrength": "提高最大力量",
 }
 
+DEFAULT_GOAL_WEIGHTS: dict[str, float] = {
+    "cardio": 0.35,
+    "fatLossMuscle": 0.25,
+    "flexibility": 0.18,
+    "muscleEndurance": 0.12,
+    "maxStrength": 0.10,
+}
+
 
 @dataclass(frozen=True, slots=True)
 class TrainingProfile:
@@ -40,7 +48,7 @@ class TrainingProfile:
     dumbbell_weights_kg: tuple[float, ...] = (2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 9.5)
     dumbbell_is_pair: bool = True
     weekly_days_min: int = 4
-    weekly_days_max: int = 5
+    weekly_days_max: int = 7
     session_min_minutes: int = 40
     session_max_minutes: int = 60
     injury_history: str = "无旧伤"

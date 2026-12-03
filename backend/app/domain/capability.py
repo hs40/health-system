@@ -241,7 +241,7 @@ def build_fallback_capability_assessment(summary: dict[str, Any]) -> dict[str, A
         "strength_level": strength_level,
         "flexibility_level": flexibility_level,
         "starting_guidelines": {
-            "weekly_sessions_target": 4 if weekly_freq < 3.5 else 5,
+            "weekly_sessions_target": 6 if weekly_freq >= 3.5 else 5,
             "easy_run_duration_min": run_easy_min,
             "interval_ready": (run.get("count") or 0) >= 4 and ctl >= 15,
             "dumbbell_start_note": "优先 4.0–6.5kg 复合推拉蹲起步，随状态稳步向 7.0/9.5kg 进阶",
@@ -258,9 +258,10 @@ def build_fallback_capability_assessment(summary: dict[str, Any]) -> dict[str, A
             f"{aerobic_level}；{strength_level}。当前 CTL={ctl:.1f}。"
         ),
         "recommendations": [
-            "严格围绕「心肺 > 减脂增肌 > 柔韧 > 肌耐力 > 最大力量」安排每周 4–5 练（40–60min）",
-            "每次跑/力训练前后保留 5–10min 柔韧拉伸，减量周加入独立全身灵活课",
-            "夜班当日及次日避免安排 Z3+ 高强度间歇或大重量力竭组",
+            "严格围绕「心肺 > 减脂增肌 > 柔韧 > 肌耐力 > 最大力量」安排"
+            "常规周 3 跑 + 3 力量 + 1 休息日柔韧（每次 40–60min）",
+            "每次力量课末尾保留 10min 全身柔韧拉伸，减量周加入独立 40min 深度拉伸课",
+            "夜班当日及次日避免安排 Z4/Z5 高强度间歇或大重量力竭组",
         ],
         "source": "fallback_rule",
     }

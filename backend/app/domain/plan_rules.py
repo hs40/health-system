@@ -49,6 +49,7 @@ _SPIKE_WARN_MIN = 90
 # —— 目标覆盖判定：一周内至少出现一次的运动类型 ——
 _GOAL_SPORTS: dict[str, Sport] = {
     "cardio": Sport.RUNNING,
+    "fatLossMuscle": Sport.STRENGTH,
     "muscleEndurance": Sport.RUNNING,
     "maxStrength": Sport.STRENGTH,
     "flexibility": Sport.MOBILITY,

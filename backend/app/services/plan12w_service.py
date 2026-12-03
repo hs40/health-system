@@ -25,7 +25,11 @@ from app.domain.dates import week_start as _monday_of
 from app.domain.load.acwr import load_metrics_on
 from app.domain.plan12w_templates import build_macro_weeks, build_week_days_template
 from app.domain.plan_rules import check_plan, has_hard_block
-from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, GOAL_LABELS
+from app.domain.training_profile import (
+    DEFAULT_GOAL_PRIORITIES,
+    DEFAULT_GOAL_WEIGHTS,
+    GOAL_LABELS,
+)
 from app.schemas.api import Plan12Week, WeeklyPlan
 from app.schemas.enums import AuditCategory
 from app.services.capability_service import assess_athlete_capability, latest_athlete_profile
@@ -38,17 +42,11 @@ logger = logging.getLogger("hs.services.plan12w")
 
 PLAN12W_WEEKS = 12
 
-DEFAULT_GOAL_WEIGHTS: dict[str, float] = {
-    "endurance": 0.4,
-    "strength": 0.3,
-    "recovery": 0.3,
-}
-
 _PLAN12W_SYSTEM = (
-    "你是严谨的个人耐力与力量运动教练。请根据用户运动能力评估、5项严格排序的训练目标"
-    "（1.心肺功能 > 2.减脂增肌 > 3.柔韧度 > 4.肌肉耐力 > 5.最大力量）、"
-    "每周4-5练（每次40-60分钟）及夜班轮班约束，微调未来12周周期重点和说明。"
-    "输出必须是合法 JSON 对象。"
+    "你是严谨的个人耐力与力量运动教练。请严格根据用户5项排序训练目标"
+    "（1.心肺功能 35% > 2.减脂增肌 25% > 3.柔韧度 18% > 4.肌肉耐力 12% > 5.最大力量 10%）、"
+    "常规周 3跑+3力量+1休息日柔韧（力量课后附带拉伸，每次40-60分钟）及夜班轮班约束，"
+    "结合个人能力基线与近期负荷微调未来12周周期重点和适应说明。只输出合法 JSON 对象。"
 )
 
 
@@ -172,7 +170,7 @@ def _maybe_refine_with_llm(
                 {"role": "user", "content": json.dumps(prompt, ensure_ascii=False) + "\n" + ask},
             ],
             model=llm_cfg.model_reasoning,
-            max_tokens=2400,
+            max_tokens=8192,
             required_keys=("roll_summary", "weeks"),
         )
         by_idx = {
@@ -193,7 +191,7 @@ def _maybe_refine_with_llm(
         return weeks, str(data.get("roll_summary") or "已结合能力档案与近期负荷滚动更新 12 周计划")
     except Exception as exc:  # noqa: BLE001
         logger.warning("12周计划推理模型调用失败，回退本地确定性模板: %s", exc)
-        return weeks, "本地周期模板生成（大模型暂不可用，已自动降级保障计划连续）"
+        return weeks, f"本地周期模板生成（推理模型回退：{type(exc).__name__}，已保障计划连续）"
 
 
 def generate_plan12w(
@@ -225,22 +223,25 @@ def generate_plan12w(
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
     load_state = load_metrics_on(loads, start)
 
-    guidelines = (cap.ai_assessment or {}).get("starting_guidelines") or {}
-    sessions_target = int(guidelines.get("weekly_sessions_target") or 5)
-    sessions_target = max(profile.weekly_days_min, min(profile.weekly_days_max, sessions_target))
+    sessions_target = 6
 
     missed = int((adherence.get("counts") or {}).get("missed") or 0)
     comp_rate = adherence.get("completion_rate")
     adherence_note = ""
     if roll_from_previous and missed >= 2:
-        sessions_target = 4
-        adherence_note = f"近两周有 {missed} 次缺练，本周顺延平稳起步（4练），避免负荷骤增"
+        sessions_target = 5
+        adherence_note = (
+            f"近两周有 {missed} 次缺练，本周顺延平稳起步（先保 3 跑 + 2 力），避免负荷骤增"
+        )
     elif comp_rate is not None:
         adherence_note = f"近两周计划执行率 {int(round(comp_rate * 100))}%，按 3:1 周期推进"
 
     # 3) 生成 12 周宏观大纲（可由推理模型润色）
     weeks = build_macro_weeks(
-        start, sessions_per_week=sessions_target, adherence_note=adherence_note
+        start,
+        sessions_per_week=sessions_target,
+        night_shift_days=nights_iso,
+        adherence_note=adherence_note,
     )
     roll_summary = adherence_note or "基于最新个人运动能力档案生成 12 周滚动周期大纲"
     if use_llm:
