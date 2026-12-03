@@ -116,6 +116,34 @@ export default function Plan12wPage() {
   const capMetrics = (cap?.metrics_summary ?? {}) as Record<string, unknown>
   const capRecent = (capMetrics['recent_84d'] ?? capMetrics['recent'] ?? {}) as Record<string, unknown>
   const capPeaks = (capMetrics['all_time_peaks'] ?? capMetrics['peaks'] ?? {}) as Record<string, unknown>
+  const recentRun = (capRecent['running'] ?? {}) as Record<string, unknown>
+  const recentStr = (capRecent['strength'] ?? {}) as Record<string, unknown>
+  const recentLoad = (capRecent['load_state'] ?? {}) as Record<string, unknown>
+  const guidelines = (capAi['starting_guidelines'] ?? {}) as Record<string, unknown>
+
+  const aerobicLevel = asStr(capAi['aerobic_level'] ?? capAi['cardio_level'] ?? capAi['aerobic_tier'])
+  const strengthLevel = asStr(capAi['strength_level'] ?? capAi['strength_tier'])
+  const flexibilityLevel = asStr(capAi['flexibility_level'], '')
+  const runCount = asNum(recentRun['count'] ?? capRecent['running_sessions'])
+  const runWeeklyKm = asNum(recentRun['weekly_avg_km'])
+  const runAvgHr = asNum(recentRun['avg_hr'])
+  const strCount = asNum(recentStr['count'] ?? capRecent['strength_sessions'])
+  const mobCount = asNum(capRecent['mobility_count'])
+  const weeklyAvg = asNum(capRecent['weekly_avg_sessions'])
+  const ctlVal = asNum(recentLoad['ctl'])
+  const targetFreq = asNum(guidelines['weekly_sessions_target'])
+  const longestRunKm = asNum(capPeaks['longest_run_km'])
+  const best28dRhr = asNum(capPeaks['best_28d_rhr'])
+  const dumbbellNote = asStr(guidelines['dumbbell_start_note'], '')
+  const capStrengths = Array.isArray(capAi['strengths'])
+    ? (capAi['strengths'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
+    : []
+  const capWeaknesses = Array.isArray(capAi['weaknesses'])
+    ? (capAi['weaknesses'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
+    : []
+  const capRecs = Array.isArray(capAi['recommendations'])
+    ? (capAi['recommendations'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
+    : []
   const capNotFound = capability.error instanceof ApiError && capability.error.status === 404
 
   const d = plan.data
@@ -188,31 +216,55 @@ export default function Plan12wPage() {
               <span>评估时间 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-4">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>心肺水平</div>
-                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
-                  {asStr(capAi['cardio_level'] ?? capAi['aerobic_tier'])}
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                  {aerobicLevel}
                 </div>
+                {(runAvgHr != null || ctlVal != null) && (
+                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                    {runAvgHr != null ? `均心率 ${runAvgHr.toFixed(0)} bpm` : ''}
+                    {runAvgHr != null && ctlVal != null ? ' · ' : ''}
+                    {ctlVal != null ? `CTL ${ctlVal.toFixed(1)}` : ''}
+                  </div>
+                )}
               </div>
               <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>力量与耐力</div>
-                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
-                  {asStr(capAi['strength_level'] ?? capAi['strength_tier'])}
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                  {strengthLevel}
                 </div>
+                {flexibilityLevel && (
+                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                    {flexibilityLevel}
+                  </div>
+                )}
               </div>
               <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 12 周跑量 / 力量</div>
-                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
-                  {asNum(capRecent['running_sessions']) ?? '—'} 次跑 · {asNum(capRecent['strength_sessions']) ?? '—'} 次力量
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                  {runCount ?? '—'} 次跑{runWeeklyKm != null ? `（周均 ${runWeeklyKm.toFixed(1)} km）` : ''} · {strCount ?? '—'} 次力量
                 </div>
+                {(weeklyAvg != null || mobCount != null) && (
+                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                    {weeklyAvg != null ? `周均 ${weeklyAvg.toFixed(1)} 练` : ''}
+                    {weeklyAvg != null && mobCount != null ? ' · ' : ''}
+                    {mobCount != null ? `柔韧 ${mobCount} 次` : ''}
+                  </div>
+                )}
               </div>
               <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>推荐周频 / 历史峰值</div>
-                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
-                  {asStr(capAi['recommended_weekly_freq'], '4~5 天/周')}
-                  {asNum(capPeaks['longest_run_km']) != null ? ` · 最长 ${Number(capPeaks['longest_run_km']).toFixed(1)}km` : ''}
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                  {targetFreq != null ? `${targetFreq} 天/周` : asStr(capAi['recommended_weekly_freq'], '4~5 天/周')}
+                  {longestRunKm != null ? ` · 最长 ${longestRunKm.toFixed(1)}km` : ''}
                 </div>
+                {best28dRhr != null && (
+                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                    最佳 28 天 RHR {best28dRhr.toFixed(1)} bpm
+                  </div>
+                )}
               </div>
             </div>
 
@@ -220,6 +272,35 @@ export default function Plan12wPage() {
               <p className="text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
                 {asStr(capAi['summary'] ?? capAi['narrative'])}
               </p>
+            )}
+
+            {(dumbbellNote || capStrengths.length > 0 || capWeaknesses.length > 0 || capRecs.length > 0) && (
+              <div className="space-y-1.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                {dumbbellNote && (
+                  <div>
+                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>哑铃起步建议：</span>
+                    {dumbbellNote}
+                  </div>
+                )}
+                {capStrengths.length > 0 && (
+                  <div>
+                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>优势：</span>
+                    {capStrengths.join('；')}
+                  </div>
+                )}
+                {capWeaknesses.length > 0 && (
+                  <div>
+                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>短板：</span>
+                    {capWeaknesses.join('；')}
+                  </div>
+                )}
+                {capRecs.length > 0 && (
+                  <div>
+                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>关键建议：</span>
+                    {capRecs.join('；')}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}

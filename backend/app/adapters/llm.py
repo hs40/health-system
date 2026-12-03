@@ -29,6 +29,7 @@ logger = logging.getLogger("hs.adapters.llm")
 DEFAULT_SCOPE = "aggregated_daily_metrics"
 
 _THINK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
+_REASONING_MIN_MAX_TOKENS = 8192
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,12 +126,16 @@ class LlmAdapter:
         temperature: float,
         max_tokens: int,
     ) -> Any:
+        is_reasoning = _is_reasoning_model(used_model)
+        effective_max_tokens = (
+            max(max_tokens, _REASONING_MIN_MAX_TOKENS) if is_reasoning else max_tokens
+        )
         base_kwargs: dict[str, Any] = {
             "model": used_model,
             "messages": messages,
-            "max_tokens": max_tokens,
+            "max_tokens": effective_max_tokens,
         }
-        if not _is_reasoning_model(used_model):
+        if not is_reasoning:
             base_kwargs["temperature"] = temperature
             try:
                 return client.chat.completions.create(
@@ -150,7 +155,7 @@ class LlmAdapter:
                     )
                     return client.chat.completions.create(**base_kwargs)
                 raise
-        # 推理模型（deepseek-reasoner 等）直接不传 response_format 与 temperature
+        # 推理模型（deepseek-reasoner 等）直接不传 response_format 与 temperature，且保底 max_tokens
         return client.chat.completions.create(**base_kwargs)
 
     def chat_json(
@@ -177,14 +182,27 @@ class LlmAdapter:
         except Exception as e:  # noqa: BLE001
             raise AppError(ErrorCode.EXTERNAL_UNKNOWN, f"LLM 调用失败：{e}") from e
         latency_ms = int((time.time() - started) * 1000)
-        content = resp.choices[0].message.content or ""
+        choice = resp.choices[0]
+        finish_reason = getattr(choice, "finish_reason", None)
+        content = choice.message.content or ""
 
         data = _parse_json(content)
         if data is None:
+            if finish_reason == "length":
+                logger.warning(
+                    "LLM JSON 解析失败：输出因达到 max_tokens 上限被截断 model=%s latency=%dms",
+                    used_model,
+                    latency_ms,
+                )
             raise AppError(
                 ErrorCode.LLM_INVALID_OUTPUT,
                 "LLM 输出不是合法 JSON",
-                {"raw_preview": content[:300], "model": used_model, "latency_ms": latency_ms},
+                {
+                    "raw_preview": content[:300],
+                    "model": used_model,
+                    "latency_ms": latency_ms,
+                    "finish_reason": finish_reason,
+                },
             )
         missing = [k for k in required_keys if k not in data]
         if missing:

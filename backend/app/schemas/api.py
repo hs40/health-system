@@ -87,8 +87,8 @@ class Plan12WeekItem(BaseModel):
     week_end: date
     phase: str  # base | build | peak | deload
     focus: str
-    season: str
-    season_focus: str
+    season: str = ""
+    season_focus: str = ""
     # 长期优先级排序（cardio / fatLoss / muscleEndurance / maxStrength）
     long_term_priority: list[str] = Field(default_factory=list)
     target_load_factor: float

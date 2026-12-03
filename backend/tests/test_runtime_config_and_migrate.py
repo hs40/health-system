@@ -262,3 +262,34 @@ def test_backup_and_upgrade_migrates_legacy_db_and_creates_backup(tmp_path):
     res2 = backup_and_upgrade(db)
     assert res2["already_head"] is True
     assert res2["migrated"] is False
+
+
+def test_reasoning_model_bumps_max_tokens_to_prevent_json_truncation(tmp_path):
+    from app.adapters.llm import LlmAdapter, LlmRuntimeConfig
+
+    captured: dict = {}
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            msg = SimpleNamespace(content='{"ok": true}')
+            return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="stop")])
+
+    class _FakeClient:
+        def __init__(self):
+            self.chat = SimpleNamespace(completions=_FakeCompletions())
+
+    adapter = LlmAdapter(
+        _settings(tmp_path),
+        runtime=LlmRuntimeConfig(api_key="sk-test", model_reasoning="deepseek-reasoner"),
+    )
+    adapter._client = _FakeClient()
+    out = adapter.chat_json(
+        [{"role": "user", "content": "hi"}],
+        model="deepseek-reasoner",
+        max_tokens=2000,
+    )
+    assert out == {"ok": True}
+    assert captured["max_tokens"] >= 8192
+    assert "response_format" not in captured
+    assert "temperature" not in captured

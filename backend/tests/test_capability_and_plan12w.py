@@ -276,3 +276,20 @@ def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):
         res = sync_weekly_plan_to_garmin(sess, monday, s)
         assert res.synced_count == 2
         assert uploaded == ["1207-有氧跑", "1209-全身拉伸"]
+
+
+def test_plan12w_item_parses_legacy_row_without_season():
+    from app.schemas.api import Plan12Week, Plan12WeekItem
+
+    item = Plan12WeekItem(
+        week_index=1,
+        week_start=dt.date(2026, 10, 12),
+        week_end=dt.date(2026, 10, 18),
+        phase="base",
+        focus="有氧基础",
+        target_load_factor=1.0,
+    )
+    assert item.season == ""
+    assert item.season_focus == ""
+    plan = Plan12Week(start_date=dt.date(2026, 10, 12), weeks=[item])
+    assert len(plan.weeks) == 1
