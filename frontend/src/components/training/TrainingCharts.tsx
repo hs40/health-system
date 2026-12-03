@@ -88,7 +88,7 @@ export function HrZoneChart({ stats, state }: { stats: HrZoneStats; state: HrDat
 export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrDataState }) {
   const option = useMemo<EChartsOption>(
     () => ({
-      grid: { left: 8, right: 20, top: 16, bottom: 8, containLabel: true },
+      grid: { left: 8, right: 44, top: 16, bottom: 8, containLabel: true },
       tooltip: {
         trigger: 'axis',
         formatter: (params: unknown) => {

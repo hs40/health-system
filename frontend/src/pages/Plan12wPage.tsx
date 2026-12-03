@@ -51,8 +51,8 @@ function asNum(v: unknown): number | null {
 
 function cleanCapText(s: string): string {
   return s
-    .replace(/（?mobility_count\s*=\s*(\d+)）?/gi, '（柔韧训练 $1 次）')
-    .replace(/（?rest_days_streak\s*=\s*(\d+)）?/gi, '（连续休息 $1 天）')
+    .replace(/（?mobility_count\s*=\s*(\d+)）?/gi, '柔韧训练 $1 次')
+    .replace(/（?rest_days_streak\s*=\s*(\d+)）?/gi, '连续休息 $1 天')
     .replace(/\((?:[a-z]+_[a-z0-9_]+)=[^)]+\)/gi, '')
     .trim()
 }
@@ -140,9 +140,9 @@ export default function Plan12wPage() {
   const recentLoad = (capRecent['load_state'] ?? {}) as Record<string, unknown>
   const guidelines = (capAi['starting_guidelines'] ?? {}) as Record<string, unknown>
 
-  const aerobicLevel = asStr(capAi['aerobic_level'] ?? capAi['cardio_level'] ?? capAi['aerobic_tier'])
-  const strengthLevel = asStr(capAi['strength_level'] ?? capAi['strength_tier'])
-  const flexibilityLevel = asStr(capAi['flexibility_level'], '')
+  const aerobicLevel = cleanCapText(asStr(capAi['aerobic_level'] ?? capAi['cardio_level'] ?? capAi['aerobic_tier']))
+  const strengthLevel = cleanCapText(asStr(capAi['strength_level'] ?? capAi['strength_tier']))
+  const flexibilityLevel = cleanCapText(asStr(capAi['flexibility_level'], ''))
   const runCount = asNum(recentRun['count'] ?? capRecent['running_sessions'])
   const runWeeklyKm = asNum(recentRun['weekly_avg_km'])
   const runAvgHr = asNum(recentRun['avg_hr'])

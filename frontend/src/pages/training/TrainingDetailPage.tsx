@@ -22,10 +22,10 @@ import { MuscleFigure } from '../../components/training/MuscleFigure'
 
 function MetricsTable({ rows }: { rows: MetricRow[] }) {
   return (
-    <dl className="grid grid-cols-[8.5rem_1fr] gap-y-2 text-[var(--hs-fs-small)]">
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-[var(--hs-fs-small)]">
       {rows.map((r) => (
         <div key={r.label} className="contents">
-          <dt className="whitespace-nowrap pr-3" style={{ color: 'var(--hs-ink-4)' }}>{r.label}</dt>
+          <dt className="whitespace-nowrap" style={{ color: 'var(--hs-ink-4)' }}>{r.label}</dt>
           <dd className="font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
             {r.value}
           </dd>

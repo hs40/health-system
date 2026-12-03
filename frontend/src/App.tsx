@@ -377,16 +377,17 @@ function MessagesDrawerBody({ onOpenLink }: { onOpenLink: (link: string) => void
 
   type MsgItem = (typeof items)[number]
   type MsgGroup = { key: string; head: MsgItem; all: MsgItem[] }
-  const groups: MsgGroup[] = []
+  const groupMap = new Map<string, MsgGroup>()
   for (const m of items.slice(0, 60)) {
     const key = `${m.importance}::${m.title}`
-    const prev = groups[groups.length - 1]
-    if (prev && prev.key === key) {
-      prev.all.push(m)
+    const hit = groupMap.get(key)
+    if (hit) {
+      hit.all.push(m)
     } else {
-      groups.push({ key: `${key}::${m.message_id}`, head: m, all: [m] })
+      groupMap.set(key, { key, head: m, all: [m] })
     }
   }
+  const groups = Array.from(groupMap.values())
 
   if (list.isLoading) return <div className="hs-skeleton h-24" />
   if (items.length === 0)
