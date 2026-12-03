@@ -3,13 +3,27 @@ import { targetTypeLabel, type FullSession } from './format'
 
 const labelStyle = { color: 'var(--hs-accent-ink)' }
 
-function stepText(st: Record<string, unknown>): string {
+function singleStepText(st: Record<string, unknown>): string {
   const parts: string[] = []
   if (st['name']) parts.push(String(st['name']))
   if (st['duration_sec']) parts.push(`${Math.round(Number(st['duration_sec']) / 60)} min`)
   if (st['distance_m']) parts.push(`${st['distance_m']} m`)
-  if (st['hr_zone']) parts.push(`Z${st['hr_zone']}`)
+  const hrLow = st['hr_low']
+  const hrHigh = st['hr_high']
+  if (hrLow && hrHigh) {
+    parts.push(`${hrLow}–${hrHigh} bpm`)
+  } else if (st['hr_zone']) {
+    parts.push(`Z${st['hr_zone']}`)
+  }
   return parts.join(' · ') || '—'
+}
+
+function stepText(st: Record<string, unknown>): string {
+  if (st['repeat'] && Array.isArray(st['steps'])) {
+    const inner = (st['steps'] as Record<string, unknown>[]).map(singleStepText).join(' / ')
+    return `重复 ${st['repeat']} 组：${inner}`
+  }
+  return singleStepText(st)
 }
 
 export function SessionPrescription({ s }: { s: FullSession }) {

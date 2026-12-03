@@ -19,9 +19,15 @@ from app.schemas.api import (
     FaultReportRequest,
     HealthBackfillRequest,
     HealthResponse,
+    HrZone,
+    LlmConfigView,
+    LlmTestRequest,
+    LlmTestResponse,
     PrecheckResponse,
     SyncRequest,
     SyncStatusResponse,
+    SystemConfigResponse,
+    SystemConfigUpdateRequest,
     TaskListResponse,
 )
 from app.schemas.domain import FaultRecoveryTask
@@ -57,18 +63,28 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
         garmin_ready, garmin_detail = False, "not configured"
     deps.append(DepStatus(name="garmin", ok=garmin_ready, detail=garmin_detail))
 
-    tredict_ready = settings.tredict_ready
-    tredict_detail = "token configured" if tredict_ready else "not configured"
-    deps.append(DepStatus(name="tredict", ok=tredict_ready, detail=tredict_detail))
-    deps.append(
-        DepStatus(
-            name="llm",
-            ok=settings.llm_ready,
-            detail=f"{settings.llm_provider} / {settings.llm_model_daily}"
-            if settings.llm_ready
-            else "not configured",
+    from app.storage.config_store import effective_llm_config, is_tredict_sync_enabled
+
+    tredict_enabled = is_tredict_sync_enabled(session, settings)
+    if not tredict_enabled:
+        tredict_ok, tredict_detail = True, "disabled (optional bypass)"
+    else:
+        tredict_ok = settings.tredict_ready
+        tredict_detail = "token configured" if tredict_ok else "not configured"
+    deps.append(DepStatus(name="tredict", ok=tredict_ok, detail=tredict_detail))
+
+    try:
+        llm_cfg = effective_llm_config(session, settings)
+        llm_ok = bool(llm_cfg.api_key and llm_cfg.api_key.strip())
+        llm_detail = f"{llm_cfg.provider} / {llm_cfg.model_daily}" if llm_ok else "not configured"
+    except Exception:  # noqa: BLE001
+        llm_ok = settings.llm_ready
+        llm_detail = (
+            f"{settings.llm_provider} / {settings.llm_model_daily}"
+            if llm_ok
+            else "not configured"
         )
-    )
+    deps.append(DepStatus(name="llm", ok=llm_ok, detail=llm_detail))
 
     overall = "ok" if all(d.ok for d in deps[:3]) else "degraded"
     return HealthResponse(
@@ -331,3 +347,114 @@ def trigger_tredict_sync(
         today_refresher=_today_refresher,
         health_refresher=_health_refresher if refresh_health else None,
     )
+
+
+def _build_config_response(session: Session) -> SystemConfigResponse:
+    from app.domain.training_profile import hr_zones_for
+    from app.storage.config_store import (
+        effective_llm_config,
+        effective_training_profile,
+        is_tredict_sync_enabled,
+        mask_secret,
+    )
+
+    settings = get_settings()
+    llm_cfg = effective_llm_config(session, settings)
+    prof = effective_training_profile(session, settings)
+    zones = [
+        HrZone(
+            name=z.name,
+            low_pct=z.low_pct,
+            high_pct=z.high_pct,
+            low_bpm=z.low_bpm,
+            high_bpm=z.high_bpm,
+        )
+        for z in hr_zones_for(prof)
+    ]
+    return SystemConfigResponse(
+        llm=LlmConfigView(
+            provider=llm_cfg.provider,
+            base_url=llm_cfg.base_url,
+            model_daily=llm_cfg.model_daily,
+            model_reasoning=llm_cfg.model_reasoning,
+            has_api_key=bool(llm_cfg.api_key),
+            api_key_masked=mask_secret(llm_cfg.api_key),
+        ),
+        tredict_sync_enabled=is_tredict_sync_enabled(session, settings),
+        hr_max_bpm=prof.max_hr,
+        hr_rest_bpm=prof.rest_hr,
+        hr_zones=zones,
+        dumbbell_weights_kg=list(prof.dumbbell_weights_kg),
+        dumbbell_is_pair=prof.dumbbell_is_pair,
+        auto_upload_daily_plan=bool(getattr(settings, "auto_upload_daily_plan", False)),
+    )
+
+
+@router.get("/config", response_model=SystemConfigResponse)
+def get_runtime_config(session: Session = Depends(get_session)) -> SystemConfigResponse:
+    """读取运行时系统配置（脱敏返回 LLM Key、Tredict 旁路开关、心率靶区）。"""
+    return _build_config_response(session)
+
+
+@router.put("/config", response_model=SystemConfigResponse)
+def update_runtime_config(
+    req: SystemConfigUpdateRequest,
+    session: Session = Depends(get_session),
+) -> SystemConfigResponse:
+    """更新运行时系统配置（支持前端热切换通用大模型、Tredict 开关与心率靶区）。"""
+    from app.errors import AppError
+    from app.schemas.enums import ErrorCode
+    from app.storage.config_store import (
+        effective_training_profile,
+        save_hr_calibration,
+        save_llm_config,
+        set_tredict_sync_enabled,
+    )
+
+    settings = get_settings()
+    if req.llm is not None:
+        save_llm_config(
+            session,
+            provider=req.llm.provider,
+            base_url=req.llm.base_url,
+            model_daily=req.llm.model_daily,
+            model_reasoning=req.llm.model_reasoning,
+            api_key=req.llm.api_key,
+            clear_api_key=req.llm.clear_api_key,
+        )
+    if req.tredict_sync_enabled is not None:
+        set_tredict_sync_enabled(session, req.tredict_sync_enabled)
+    if req.hr_max_bpm is not None or req.hr_rest_bpm is not None:
+        cur = effective_training_profile(session, settings)
+        nxt_max = req.hr_max_bpm if req.hr_max_bpm is not None else cur.max_hr
+        nxt_rest = req.hr_rest_bpm if req.hr_rest_bpm is not None else cur.rest_hr
+        if nxt_max <= nxt_rest + 20:
+            raise AppError(
+                ErrorCode.VALIDATION,
+                f"最大心率 ({nxt_max}) 必须比静息心率 ({nxt_rest}) 至少高 20 bpm",
+            )
+        save_hr_calibration(session, hr_max_bpm=nxt_max, hr_rest_bpm=nxt_rest)
+    return _build_config_response(session)
+
+
+@router.post("/config/test-llm", response_model=LlmTestResponse)
+def test_llm_connection(
+    req: LlmTestRequest | None = None,
+    session: Session = Depends(get_session),
+) -> LlmTestResponse:
+    """测试当前生效的通用大模型 API 连通性。"""
+    from app.adapters.llm import LlmAdapter
+    from app.storage.config_store import effective_llm_config
+
+    settings = get_settings()
+    cfg = effective_llm_config(session, settings)
+    res = LlmAdapter(settings, runtime=cfg).test_connection(model=req.model if req else None)
+    return LlmTestResponse(**res)
+
+
+@router.post("/local-evening-sync")
+def trigger_local_evening_sync(session: Session = Depends(get_session)) -> dict:
+    """手动触发本地晚间 Garmin 刷新（独立于 Tredict）。"""
+    from app.services.local_evening_sync import run_local_evening_sync
+
+    return run_local_evening_sync(session, get_settings())

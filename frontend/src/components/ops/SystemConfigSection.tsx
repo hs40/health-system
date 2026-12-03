@@ -1,0 +1,320 @@
+/**
+ * 系统运行参数设置：通用 OpenAI 兼容大模型配置、Tredict 旁路开关、心率阈值校准。
+ */
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, ApiError } from '../../api/client'
+import type {
+  LlmTestResponse,
+  SystemConfigResponse,
+  SystemConfigUpdateRequest,
+} from '../../api/types'
+import { Chip } from '../ui/badges'
+import { Section } from '../ui/layout'
+
+const LLM_PRESETS = [
+  {
+    provider: 'deepseek',
+    label: 'DeepSeek（默认）',
+    base_url: 'https://api.deepseek.com/v1',
+    model_daily: 'deepseek-chat',
+    model_reasoning: 'deepseek-reasoner',
+  },
+  {
+    provider: 'gemini',
+    label: 'Gemini',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model_daily: 'gemini-2.5-flash',
+    model_reasoning: 'gemini-2.5-pro',
+  },
+  {
+    provider: 'qwen',
+    label: '通义千问',
+    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model_daily: 'qwen-plus',
+    model_reasoning: 'qwq-plus',
+  },
+  {
+    provider: 'claude',
+    label: 'Claude（兼容代理）',
+    base_url: 'https://api.anthropic.com/v1',
+    model_daily: 'claude-sonnet-4-20250514',
+    model_reasoning: 'claude-sonnet-4-20250514',
+  },
+  {
+    provider: 'custom',
+    label: '自定义 OpenAI 兼容',
+    base_url: '',
+    model_daily: '',
+    model_reasoning: '',
+  },
+] as const
+
+export function SystemConfigSection() {
+  const qc = useQueryClient()
+  const cfg = useQuery<SystemConfigResponse, ApiError>({
+    queryKey: ['opsConfig'],
+    queryFn: () => api.get<SystemConfigResponse>('/api/ops/config'),
+  })
+
+  const [provider, setProvider] = useState('deepseek')
+  const [baseUrl, setBaseUrl] = useState('https://api.deepseek.com/v1')
+  const [modelDaily, setModelDaily] = useState('deepseek-chat')
+  const [modelReasoning, setModelReasoning] = useState('deepseek-reasoner')
+  const [apiKeyInput, setApiKeyInput] = useState('')
+  const [clearKey, setClearKey] = useState(false)
+  const [tredictEnabled, setTredictEnabled] = useState(false)
+  const [hrMax, setHrMax] = useState(180)
+  const [hrRest, setHrRest] = useState(52)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [testNotice, setTestNotice] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    const d = cfg.data
+    if (!d) return
+    setProvider(d.llm.provider)
+    setBaseUrl(d.llm.base_url)
+    setModelDaily(d.llm.model_daily)
+    setModelReasoning(d.llm.model_reasoning)
+    setTredictEnabled(d.tredict_sync_enabled)
+    setHrMax(d.hr_max_bpm)
+    setHrRest(d.hr_rest_bpm)
+    setApiKeyInput('')
+    setClearKey(false)
+  }, [cfg.data])
+
+  const save = useMutation<SystemConfigResponse, ApiError>({
+    mutationFn: () => {
+      const payload: SystemConfigUpdateRequest = {
+        llm: {
+          provider,
+          base_url: baseUrl.trim(),
+          model_daily: modelDaily.trim(),
+          model_reasoning: modelReasoning.trim(),
+          api_key: apiKeyInput.trim() || null,
+          clear_api_key: clearKey,
+        },
+        tredict_sync_enabled: tredictEnabled,
+        hr_max_bpm: Number(hrMax) || 180,
+        hr_rest_bpm: Number(hrRest) || 52,
+      }
+      return api.put<SystemConfigResponse>('/api/ops/config', payload)
+    },
+    onSuccess: (res) => {
+      qc.setQueryData(['opsConfig'], res)
+      setApiKeyInput('')
+      setClearKey(false)
+      setNotice('运行配置已保存并即时生效（加密密钥已脱敏保存）')
+      void qc.invalidateQueries({ queryKey: ['health'] })
+      void qc.invalidateQueries({ queryKey: ['opsConfig'] })
+    },
+    onError: (e) => setNotice(`保存失败：[${e.code}] ${e.message}`),
+  })
+
+  const testLlm = useMutation<LlmTestResponse, ApiError>({
+    mutationFn: () =>
+      api.post<LlmTestResponse>('/api/ops/config/test-llm', {
+        model: modelDaily.trim() || null,
+      }),
+    onSuccess: (res) => {
+      setTestNotice({
+        ok: res.ok,
+        text: res.ok
+          ? `连通成功：${res.provider} / ${res.model}（耗时 ${res.latency_ms} ms，返回键 ${res.reply_keys?.join(', ') || 'ok'}）`
+          : `连通失败（${res.provider} / ${res.model}）：${res.error ?? '未知错误'}`,
+      })
+    },
+    onError: (e) => setTestNotice({ ok: false, text: `测试请求失败：[${e.code}] ${e.message}` }),
+  })
+
+  const d = cfg.data
+
+  return (
+    <Section
+      id="ops-config"
+      title="模型与数据源配置"
+      hint="本地群晖库为教练唯一数据源；支持热切换兼容 OpenAI 协议大模型与 Tredict 旁路同步开关"
+    >
+      {cfg.isLoading && <div className="hs-skeleton h-28" />}
+      {cfg.error && (
+        <p className="text-sm hs-text-p1">
+          读取配置失败：[{(cfg.error as ApiError).code}] {(cfg.error as ApiError).message}
+        </p>
+      )}
+
+      {d && (
+        <div className="space-y-4">
+          {/* 1. LLM 预设切换 */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold hs-text-3">通用大模型预设：</span>
+              {LLM_PRESETS.map((p) => {
+                const active = provider === p.provider
+                return (
+                  <button
+                    key={p.provider}
+                    type="button"
+                    onClick={() => {
+                      setProvider(p.provider)
+                      if (p.base_url) setBaseUrl(p.base_url)
+                      if (p.model_daily) setModelDaily(p.model_daily)
+                      if (p.model_reasoning) setModelReasoning(p.model_reasoning)
+                    }}
+                    className="rounded border px-2 py-0.5 text-xs transition"
+                    style={{
+                      borderColor: active ? 'var(--hs-accent)' : 'var(--hs-border)',
+                      background: active ? 'var(--hs-accent-soft)' : 'var(--hs-surface)',
+                      color: active ? 'var(--hs-accent-ink)' : 'var(--hs-ink-2)',
+                      fontWeight: active ? 700 : 500,
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs hs-text-3">
+                API Base URL（OpenAI 兼容）
+                <input
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://api.deepseek.com/v1"
+                />
+              </label>
+              <label className="block text-xs hs-text-3">
+                API Key（{d.llm.has_api_key ? `已配置 ${d.llm.api_key_masked ?? '***'}` : '未配置'}）
+                <input
+                  type="password"
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={d.llm.has_api_key ? '留空保持现有密钥不变' : '输入 API Key'}
+                />
+              </label>
+              <label className="block text-xs hs-text-3">
+                日常快速模型（日报 / 每日调课）
+                <input
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                  value={modelDaily}
+                  onChange={(e) => setModelDaily(e.target.value)}
+                  placeholder="deepseek-chat"
+                />
+              </label>
+              <label className="block text-xs hs-text-3">
+                深度推理模型（能力回溯 / 12 周规划）
+                <input
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                  value={modelReasoning}
+                  onChange={(e) => setModelReasoning(e.target.value)}
+                  placeholder="deepseek-reasoner"
+                />
+              </label>
+            </div>
+
+            {d.llm.has_api_key && (
+              <label className="inline-flex items-center gap-2 text-xs hs-text-3">
+                <input
+                  type="checkbox"
+                  checked={clearKey}
+                  onChange={(e) => setClearKey(e.target.checked)}
+                />
+                保存时清空覆盖密钥（回退为 .env 默认配置）
+              </label>
+            )}
+          </div>
+
+          {/* 2. 数据源与Tredict旁路开关 */}
+          <div className="rounded-lg border hs-bd hs-bg-2 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-2 text-sm font-medium hs-text">
+                <input
+                  type="checkbox"
+                  checked={tredictEnabled}
+                  onChange={(e) => setTredictEnabled(e.target.checked)}
+                />
+                启用 Tredict 云端旁路同步（可选）
+              </label>
+              <Chip tone={tredictEnabled ? 'p3' : 'neutral'}>
+                {tredictEnabled ? '旁路已开启' : '纯本地模式（旁路关闭）'}
+              </Chip>
+            </div>
+            <p className="text-xs hs-text-3">
+              教练引擎、12 周滚动规划与每日调课均只读取本地群晖数据库，不依赖 Tredict；默认不自动排入手表日历（auto_upload={String(d.auto_upload_daily_plan)}）。
+            </p>
+          </div>
+
+          {/* 3. 心率校准与器械档案 */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs hs-text-3">
+              最大心率 HR_max（bpm）
+              <input
+                type="number"
+                min={140}
+                max={220}
+                className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                value={hrMax}
+                onChange={(e) => setHrMax(Number(e.target.value))}
+              />
+            </label>
+            <label className="block text-xs hs-text-3">
+              静息基线参考 RHR（bpm）
+              <input
+                type="number"
+                min={30}
+                max={95}
+                className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                value={hrRest}
+                onChange={(e) => setHrRest(Number(e.target.value))}
+              />
+            </label>
+          </div>
+
+          {d.hr_zones && d.hr_zones.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs hs-text-3">
+              <span>当前 Karvonen 区间：</span>
+              {d.hr_zones.map((z) => (
+                <span key={z.name} className="rounded border hs-bd hs-bg-2 px-1.5 py-0.5">
+                  {z.name} {z.low_bpm}–{z.high_bpm}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {d.dumbbell_weights_kg && d.dumbbell_weights_kg.length > 0 && (
+            <div className="text-xs hs-text-3">
+              已配置家用可调哑铃档位（{d.dumbbell_is_pair ? '对/双只' : '单只'}）：
+              {d.dumbbell_weights_kg.join(' / ')} kg
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="hs-btn hs-btn-primary"
+              onClick={() => save.mutate()}
+              disabled={save.isPending || testLlm.isPending}
+            >
+              {save.isPending ? '保存中…' : '保存运行配置'}
+            </button>
+            <button
+              className="hs-btn"
+              onClick={() => testLlm.mutate()}
+              disabled={save.isPending || testLlm.isPending}
+            >
+              {testLlm.isPending ? '测试中…' : '测试当前模型连通性'}
+            </button>
+          </div>
+
+          {notice && <p className="text-xs hs-text-2">{notice}</p>}
+          {testNotice && (
+            <p className={`text-xs ${testNotice.ok ? 'hs-text-2' : 'hs-text-p1'}`}>
+              {testNotice.text}
+            </p>
+          )}
+        </div>
+      )}
+    </Section>
+  )
+}

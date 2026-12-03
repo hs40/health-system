@@ -16,9 +16,16 @@ from sqlmodel import Session, select
 
 from app.adapters.llm import DEFAULT_SCOPE, LlmAdapter
 from app.config import Settings
-from app.db.models import DailyReportRow, RiskAssessmentRow, TrainingSessionRow
+from app.db.models import (
+    DailyPlanProposalRow,
+    DailyReportRow,
+    RiskAssessmentRow,
+    TrainingSessionRow,
+    WeeklyPlanRow,
+)
 from app.domain import equipment
 from app.domain import rule_registry as rr
+from app.domain.dates import week_start as _week_start_of
 from app.domain.plan_rules import valid_zone as _valid_zone
 from app.domain.plan_rules import zone_int
 from app.domain.quality import may_generate_plan
@@ -34,6 +41,7 @@ from app.schemas.enums import (
     Sport,
 )
 from app.storage.audit_store import record as audit
+from app.storage.config_store import effective_llm_config
 
 logger = logging.getLogger("hs.services.coach")
 
@@ -153,7 +161,7 @@ def analyze_daily(
     # 历史 payload 可能不含 risk（Q29/Q30 已清理）→ 从 risk_assessment 表取回
     report.risk = _resolve_risk(session, report)
 
-    llm = LlmAdapter(settings)
+    llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     messages = [
         {"role": "system", "content": ANALYSIS_SYSTEM},
         {
@@ -226,6 +234,15 @@ def build_today_plan(
     if risk is not None and allows_recovery_day(risk):
         ts = _recovery_session(day)
         _upsert_session(session, ts)
+        _attach_today_plan(session, day, ts.id)
+        _record_proposal_snapshot(
+            session,
+            day=day,
+            decision="REST",
+            proposed=ts,
+            rationale=ts.rationale or rr.RECOVERY_TEMPLATE_NOTE,
+            reasons=list(risk.reasons or []),
+        )
         audit(
             session,
             AuditCategory.RISK,
@@ -279,7 +296,23 @@ def build_today_plan(
         )
         return None
 
-    llm = LlmAdapter(settings)
+    # 若本周已存在周计划，走动态调课闭环（含原计划对比与安全护栏）
+    has_week = session.exec(
+        select(WeeklyPlanRow).where(WeeklyPlanRow.week_start == _week_start_of(day))
+    ).first()
+    if has_week is not None:
+        from app.services.daily_coach_service import generate_daily_proposal
+
+        prop = generate_daily_proposal(session, day, settings)
+        if prop.proposed_session is None:
+            return None
+        ts = prop.proposed_session
+        if risk is not None and blocks_upload(risk):
+            ts = ts.model_copy(update={"upload_allowed": False})
+            _upsert_session(session, ts)
+        return ts
+
+    llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     messages = [
         {"role": "system", "content": PLAN_SYSTEM},
         {
@@ -289,7 +322,8 @@ def build_today_plan(
                 + json.dumps(_report_payload(report), ensure_ascii=False)
                 + f"\n可用器材：{_equipment_line(settings)}\n"
                 "力量课只使用上述器材，负重必须取自上述单只档位（双臂动作可双手各持同重一只）。\n"
-                "请输出 JSON，字段：sport(running|indoorCardio|strength|null)、name(string)、"
+                "请输出 JSON，字段：sport(running|indoorCardio|strength|mobility|null)、"
+                "name(string)、"
                 "duration_min(int)、warmup([{name,duration_sec}])、"
                 "main([{name,duration_sec|distance_m,hr_zone?}])、cooldown([{name,duration_sec}])、"
                 "target_hr_zone(Z1|Z2|Z3|Z4|Z5，主阶段目标心率区间，Karvonen 口径)、"
@@ -298,9 +332,22 @@ def build_today_plan(
             ),
         },
     ]
-    data = llm.chat_json(
-        messages, model=model, required_keys=("sport", "name", "duration_min", "rationale")
-    )
+    try:
+        data = llm.chat_json(
+            messages, model=model, required_keys=("sport", "name", "duration_min", "rationale")
+        )
+    except AppError as exc:
+        logger.warning("build_today_plan LLM 调用失败，回退本地规则建议: %s", exc.message)
+        from app.services.daily_coach_service import generate_daily_proposal
+
+        prop = generate_daily_proposal(session, day, settings, use_llm=False)
+        if prop.proposed_session is None:
+            return None
+        ts = prop.proposed_session
+        if risk is not None and blocks_upload(risk):
+            ts = ts.model_copy(update={"upload_allowed": False})
+            _upsert_session(session, ts)
+        return ts
 
     sport_raw = data.get("sport")
     if not sport_raw or sport_raw not in _SPORTS:
@@ -348,6 +395,15 @@ def build_today_plan(
     )
 
     _upsert_session(session, ts)
+    _attach_today_plan(session, day, ts.id)
+    _record_proposal_snapshot(
+        session,
+        day=day,
+        decision="DOWNGRADE" if (risk is not None and blocks_upload(risk)) else "MAINTAIN",
+        proposed=ts,
+        rationale=str(data.get("rationale") or ""),
+        reasons=list(risk.reasons or []) if risk else [],
+    )
     audit(
         session,
         AuditCategory.MODEL_CHANGE,
@@ -403,6 +459,64 @@ def _recovery_session(day: dt.date) -> TrainingSession:
         rationale=rr.RECOVERY_TEMPLATE_NOTE,
         upload_allowed=False,
     )
+
+
+def _record_proposal_snapshot(
+    session: Session,
+    *,
+    day: dt.date,
+    decision: str,
+    proposed: TrainingSession,
+    rationale: str,
+    reasons: list[str],
+) -> None:
+    """为旧路径产出的课表同步登记待确认建议单，保证前端决策卡与一键确认可用。"""
+    import uuid
+
+    now = dt.datetime.now()
+    old_rows = session.exec(
+        select(DailyPlanProposalRow).where(
+            DailyPlanProposalRow.date == day,
+            DailyPlanProposalRow.status == "pending",
+        )
+    ).all()
+    for r in old_rows:
+        r.status = "superseded"
+        r.updated_at = now
+        session.add(r)
+    session.add(
+        DailyPlanProposalRow(
+            id=f"prop-{day.isoformat()}-{uuid.uuid4().hex[:8]}",
+            date=day,
+            kind="daily_adjustment",
+            decision=decision,
+            original_session=None,
+            proposed_session=proposed.model_dump(mode="json"),
+            evidence={"reasons": reasons},
+            coach_rationale=rationale,
+            source="llm" if decision != "REST" else "fallback_rule",
+            status="pending",
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    session.commit()
+
+
+def _attach_today_plan(session: Session, day: dt.date, session_id: str) -> None:
+    """把当天生成/确认的训练处方 id 回写到当日日报（修复 today_plan_id 恒空）。"""
+    row = session.exec(select(DailyReportRow).where(DailyReportRow.date == day)).first()
+    if row is None:
+        return
+    report = DailyReport(**row.payload)
+    if report.today_plan_id == session_id:
+        return
+    report.today_plan_id = session_id
+    report.version += 1
+    row.payload = report.model_dump(mode="json")
+    row.version = report.version
+    session.add(row)
+    session.commit()
 
 
 def _upsert_session(session: Session, ts: TrainingSession) -> None:

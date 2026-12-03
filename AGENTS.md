@@ -10,13 +10,13 @@
 
 ## 2. 技术栈
 
-| 层 | 选型 |
-|---|---|
-| 后端 | Python 3.12 / FastAPI / SQLAlchemy 2 + Alembic / SQLite |
-| 前端 | React + Vite + TypeScript + Tailwind + ECharts |
-| LLM | DeepSeek（OpenAI 兼容协议），日报用 `deepseek-chat`，深度分析用 `deepseek-reasoner` |
-| 外部数据 | Garmin（`python-garminconnect`）、Tredict（自有 API）、和风天气（Ed25519 JWT） |
-| 部署 | 群晖 DS220+ / Docker Compose 单容器（supervisord 管 nginx + uvicorn + 定时任务） |
+| 层    | 选型                                                                   |
+| ---- | -------------------------------------------------------------------- |
+| 后端   | Python 3.12 / FastAPI / SQLAlchemy 2 + Alembic / SQLite              |
+| 前端   | React + Vite + TypeScript + Tailwind + ECharts                       |
+| LLM  | DeepSeek（OpenAI 兼容协议），日报用 `deepseek-chat`，深度分析用 `deepseek-reasoner`  |
+| 外部数据 | Garmin（`python-garminconnect`）、Tredict（自有 API）、和风天气（Ed25519 JWT）     |
+| 部署   | 群晖 DS220+ / Docker Compose 单容器（supervisord 管 nginx + uvicorn + 定时任务） |
 
 ## 3. 目录职责
 
@@ -62,23 +62,21 @@ cd frontend && npm run build
 
 仓库有**两个**：
 
-| 仓库 | 位置 | 远端 |
-|---|---|---|
-| 主仓库 | 项目根 | GitHub **私有**仓库 |
-| 文档仓库 | `docs/.git` | **无远端**（永不外发） |
+| 仓库   | 位置          | 远端              |
+| ---- | ----------- | --------------- |
+| 主仓库  | 项目根         | GitHub **私有**仓库 |
+| 文档仓库 | `docs/.git` | **无远端**（永不外发）   |
 
 规则：
 
 1. **`docs/` 与两份需求报告不入主仓库**——它们含个人健康数据、居住地与内网拓扑。唯一例外是根目录 `数据同步状态.md`（机器生成，无敏感信息）。
 2. **`docs/` 是独立仓库，主仓库不能跟踪它下面的单个文件**。若 `git add` 了 docs 下的路径，git 会把它变成 submodule gitlink（空壳），必须立刻 `git rm --cached`。
 3. **提交前必须跑敏感闸门**，输出为空才允许提交：
-
    ```bash
    git add -A
    git status --short
    git diff --cached --name-only | grep -Ei '\.env$|\.pem$|\.db$|\.tar$|secrets/|backups/|node_modules|\.venv|__pycache__'
    ```
-
 4. **禁止 `git add -f`** 绕过 `.gitignore`。`-f` 是唯一的越狱口，用它等于把 `.env`、`secrets/*.pem`、`data/`、`backups/*.db` 直接推上公网。
 5. 推送用 `git sync`（= `git push origin main`），**不要**配 post-commit 自动推送——误提交与外发必须保持人工隔离。
 6. 文档改动单独在 `docs/` 内提交，绝不 `push`。
@@ -98,10 +96,10 @@ cd frontend && npm run build
 - **改风险阈值/规则必须 bump `RISK_RULE_VERSION`**——版本号进入审计记录，否则历史判定无法追溯。
 - **纯计算放 `domain/`，不放 `services/`**：`domain/` 不允许出现 IO，否则无法单测。
 - 外部调用（Garmin / Tredict / LLM / 天气）失败要可降级，不能让整条日任务挂掉——`AppError` 逐项容错是既有约定。
-- **日任务下游步骤失败必须登记 Fault**（`scheduler._record_step_fault`），不能只写 `out["steps"]` 字符串。
-  原因是字符串只活在返回值与日志里，运维台查不到；用 `FaultKind.GENERAL_TECH` 而非重大故障，
+- **日任务下游步骤失败必须登记 Fault**（`scheduler._record_step_fault`），不能只写 `out["steps"]` 字符串。  
+  原因是字符串只活在返回值与日志里，运维台查不到；用 `FaultKind.GENERAL_TECH` 而非重大故障，  
   避免每日噪声淹没真正的安全/数据可信度告警。
-- **健康检查的事实来源只能是 `Settings`**：`api/ops.py` 不得探测任何宿主路径（开发机目录、
+- **健康检查的事实来源只能是 `Settings`**：`api/ops.py` 不得探测任何宿主路径（开发机目录、  
   特定盘符、外部工具配置文件）。判定逻辑要能在 Linux 容器里独立成立。
 
 ## 8. 不要做
@@ -111,5 +109,5 @@ cd frontend && npm run build
 - 不要手工编辑机器生成的 `数据同步状态.md`。
 - 不要把真实凭据写进任何入库文件（含注释、测试 fixture、示例配置）。
 - 不要在 `README.md` 里承诺未实现的功能——它同时是用户文档。
-- **不要把 `18080` 直接暴露到公网**：系统无鉴权，暴露即等于公开健康数据与写接口。仅限内网/VPN，
+- **不要把 `18080` 直接暴露到公网**：系统无鉴权，暴露即等于公开健康数据与写接口。仅限内网/VPN，  
   远程访问需前置反向代理并加鉴权（README §5.5 有警示块）。

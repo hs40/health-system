@@ -36,6 +36,7 @@ import {
   TrendLine,
 } from '../../components/reports/shared'
 import { DailyHeadlineSection } from '../../components/reports/daily/DailyHeadlineSection'
+import { DailyCoachCard } from '../../components/reports/daily/DailyCoachCard'
 import { DailyAppendixSection } from '../../components/reports/daily/DailyAppendixSection'
 import { DailyTrainingTable } from '../../components/reports/daily/DailyTrainingTable'
 import { DailySkeletonBlock } from '../../components/reports/daily/DailySkeleton'
@@ -292,6 +293,8 @@ export default function DailyPage() {
                   runAnalyze.mutate()
                 }}
               />
+
+              <DailyCoachCard day={day} onConfirmed={invalidate} />
 
               {/* ============ 中部：训练 / 睡眠 / 恢复 / 目标 ============ */}
               <TierLabel>中部 · 训练与恢复回顾</TierLabel>

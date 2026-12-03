@@ -1,0 +1,278 @@
+"""Phase 3 单元测试：历史运动能力回溯评估 + 双层滚动 12 周计划 + 周课表同步课程库。"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+from pydantic import SecretStr
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.config import Settings
+from app.db.models import AuditEventRow, DailyReportRow, TrainingLoadRow
+from app.domain.capability import summarize_history
+from app.domain.plan_rules import check_plan, has_hard_block
+from app.schemas.domain import StandardDaily, TrainingSession, WeekPlanDay
+from app.schemas.enums import SessionStatus, Sport
+from app.services.capability_service import assess_athlete_capability, latest_athlete_profile
+from app.services.plan12w_service import generate_plan12w
+from app.services.plan_service import latest_weekly_plan, sync_weekly_plan_to_garmin
+from app.storage.standard_store import upsert_standard
+
+TODAY = dt.date(2026, 12, 3)
+
+
+def _settings(tmp_path, **kw) -> Settings:
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        raw_data_dir=tmp_path / "raw",
+        db_path=tmp_path / "db" / "health.db",
+        audit_dir=tmp_path / "audit",
+        garmin_tokenstore=tmp_path / "tokens",
+        **kw,
+    )
+
+
+def _seed_history(session: Session, settings: Settings, days: int = 35) -> None:
+    act_dir = settings.raw_data_dir / "garmin" / "activities"
+    act_dir.mkdir(parents=True, exist_ok=True)
+
+    for i in range(days):
+        d = TODAY - dt.timedelta(days=i)
+        upsert_standard(
+            session,
+            StandardDaily(
+                date=d,
+                resting_heart_rate=52,
+                hrv_last_night_avg=58.0,
+                hrv_status="BALANCED",
+                sleep_duration_sec=int(7.5 * 3600),
+                sleep_score=80,
+                body_battery_morning=78,
+                weight_kg=70.0,
+            ),
+        )
+        load_val = 45.0 if i % 2 == 0 else 0.0
+        session.add(
+            TrainingLoadRow(
+                date=d,
+                by_sport={"running": load_val} if load_val else {},
+                combined=load_val,
+                method="mixed_banister_strength_v2",
+            )
+        )
+        if i % 4 == 0:
+            acts = [
+                {
+                    "activityId": 10000 + i,
+                    "activityType": {"typeKey": "running"},
+                    "duration": 2700,
+                    "distance": 7500,
+                    "averageHR": 144,
+                }
+            ]
+            (act_dir / f"{d.isoformat()}.json").write_text(
+                json.dumps(acts), encoding="utf-8"
+            )
+        elif i % 4 == 2:
+            acts = [
+                {
+                    "activityId": 20000 + i,
+                    "activityType": {"typeKey": "strength_training"},
+                    "duration": 2400,
+                    "summarizedExerciseSets": [
+                        {"category": "SQUAT", "subCategory": "GOBLET_SQUAT", "sets": 3}
+                    ],
+                }
+            ]
+            (act_dir / f"{d.isoformat()}.json").write_text(
+                json.dumps(acts), encoding="utf-8"
+            )
+    session.commit()
+
+
+def test_summarize_history_excludes_activity_ids_and_computes_peaks():
+    dailies = [
+        StandardDaily(date=TODAY - dt.timedelta(days=i), resting_heart_rate=50 + (i % 3))
+        for i in range(30)
+    ]
+    acts = {
+        TODAY - dt.timedelta(days=2): [
+            {
+                "activityId": "secret-id-123",
+                "activityType": {"typeKey": "running"},
+                "duration": 3000,
+                "distance": 9000,
+                "averageHR": 146,
+            }
+        ],
+        TODAY - dt.timedelta(days=120): [
+            {
+                "activityId": "old-peak-999",
+                "activityType": {"typeKey": "running"},
+                "duration": 4200,
+                "distance": 14000,
+                "averageHR": 152,
+            }
+        ],
+    }
+    loads = {TODAY - dt.timedelta(days=2): 60.0}
+    summary = summarize_history(dailies, acts, loads, as_of=TODAY)
+    dumped = json.dumps(summary)
+    assert "secret-id-123" not in dumped
+    assert "old-peak-999" not in dumped
+    assert summary["recent"]["running"]["count"] == 1
+    assert summary["all_time_peaks"]["longest_run_km"] == 14.0
+
+
+def test_assess_capability_uses_reasoning_llm_and_falls_back(tmp_path, monkeypatch):
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    s = _settings(tmp_path, llm_api_key=SecretStr("sk-test"))
+
+    with Session(engine) as sess:
+        _seed_history(sess, s)
+
+        def fake_chat_json(self, messages, *, model=None, **_kw):
+            assert model == "deepseek-reasoner"
+            return {
+                "aerobic_level": "稳健中阶有氧",
+                "strength_level": "规律居家力量",
+                "flexibility_level": "需加强拉伸",
+                "starting_guidelines": {
+                    "weekly_sessions_target": 5,
+                    "easy_run_duration_min": 45,
+                    "interval_ready": True,
+                    "dumbbell_start_note": "5.5kg 起步",
+                },
+                "strengths": ["心肺平稳"],
+                "weaknesses": ["柔韧偏少"],
+                "summary": "整体状态优良，可进入基础向强化过渡。",
+                "recommendations": ["每周安排1次全身拉伸"],
+            }
+
+        monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
+        prof = assess_athlete_capability(sess, s, as_of=TODAY)
+        assert prof.model_used == "deepseek-reasoner"
+        assert prof.ai_assessment["source"] == "llm"
+        assert latest_athlete_profile(sess) is not None
+
+        # 审计落库
+        ev = sess.exec(
+            select(AuditEventRow).where(AuditEventRow.category == "modelChange")
+        ).all()
+        assert any(e.detail.get("purpose") == "capability_assessment" for e in ev)
+
+        # LLM 报错时无缝降级本地规则
+        monkeypatch.setattr(
+            "app.adapters.llm.LlmAdapter.chat_json",
+            lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("timeout")),
+        )
+        prof2 = assess_athlete_capability(sess, s, as_of=TODAY)
+        assert prof2.model_used == "fallback_rule"
+        assert prof2.ai_assessment["source"] == "fallback_rule"
+        assert prof2.version == 2
+
+
+def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    s = _settings(tmp_path)  # 无 LLM key：直接验证本地确定性周期 + 周细表
+
+    with Session(engine) as sess:
+        _seed_history(sess, s)
+        monday = TODAY - dt.timedelta(days=TODAY.weekday())
+        night1 = monday + dt.timedelta(days=1)
+        # 模拟最近两周有 2 次缺练 → 触发平稳起步（4练）
+        for offset in (1, 2):
+            sess.add(
+                DailyReportRow(
+                    date=monday - dt.timedelta(days=offset),
+                    payload={"yesterday_completion": {"status": "missed"}},
+                    version=1,
+                )
+            )
+        sess.commit()
+
+        plan = generate_plan12w(
+            sess,
+            s,
+            start_date=monday,
+            night_shift_days=[night1],
+            roll_from_previous=True,
+            use_llm=False,
+        )
+        assert len(plan.weeks) == 12
+        assert plan.goal_priorities[0] == "cardio"
+        assert "缺练" in (plan.weeks[0].adaptation_note or "")
+        assert plan.capability_ref is not None
+
+        # W1 与 W2 精细周计划均已落库且严格尊重夜班约束、无硬阻断
+        w1 = latest_weekly_plan(sess, monday)
+        w2 = latest_weekly_plan(sess, monday + dt.timedelta(days=7))
+        assert w1 is not None and w2 is not None
+        assert len(w1.days) == 7
+        night_day = next(d for d in w1.days if d.date == night1)
+        assert night_day.is_night_shift is True
+        assert night_day.session is None
+        assert not has_hard_block(check_plan(w1.days))
+        # 验证训练时长均在 40-60min 之间
+        for d in w1.days:
+            if d.session is not None:
+                assert 40 <= (d.session.duration_min or 0) <= 60
+
+
+def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    s = _settings(tmp_path)
+    monday = dt.date(2026, 12, 7)
+    uploaded: list[str] = []
+
+    class _FakeGarmin:
+        def __init__(self, _s):
+            pass
+
+        def upload_workout(self, payload):
+            uploaded.append(payload["workoutName"])
+            return 100 + len(uploaded)
+
+        def update_workout(self, wid, payload):
+            return wid
+
+        def schedule_workout(self, _wid, _day):
+            raise AssertionError("不得排进手表日历")
+
+        def delete_workout(self, _wid):
+            raise AssertionError("不得自动删除旧课程")
+
+    monkeypatch.setattr("app.services.plan_upload.GarminAdapter", _FakeGarmin)
+
+    with Session(engine) as sess:
+        from app.schemas.api import WeeklyPlan
+        from app.services.plan_service import save_weekly_plan
+
+        days = [
+            WeekPlanDay(
+                date=monday + dt.timedelta(days=i),
+                weekday=i,
+                session=(
+                    TrainingSession(
+                        id=f"s-{i}",
+                        date=monday + dt.timedelta(days=i),
+                        sport=Sport.RUNNING if i == 0 else Sport.MOBILITY,
+                        name="有氧跑" if i == 0 else "全身拉伸",
+                        duration_min=45,
+                        target_hr_zone="Z2" if i == 0 else "Z1",
+                        status=SessionStatus.DRAFT,
+                    )
+                    if i in (0, 2)
+                    else None
+                ),
+            )
+            for i in range(7)
+        ]
+        save_weekly_plan(sess, WeeklyPlan(week_start=monday, days=days), "draft")
+        res = sync_weekly_plan_to_garmin(sess, monday, s)
+        assert res.synced_count == 2
+        assert uploaded == ["1207-有氧跑", "1209-全身拉伸"]

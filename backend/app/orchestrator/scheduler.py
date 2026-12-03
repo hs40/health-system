@@ -38,10 +38,17 @@ from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
 from app.services.fit_backfill import run_backfill
 from app.services.health_backfill import refresh_rolling_health
-from app.services.plan_service import generate_weekly_plan, upload_session
+from app.services.local_evening_sync import run_local_evening_sync
+from app.services.plan_service import (
+    generate_plan12w,
+    generate_weekly_plan,
+    latest_weekly_plan,
+    upload_session,
+)
 from app.services.recovery_service import report_fault
 from app.services.report_service import analyze_monthly, generate_monthly, generate_weekly
 from app.services.tredict_sync_service import refresh_today_activities, run_tredict_sync
+from app.storage.config_store import is_tredict_sync_enabled
 from app.storage.standard_store import get_standard
 
 logger = logging.getLogger("hs.scheduler")
@@ -124,6 +131,11 @@ def _run_downstream(session, target, settings, out: dict, sync) -> None:
         _record_step_fault(session, step="dingtalk", day=target, exc=e)
 
     if ts is None:
+        return
+
+    # 默认不静默上传佳明课程库（改为等待前端一键确认）；仅显式开启时自动上传。
+    if not getattr(settings, "auto_upload_daily_plan", False):
+        out["steps"]["upload"] = "awaiting_confirm"
         return
 
     # 上传到课程库（默认不排期：每日计划只进课程库，不排到手表日历）
@@ -214,12 +226,38 @@ def run_weekly_job() -> dict:
             out["steps"]["weekly_review"] = f"failed: {e}"
 
         try:
-            plan = generate_weekly_plan(session, this_monday, settings)
+            plan12w = generate_plan12w(
+                session, settings, start_date=this_monday, roll_from_previous=True
+            )
+            out["steps"]["plan12w_roll"] = plan12w.start_date.isoformat()
+        except Exception as e:  # noqa: BLE001
+            out["steps"]["plan12w_roll"] = f"failed: {e}"
+            _record_step_fault(session, step="plan12w_roll", day=this_monday, exc=e)
+
+        try:
+            plan = latest_weekly_plan(session, this_monday) or generate_weekly_plan(
+                session, this_monday, settings
+            )
             out["steps"]["weekly_plan"] = f"v{plan.version}"
         except Exception as e:  # noqa: BLE001
             out["steps"]["weekly_plan"] = f"failed: {e}"
 
     return out
+
+
+def run_local_evening_sync_job() -> dict:
+    """晚间本地 Garmin 刷新（每日 22:50）：独立于 Tredict 旁路运行。"""
+    settings = get_settings()
+    try:
+        with (
+            log_context(task_id="local_evening_sync", date=dt.date.today()),
+            session_scope() as session,
+        ):
+            return run_local_evening_sync(session, settings)
+    except Exception as e:  # noqa: BLE001
+        with log_context(task_id="local_evening_sync", date=dt.date.today()):
+            logger.error("晚间本地刷新任务异常: %s", e)
+        return {"ok": False, "errors": [f"{type(e).__name__}: {e}"]}
 
 
 def run_tredict_sync_job() -> dict:
@@ -253,6 +291,14 @@ def run_tredict_sync_job() -> dict:
             log_context(task_id="tredict_sync", date=dt.date.today()),
             session_scope() as session,
         ):
+            if not is_tredict_sync_enabled(session, settings):
+                logger.info("Tredict 旁路同步已禁用，跳过本次执行")
+                return {
+                    "ok": True,
+                    "skipped": True,
+                    "reason": "Tredict 旁路同步已禁用",
+                }
+
             def _health_refresher(day: dt.date) -> dict:
                 return refresh_rolling_health(session, _garmin(), day, settings)
 
@@ -399,7 +445,14 @@ def build_scheduler() -> BackgroundScheduler:
         id="sleep_deadline",
         replace_existing=True,
     )
-    # Tredict 同步 + 云端校验（2026-11-04 V42）：每日 23:00
+    # 晚间本地 Garmin 数据刷新（默认 22:50，独立于 Tredict）
+    sched.add_job(
+        run_local_evening_sync_job,
+        _crontab_trigger(settings.local_evening_sync_cron, settings.sched_tz),
+        id="local_evening_sync",
+        replace_existing=True,
+    )
+    # Tredict 同步 + 云端校验（2026-11-04 V42）：每日 23:00（可配置旁路开关）
     sched.add_job(
         run_tredict_sync_job,
         _crontab_trigger(settings.tredict_sync_cron, settings.sched_tz),

@@ -49,13 +49,16 @@ _SPIKE_WARN_MIN = 90
 # —— 目标覆盖判定：一周内至少出现一次的运动类型 ——
 _GOAL_SPORTS: dict[str, Sport] = {
     "cardio": Sport.RUNNING,
-    "muscleEndurance": Sport.INDOOR_CARDIO,
+    "muscleEndurance": Sport.RUNNING,
     "maxStrength": Sport.STRENGTH,
+    "flexibility": Sport.MOBILITY,
 }
 
 GOAL_LABELS: dict[str, str] = {
     "cardio": "心肺功能",
     "fatLoss": "减脂减重",
+    "fatLossMuscle": "减脂增肌",
+    "flexibility": "柔韧度",
     "muscleEndurance": "肌肉耐力",
     "maxStrength": "最大力量",
 }
@@ -104,6 +107,8 @@ def _zone_of(s: TrainingSession) -> str | None:
 
 
 def _is_moderate(s: TrainingSession) -> bool:
+    if s.sport is Sport.MOBILITY:
+        return False
     z = _zone_of(s)
     if z is None:
         return s.sport is Sport.STRENGTH and _STRENGTH_IS_MODERATE
@@ -111,6 +116,8 @@ def _is_moderate(s: TrainingSession) -> bool:
 
 
 def _is_hard(s: TrainingSession) -> bool:
+    if s.sport is Sport.MOBILITY:
+        return False
     z = _zone_of(s)
     if z is None:
         return False
@@ -314,6 +321,7 @@ def _goal_conflicts(
             continue
         if goal not in ("cardio", "maxStrength") and goal != top:
             continue
+        label = GOAL_LABELS.get(goal, goal)
         out.append(
             PlanConflict(
                 days=[],
@@ -321,7 +329,7 @@ def _goal_conflicts(
                 severity=ConflictSeverity.INFO,
                 hard_block=False,
                 message=(
-                    f"本周没有安排可推进「{GOAL_LABELS[goal]}」的训练"
+                    f"本周没有安排可推进「{label}」的训练"
                     f"（权重 {weights[goal]:.2f}）。若为阶段性取舍，请在下周计划说明。"
                 ),
             )

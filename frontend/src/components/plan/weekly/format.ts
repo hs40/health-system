@@ -26,6 +26,7 @@ export function durationText(s?: TrainingSession | null): string {
 /** 卡片「训练目标」文案：力量日不套用心率区间说法（否则出现「力量 · 目标 Z2 区间有氧」） */
 export function goalText(s: TrainingSession): string {
   if (s.sport === 'strength') return '力量与肌耐力（按组次）'
+  if (s.sport === 'mobility') return '柔韧度与关节活动'
   return s.target_hr_zone ? `${s.target_hr_zone} 区间有氧` : '按处方执行'
 }
 

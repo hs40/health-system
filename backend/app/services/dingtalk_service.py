@@ -13,11 +13,19 @@ from sqlmodel import Session, select
 
 from app.adapters.dingtalk import DingTalkClient
 from app.config import Settings
-from app.db.models import DailyReportRow, TrainingSessionRow
+from app.db.models import DailyPlanProposalRow, DailyReportRow, TrainingSessionRow
 from app.errors import AppError
 from app.schemas.domain import DailyReport
 from app.schemas.enums import AuditCategory, ErrorCode
 from app.storage.audit_store import record as audit
+
+_DECISION_CN = {
+    "REST": "强制休息",
+    "DOWNGRADE": "自动降级",
+    "UPGRADE_MAKEUP": "状态优良·升级/补课",
+    "WEATHER_SWAP": "天气转室内",
+    "MAINTAIN": "维持原计划",
+}
 
 
 def _fmt(value: object, unit: str = "") -> str:
@@ -25,7 +33,11 @@ def _fmt(value: object, unit: str = "") -> str:
 
 
 def build_daily_markdown(
-    report: DailyReport, *, plan_name: str | None, base_url: str
+    report: DailyReport,
+    *,
+    plan_name: str | None,
+    base_url: str,
+    proposal: DailyPlanProposalRow | None = None,
 ) -> tuple[str, str]:
     """组装钉钉 markdown，返回 ``(title, text)``。纯函数，便于单测。"""
     risk = report.risk
@@ -59,8 +71,27 @@ def build_daily_markdown(
             f" · 睡眠 {sleep_txt}"
             f" · 晨起电量 {_fmt(recovery.get('body_battery_morning'))}"
         ),
-        f"- 今日安排：{plan_name or '无计划 / 休息'}",
     ]
+    if proposal is not None:
+        dec_label = _DECISION_CN.get(proposal.decision, proposal.decision)
+        orig_name = (proposal.original_session or {}).get("name")
+        prop_name = (proposal.proposed_session or {}).get("name") or plan_name or "休息/拉伸"
+        rd_txt = (
+            f"Readiness {proposal.readiness_score} · "
+            if proposal.readiness_score is not None
+            else ""
+        )
+        if orig_name and orig_name != prop_name:
+            lines.append(f"- 教练调课（{rd_txt}{dec_label}）：{orig_name} → **{prop_name}**")
+        else:
+            lines.append(f"- 今日安排（{rd_txt}{dec_label}）：**{prop_name}**")
+        reasons = list((proposal.evidence or {}).get("reasons") or [])
+        if reasons:
+            lines.append(f"- 依据：{'；'.join(str(r) for r in reasons[:2])}")
+        lines.append("- 待你确认：打开网页一键确认后写入佳明课程库")
+    else:
+        lines.append(f"- 今日安排：{plan_name or '无计划 / 休息'}")
+
     if report.limitations:
         lines.append(f"- 提示：{report.limitations[0]}")
     if base_url:
@@ -87,9 +118,17 @@ def push_daily_report(session: Session, day: dt.date, settings: Settings) -> dic
         )
     ).first()
     plan_name = ts.name if ts is not None else None
+    proposal = session.exec(
+        select(DailyPlanProposalRow)
+        .where(
+            DailyPlanProposalRow.date == day,
+            DailyPlanProposalRow.status != "superseded",
+        )
+        .order_by(DailyPlanProposalRow.created_at.desc())  # type: ignore[attr-defined]
+    ).first()
 
     title, text = build_daily_markdown(
-        report, plan_name=plan_name, base_url=settings.app_base_url
+        report, plan_name=plan_name, base_url=settings.app_base_url, proposal=proposal
     )
     error: str | None = None
     response: dict | None = None

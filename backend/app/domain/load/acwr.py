@@ -112,3 +112,43 @@ def acwr_on(
     """单日 ACWR。``lookback_start`` 默认取 ``as_of - 27``。"""
     start = lookback_start or (as_of - dt.timedelta(days=CHRONIC_DAYS - 1))
     return acwr_series(loads, start, as_of)[as_of]
+
+
+def load_metrics_on(
+    loads: dict[dt.date, float],
+    as_of: dt.date,
+    *,
+    lookback_days: int = 56,
+) -> dict[str, float | int | None]:
+    """计算截至 ``as_of`` 的负荷四维指标：ATL(7d) / CTL(28d) / TSB / ACWR 与连续休息天数。
+
+    - ``tsb = CTL_{as_of - 1} - ATL_{as_of - 1}``：当日晨起做训练决策时的体能-疲劳状态差；
+    - ``rest_days_streak``：截至 ``as_of - 1`` 连续无有效训练负荷的天数。
+    """
+    start = as_of - dt.timedelta(days=max(CHRONIC_DAYS, lookback_days) - 1)
+    acute = ewma_series(loads, start, as_of, ACUTE_DAYS)
+    chronic = ewma_series(loads, start, as_of, CHRONIC_DAYS)
+    prev_day = as_of - dt.timedelta(days=1)
+
+    atl_today = float(acute.get(as_of, 0.0))
+    ctl_today = float(chronic.get(as_of, 0.0))
+    atl_prev = float(acute.get(prev_day, 0.0))
+    ctl_prev = float(chronic.get(prev_day, 0.0))
+    tsb = round(ctl_prev - atl_prev, 2)
+    acwr = round(atl_today / ctl_today, 3) if ctl_today > 0 else None
+
+    streak = 0
+    cur = prev_day
+    while cur >= start:
+        if float(loads.get(cur, 0.0)) > 0:
+            break
+        streak += 1
+        cur -= dt.timedelta(days=1)
+
+    return {
+        "atl": round(atl_today, 2),
+        "ctl": round(ctl_today, 2),
+        "tsb": tsb,
+        "acwr": acwr,
+        "rest_days_streak": streak,
+    }

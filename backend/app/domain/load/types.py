@@ -32,7 +32,7 @@ class RawLoad:
     sport: str
     value: float
     unit: str            # "hrr_min" | "kg_reps"
-    formula: str         # "banister_trimp" | "strength_volume_v1"
+    formula: str         # "banister_trimp" | "strength_volume_v2"
     inputs: dict = field(default_factory=dict)   # 计算依赖的字段快照
 
     def to_dict(self) -> dict:

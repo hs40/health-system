@@ -25,7 +25,7 @@
 | 场景 | 公式 |
 |---|---|
 | 器械（``volume>0``） | ``volume / 1000`` —— Garmin 已算好的 kg·reps |
-| 自重（``reps>0``） | ``sets × reps × 体重kg × bw_factor`` |
+| 自重（``reps>0``） | ``reps × 体重kg × bw_factor``（``reps`` 已是总次数） |
 | 静力（``reps=0``） | ``秒 × 体重kg × iso_factor ÷ 3``（duration 已含全部组，不乘组数） |
 
 静力用「机械功当量」：一次重复的向心+离心约 3 秒，故 3 秒等长 ≈ 1 次重复的机械功。
@@ -57,7 +57,7 @@ DEFAULT_MODE = MODE_NONE
 # 静力 → kg·reps 的机械功当量：3 秒等长 ≈ 1 次重复
 ISOMETRIC_SEC_PER_REP = 3.0
 
-FORMULA = "strength_volume_v1"
+FORMULA = "strength_volume_v2"
 UNIT = "kg_reps"
 
 
@@ -178,7 +178,9 @@ def estimate_load(
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算自重负荷）")
                 continue
-            value = sets_n * reps * body * float(item.get("bw_factor") or 0.0)
+            # Garmin summarizedExerciseSets[].reps 已是该动作全部组的累计总次数，
+            # 不再乘 sets_n（修复 S-1 重复乘组数导致自重负荷系统性高估问题）。
+            value = reps * body * float(item.get("bw_factor") or 0.0)
         elif mode == MODE_ISOMETRIC and secs > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算等长负荷）")

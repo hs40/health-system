@@ -67,6 +67,8 @@ COPY frontend/dist /usr/share/nginx/html
 COPY deploy/nginx.http.single.conf /etc/nginx/hs-http.conf
 COPY deploy/nginx.single.conf /etc/nginx/conf.d/hs.conf
 COPY deploy/supervisord.single.conf /etc/supervisor/conf.d/hs.conf
+COPY deploy/entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 
 # 构建期配置语法检查：nginx 的 fatal 只有在真正加载配置时才暴露。
 # v3.4.0 把 log_format 写进 server 块，本地与 CI 全绿、容器却起不来——
@@ -87,4 +89,4 @@ EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD curl -fsS http://127.0.0.1/api/ops/health || exit 1
 
-CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
+CMD ["/app/entrypoint.sh"]

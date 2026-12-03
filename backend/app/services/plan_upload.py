@@ -32,14 +32,26 @@ def _idem(session_id: str) -> str:
     return f"garmin:plan:{session_id}"
 
 
+def _garmin_workout_name(ts: TrainingSession) -> str:
+    """保证同步进佳明课程库的课程名带 MMDD- 日期前缀（幂等，已有则不重复添加）。"""
+    mmdd = ts.date.strftime("%m%d")
+    name = ts.name.strip()
+    if name.startswith(mmdd) or name.startswith(f"调整{mmdd}"):
+        return name
+    if name.startswith("调整"):
+        return f"调整{mmdd}-{name[2:].lstrip('-')}"
+    return f"{mmdd}-{name}"
+
+
 def upload_session(
     session: Session,
     session_id: str,
     settings: Settings,
     *,
     schedule: bool = False,
+    force_update: bool = False,
 ) -> UploadResult:
-    """上传（或更新）课程；默认**只进课程库、不排期**（需要时可显式传 ``schedule=True``）。"""
+    """上传（或更新）课程；默认**只进课程库、不排期、绝不删除旧课程**。"""
     row = session.get(TrainingSessionRow, session_id)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, f"训练处方不存在: {session_id}")
@@ -59,7 +71,7 @@ def upload_session(
         )
 
     may, reason = task_state.may_retry(session, _idem(session_id))
-    if not may:
+    if not may and not (force_update and row.garmin_workout_id):
         return UploadResult(
             session_id=session_id,
             status="uploaded" if row.garmin_workout_id else "unknown",
@@ -70,7 +82,7 @@ def upload_session(
 
     run = task_state.begin(session, TaskType.PLAN_UPLOAD, _idem(session_id))
     adapter = GarminAdapter(settings)
-    payload = to_garmin_workout(ts)
+    payload = to_garmin_workout(ts.model_copy(update={"name": _garmin_workout_name(ts)}))
 
     try:
         if row.garmin_workout_id:

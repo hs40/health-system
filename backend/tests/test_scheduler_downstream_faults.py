@@ -147,7 +147,7 @@ def test_dingtalk_failure_is_recorded(session, monkeypatch):
 
 
 def test_upload_failure_is_recorded(session, monkeypatch):
-    """上传课程库失败登记（此时计划存在）。"""
+    """开启自动上传时，上传课程库失败登记 Fault（默认关闭自动上传）。"""
 
     def _plan(*_a, **_k):
         return type("_TS", (), {"id": "s-1"})()
@@ -155,14 +155,36 @@ def test_upload_failure_is_recorded(session, monkeypatch):
     def _boom(*_a, **_k):
         raise RuntimeError("tredict 500")
 
+    class _AutoUploadSettings(_FakeSettings):
+        auto_upload_daily_plan = True
+
     _patch_downstream(monkeypatch, plan=_plan, upload=_boom)
     out: dict = {"date": DAY.isoformat(), "steps": {}}
-    _run_downstream(session, DAY, _FakeSettings(), out, _FakeSync())
+    _run_downstream(session, DAY, _AutoUploadSettings(), out, _FakeSync())
 
     faults = _faults(session)
     assert len(faults) == 1
     assert "upload" in faults[0].impact_scope
     assert faults[0].severity == "general"
+
+
+def test_default_does_not_auto_upload_daily_plan(session, monkeypatch):
+    """默认不静默上传佳明课程库，等待用户一键确认。"""
+    called: list[str] = []
+
+    def _plan(*_a, **_k):
+        return type("_TS", (), {"id": "s-1"})()
+
+    def _upload(*_a, **_k):
+        called.append("upload")
+        return None
+
+    _patch_downstream(monkeypatch, plan=_plan, upload=_upload)
+    out: dict = {"date": DAY.isoformat(), "steps": {}}
+    _run_downstream(session, DAY, _FakeSettings(), out, _FakeSync())
+
+    assert called == []
+    assert out["steps"]["upload"] == "awaiting_confirm"
 
 
 def test_multiple_failures_each_get_own_fault(session, monkeypatch):

@@ -29,9 +29,22 @@ SPORT_TYPE: dict[Sport, dict[str, Any]] = {
         "sportTypeKey": "strength_training",
         "displayOrder": 5,
     },
+    Sport.MOBILITY: {
+        "sportTypeId": 6,
+        "sportTypeKey": "cardio_training",
+        "displayOrder": 6,
+    },
 }
 
-_STEP_TYPE = {"warmup": 1, "cooldown": 2, "interval": 3, "recovery": 4, "main": 8}
+_STEP_TYPE = {
+    "warmup": 1,
+    "cooldown": 2,
+    "interval": 3,
+    "recovery": 4,
+    "rest": 5,
+    "repeat": 6,
+    "main": 8,
+}
 _COND_TIME = {
     "conditionTypeId": 2,
     "conditionTypeKey": "time",
@@ -60,11 +73,17 @@ def _step(
     duration_sec: float | None = None,
     distance_m: float | None = None,
     hr_zone: int | None = None,
+    hr_low: int | None = None,
+    hr_high: int | None = None,
 ) -> dict[str, Any]:
     if distance_m is not None:
         end_cond, end_val = _COND_DIST, float(distance_m)
     else:
         end_cond, end_val = _COND_TIME, float(duration_sec or 0)
+    use_custom_hr = (
+        hr_low is not None and hr_high is not None and 0 < int(hr_low) < int(hr_high)
+    )
+    use_zone = hr_zone is not None and 1 <= int(hr_zone) <= 5
     step: dict[str, Any] = {
         "type": "ExecutableStepDTO",
         "stepOrder": order,
@@ -75,13 +94,58 @@ def _step(
         },
         "endCondition": end_cond,
         "endConditionValue": end_val,
-        "targetType": _HR_ZONE if hr_zone else _NO_TARGET,
+        "targetType": _HR_ZONE if (use_custom_hr or use_zone) else _NO_TARGET,
     }
-    if hr_zone:
-        step["zoneNumber"] = hr_zone
+    if use_custom_hr:
+        step["targetValueOne"] = float(int(hr_low))  # type: ignore[arg-type]
+        step["targetValueTwo"] = float(int(hr_high))  # type: ignore[arg-type]
+    elif use_zone:
+        step["zoneNumber"] = int(hr_zone)  # type: ignore[arg-type]
     if name:
         step["description"] = name
     return step
+
+
+def _step_duration(s: dict[str, Any]) -> float:
+    if isinstance(s.get("repeat"), int) and isinstance(s.get("steps"), list):
+        sub = sum(float(sub_s.get("duration_sec") or 0) for sub_s in s["steps"])
+        return float(s["repeat"]) * sub
+    return float(s.get("duration_sec") or 0)
+
+
+def _repeat_group(order: int, repeat_count: int, sub_steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """构造 Garmin 间歇重复组（``RepeatGroupDTO``，如 5×5min 间歇 + 恢复）。"""
+    children: list[dict[str, Any]] = []
+    sub_order = 1
+    for s in sub_steps:
+        kind = str(s.get("kind") or "interval")
+        if kind not in _STEP_TYPE or kind == "repeat":
+            kind = "interval"
+        children.append(
+            _step(
+                sub_order,
+                kind,
+                s.get("name"),
+                duration_sec=s.get("duration_sec"),
+                distance_m=s.get("distance_m"),
+                hr_zone=s.get("hr_zone"),
+                hr_low=s.get("hr_low"),
+                hr_high=s.get("hr_high"),
+            )
+        )
+        sub_order += 1
+    return {
+        "type": "RepeatGroupDTO",
+        "stepOrder": order,
+        "stepType": {
+            "stepTypeId": _STEP_TYPE["repeat"],
+            "stepTypeKey": "repeat",
+            "displayOrder": _STEP_TYPE["repeat"],
+        },
+        "numberOfIterations": max(1, int(repeat_count)),
+        "workoutSteps": children,
+        "smartRepeat": False,
+    }
 
 
 def estimate_duration_sec(session: TrainingSession) -> int:
@@ -91,30 +155,58 @@ def estimate_duration_sec(session: TrainingSession) -> int:
     total = 0.0
     for group in (session.warmup, session.main, session.cooldown):
         for s in group:
-            total += float(s.get("duration_sec") or 0)
+            total += _step_duration(s)
     return int(total)
 
 
 def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
-    """把 ``TrainingSession`` 转换为 Garmin 课程 JSON（可 upload / update）。"""
+    """把 ``TrainingSession`` 转换为 Garmin 课程 JSON（支持间歇重复组与精确 bpm 靶区）。"""
     steps: list[dict[str, Any]] = []
     order = 1
     for s in session.warmup:
         steps.append(
-            _step(order, "warmup", s.get("name"), duration_sec=s.get("duration_sec"))
-        )
-        order += 1
-    for s in session.main:
-        steps.append(
             _step(
                 order,
-                "main",
+                "warmup",
                 s.get("name"),
                 duration_sec=s.get("duration_sec"),
-                distance_m=s.get("distance_m"),
                 hr_zone=s.get("hr_zone"),
+                hr_low=s.get("hr_low"),
+                hr_high=s.get("hr_high"),
             )
         )
+        order += 1
+
+    main_items = list(session.main)
+    if not main_items and session.sport == Sport.STRENGTH and session.strength:
+        for item in session.strength:
+            load_txt = f" @{item.load_kg:g}kg/只" if item.load_kg else " 自重"
+            main_items.append(
+                {
+                    "name": f"{item.exercise} {item.sets}×{item.reps}{load_txt}",
+                    "duration_sec": max(60, item.sets * (40 + item.rest_sec)),
+                }
+            )
+
+    for s in main_items:
+        if isinstance(s.get("repeat"), int) and s.get("repeat", 0) >= 2 and s.get("steps"):
+            steps.append(_repeat_group(order, int(s["repeat"]), list(s["steps"])))
+        else:
+            kind = str(s.get("kind") or "main")
+            if kind not in _STEP_TYPE or kind == "repeat":
+                kind = "main"
+            steps.append(
+                _step(
+                    order,
+                    kind,
+                    s.get("name"),
+                    duration_sec=s.get("duration_sec"),
+                    distance_m=s.get("distance_m"),
+                    hr_zone=s.get("hr_zone"),
+                    hr_low=s.get("hr_low"),
+                    hr_high=s.get("hr_high"),
+                )
+            )
         order += 1
     for s in session.cooldown:
         steps.append(
@@ -124,7 +216,9 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
 
     if not steps:
         # 无步骤时给一个占位主步，避免 Garmin 拒绝空课程
-        steps.append(_step(1, "main", session.name, duration_sec=session.duration_min or 30))
+        steps.append(
+            _step(1, "main", session.name, duration_sec=(session.duration_min or 30) * 60)
+        )
 
     sport = SPORT_TYPE[session.sport]
     return {

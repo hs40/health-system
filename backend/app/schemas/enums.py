@@ -81,6 +81,7 @@ class Sport(StrEnum):
     RUNNING = "running"
     INDOOR_CARDIO = "indoorCardio"
     STRENGTH = "strength"
+    MOBILITY = "mobility"
 
 
 class SessionStatus(StrEnum):

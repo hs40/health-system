@@ -98,6 +98,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/daily" replace />} />
             <Route path="/daily" element={<DailyPage />} />
+            <Route path="/reports/daily" element={<DailyPage />} />
             <Route path="/plan" element={<WeeklyPlanPage />} />
             <Route path="/weekly" element={<WeeklyPage />} />
             <Route path="/monthly" element={<MonthlyPage />} />

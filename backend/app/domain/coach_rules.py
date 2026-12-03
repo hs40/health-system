@@ -1,0 +1,517 @@
+"""每日动态调课确定性规则引擎（纯计算、无 IO、大模型不可覆盖）。
+
+职责：
+1. 基于本地生理指标（睡眠时长/评分、HRV 双轨偏离、静息心率趋势、晨起电量）
+   计算可复现的每日恢复准备度（Readiness 0–100）；
+2. 结合负荷指标（ACWR / ATL / CTL / TSB）、连续休息天数、夜班轮班标记、
+   和风天气硬约束与近期缺练记录，判定每日调课结论（REST / DOWNGRADE /
+   MAINTAIN / UPGRADE_MAKEUP / WEATHER_SWAP）及安全护栏边界；
+3. 对 LLM 生成的微调课表执行硬性安全校验，越界即驳回并回退本地规则模板。
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+from app.domain.plan_rules import valid_zone, zone_int
+from app.domain.training_profile import TrainingProfile
+from app.schemas.domain import TrainingSession
+from app.schemas.enums import Sport
+
+
+class CoachDecision(StrEnum):
+    REST = "REST"
+    DOWNGRADE = "DOWNGRADE"
+    MAINTAIN = "MAINTAIN"
+    UPGRADE_MAKEUP = "UPGRADE_MAKEUP"
+    WEATHER_SWAP = "WEATHER_SWAP"
+
+
+@dataclass(slots=True)
+class CoachRuleInput:
+    """每日调课判定输入（全部来自本地 SQLite 与纯计算）。"""
+
+    on_date: dt.date
+    # —— 恢复指标 ——
+    sleep_hours: float | None = None
+    sleep_score: int | None = None
+    hrv_last_night_avg: float | None = None
+    hrv_status: str | None = None  # BALANCED / UNBALANCED / LOW / HIGH / NONE
+    hrv_low_upper: float | None = None
+    hrv_baseline_mean: float | None = None
+    hrv_baseline_std: float | None = None
+    hrv_baseline_mature: bool = False
+    resting_heart_rate: int | None = None
+    rhr_baseline_mean: float | None = None
+    rhr_baseline_mature: bool = False
+    body_battery_morning: int | None = None
+    recent_sleep_scores: tuple[int, ...] = ()
+    # —— 负荷指标 ——
+    acwr: float | None = None
+    atl: float = 0.0
+    ctl: float = 0.0
+    tsb: float = 0.0
+    rest_days_streak: int = 0
+    # —— 计划与轮班、天气约束 ——
+    planned_session: TrainingSession | None = None
+    is_night_shift_today: bool = False
+    is_night_shift_yesterday: bool = False
+    is_deload_week: bool = False
+    weather_force_indoor: bool = False
+    weather_reason: str | None = None
+    missed_sessions: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class CoachRuleVerdict:
+    """确定性调课判决与安全护栏。"""
+
+    decision: CoachDecision
+    readiness_score: int | None
+    readiness_grade: str  # excellent | good | fair | poor | unknown
+    max_hr_zone: str  # Z1–Z5
+    max_duration_min: int
+    min_duration_min: int
+    allowed_sports: tuple[str, ...]
+    reasons: list[str] = field(default_factory=list)
+    evidence: dict[str, Any] = field(default_factory=dict)
+    makeup_candidate: dict[str, Any] | None = None
+    weather_swap: bool = False
+    night_shift_protected: bool = False
+
+
+def compute_readiness_score(inp: CoachRuleInput) -> tuple[int | None, str]:
+    """基于客观生理维度加权计算 Readiness（0–100），缺项不编造，按可用权重归一。"""
+    weighted_sum = 0.0
+    total_weight = 0.0
+
+    # 1) 睡眠（权重 35：时长+评分）
+    sleep_parts: list[float] = []
+    if inp.sleep_hours is not None:
+        sleep_parts.append(max(0.0, min(100.0, (inp.sleep_hours - 4.0) / 4.0 * 100.0)))
+    if inp.sleep_score is not None:
+        sleep_parts.append(float(max(0, min(100, inp.sleep_score))))
+    if sleep_parts:
+        weighted_sum += 35.0 * (sum(sleep_parts) / len(sleep_parts))
+        total_weight += 35.0
+
+    # 2) HRV（权重 30：状态 + 个人 28 天 Z-score）
+    hrv_val: float | None = None
+    if inp.hrv_last_night_avg is not None and inp.hrv_baseline_mature and inp.hrv_baseline_mean:
+        std = max(inp.hrv_baseline_std or 5.0, 3.0)
+        z = (inp.hrv_last_night_avg - inp.hrv_baseline_mean) / std
+        hrv_val = max(0.0, min(100.0, 75.0 + z * 18.0))
+    elif inp.hrv_status and inp.hrv_status.upper() != "NONE":
+        st = inp.hrv_status.upper()
+        hrv_val = 82.0 if st == "BALANCED" else (55.0 if st in ("UNBALANCED", "HIGH") else 35.0)
+    if hrv_val is not None:
+        weighted_sum += 30.0 * hrv_val
+        total_weight += 30.0
+
+    # 3) 静息心率偏离（权重 20）
+    if inp.resting_heart_rate is not None and inp.rhr_baseline_mature and inp.rhr_baseline_mean:
+        delta = inp.resting_heart_rate - inp.rhr_baseline_mean
+        rhr_score = max(0.0, min(100.0, 82.0 - delta * 8.0))
+        weighted_sum += 20.0 * rhr_score
+        total_weight += 20.0
+
+    # 4) 晨起身体电量（权重 15）
+    if inp.body_battery_morning is not None:
+        weighted_sum += 15.0 * float(max(0, min(100, inp.body_battery_morning)))
+        total_weight += 15.0
+
+    if total_weight <= 0:
+        return None, "unknown"
+    score = int(round(weighted_sum / total_weight))
+    if score >= 80:
+        grade = "excellent"
+    elif score >= 65:
+        grade = "good"
+    elif score >= 45:
+        grade = "fair"
+    else:
+        grade = "poor"
+    return score, grade
+
+
+def _hrv_unbalanced(status: str | None) -> bool:
+    if not status:
+        return False
+    s = status.strip().upper()
+    return s not in ("", "NONE", "BALANCED")
+
+
+def _is_high_intensity_session(ts: TrainingSession | None) -> bool:
+    if ts is None:
+        return False
+    z = zone_int(ts.target_hr_zone)
+    if z is not None and z >= 3:
+        return True
+    return any(isinstance(s, dict) and s.get("repeat") for s in ts.main)
+
+
+def _pick_makeup(missed: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """优先从近期缺练中选最重要的一节（跑步间歇/长跑 > 力量 > 其他）。"""
+    if not missed:
+        return None
+
+    def _rank(item: dict[str, Any]) -> tuple[int, str]:
+        sport = str(item.get("sport") or "")
+        z = zone_int(item.get("target_hr_zone")) or 0
+        dur = int(item.get("duration_min") or 0)
+        if sport == Sport.RUNNING.value and (z >= 3 or dur >= 45):
+            return (0, str(item.get("date") or ""))
+        if sport == Sport.RUNNING.value:
+            return (1, str(item.get("date") or ""))
+        if sport == Sport.STRENGTH.value:
+            return (2, str(item.get("date") or ""))
+        return (3, str(item.get("date") or ""))
+
+    return sorted(missed, key=_rank)[0]
+
+
+def evaluate_daily_adjustment(
+    inp: CoachRuleInput,
+    profile: TrainingProfile | None = None,
+) -> CoachRuleVerdict:
+    """执行确定性调课判定与安全护栏导出。"""
+    prof = profile or TrainingProfile()
+    score, grade = compute_readiness_score(inp)
+
+    rhr_ok = (
+        inp.resting_heart_rate is not None
+        and inp.rhr_baseline_mature
+        and inp.rhr_baseline_mean is not None
+    )
+    rhr_delta = (
+        round(inp.resting_heart_rate - inp.rhr_baseline_mean, 1)
+        if rhr_ok and inp.rhr_baseline_mean is not None and inp.resting_heart_rate is not None
+        else None
+    )
+    hrv_ok_base = (
+        inp.hrv_last_night_avg is not None
+        and inp.hrv_baseline_mature
+        and inp.hrv_baseline_mean is not None
+    )
+    hrv_z = (
+        round(
+            (inp.hrv_last_night_avg - inp.hrv_baseline_mean)
+            / max(inp.hrv_baseline_std or 5.0, 2.0),
+            2,
+        )
+        if hrv_ok_base
+        and inp.hrv_last_night_avg is not None
+        and inp.hrv_baseline_mean is not None
+        else None
+    )
+    evidence: dict[str, Any] = {
+        "sleep_hours": inp.sleep_hours,
+        "sleep_score": inp.sleep_score,
+        "hrv_last_night_avg": inp.hrv_last_night_avg,
+        "hrv_status": inp.hrv_status,
+        "hrv_baseline_mean": (
+            round(inp.hrv_baseline_mean, 1) if inp.hrv_baseline_mean is not None else None
+        ),
+        "hrv_low_upper": inp.hrv_low_upper,
+        "hrv_z_score": hrv_z,
+        "resting_heart_rate": inp.resting_heart_rate,
+        "rhr_baseline_mean": (
+            round(inp.rhr_baseline_mean, 1) if inp.rhr_baseline_mean is not None else None
+        ),
+        "rhr_delta_bpm": rhr_delta,
+        "body_battery_morning": inp.body_battery_morning,
+        "acwr": inp.acwr,
+        "atl": inp.atl,
+        "ctl": inp.ctl,
+        "tsb": inp.tsb,
+        "rest_days_streak": inp.rest_days_streak,
+        "is_night_shift_today": inp.is_night_shift_today,
+        "is_night_shift_yesterday": inp.is_night_shift_yesterday,
+        "weather_force_indoor": inp.weather_force_indoor,
+    }
+
+    # 1) P1 红线：强制休息 / 轻柔拉伸
+    rest_reasons: list[str] = []
+    if inp.acwr is not None and inp.acwr > 1.50 and _hrv_unbalanced(inp.hrv_status):
+        rest_reasons.append(f"ACWR {inp.acwr:.2f} > 1.50 且 HRV 状态异常（{inp.hrv_status}）")
+    if inp.sleep_score is not None and inp.sleep_score < 50:
+        rest_reasons.append(f"睡眠评分极低（{inp.sleep_score} < 50）")
+    if inp.sleep_hours is not None and inp.sleep_hours < 5.0:
+        rest_reasons.append(f"睡眠时长严重不足（{inp.sleep_hours:.1f}h < 5.0h）")
+    if inp.body_battery_morning is not None and inp.body_battery_morning < 35:
+        rest_reasons.append(f"晨起身体电量过低（{inp.body_battery_morning} < 35）")
+    if (
+        rhr_delta is not None
+        and rhr_delta >= 5.0
+        and inp.hrv_last_night_avg is not None
+        and inp.hrv_low_upper is not None
+        and inp.hrv_last_night_avg < inp.hrv_low_upper
+    ):
+        rest_reasons.append(
+            f"静息心率显著升高（+{rhr_delta:.1f} bpm）且 HRV 低于佳明低区阈值"
+        )
+
+    if rest_reasons:
+        return CoachRuleVerdict(
+            decision=CoachDecision.REST,
+            readiness_score=score,
+            readiness_grade=grade,
+            max_hr_zone="Z1",
+            max_duration_min=20,
+            min_duration_min=15,
+            allowed_sports=(Sport.MOBILITY.value,),
+            reasons=rest_reasons,
+            evidence=evidence,
+            night_shift_protected=inp.is_night_shift_today or inp.is_night_shift_yesterday,
+        )
+
+    # 2) 降级护栏：恢复不足 / 负荷偏高 / 夜班保护
+    down_reasons: list[str] = []
+    if inp.sleep_hours is not None and inp.sleep_hours < 6.0:
+        down_reasons.append(f"昨晚睡眠偏短（{inp.sleep_hours:.1f}h < 6.0h）")
+    if inp.sleep_score is not None and inp.sleep_score < 65:
+        down_reasons.append(f"睡眠评分偏低（{inp.sleep_score} < 65）")
+    if (
+        inp.hrv_last_night_avg is not None
+        and inp.hrv_baseline_mature
+        and inp.hrv_baseline_mean is not None
+        and inp.hrv_last_night_avg < inp.hrv_baseline_mean - max(inp.hrv_baseline_std or 5.0, 3.0)
+    ):
+        down_reasons.append(
+            f"HRV {inp.hrv_last_night_avg:.0f}ms 低于 28 天基线（{inp.hrv_baseline_mean:.0f}ms）"
+        )
+    elif (
+        inp.hrv_last_night_avg is not None
+        and inp.hrv_low_upper is not None
+        and inp.hrv_last_night_avg < inp.hrv_low_upper
+    ):
+        down_reasons.append(f"HRV {inp.hrv_last_night_avg:.0f}ms 跌破佳明个人下限")
+    elif inp.hrv_status and inp.hrv_status.upper() in ("LOW", "UNBALANCED"):
+        down_reasons.append(f"HRV 状态未平衡（{inp.hrv_status}）")
+
+    if rhr_delta is not None and rhr_delta >= 3.0:
+        down_reasons.append(f"静息心率高于基线 +{rhr_delta:.1f} bpm")
+    if inp.acwr is not None and inp.acwr >= 1.30:
+        down_reasons.append(f"ACWR {inp.acwr:.2f} ≥ 1.30，急性负荷偏高")
+    elif inp.tsb < -20.0:
+        down_reasons.append(f"疲劳状态差 TSB={inp.tsb:.1f} < -20，累计疲劳明显")
+
+    night_protected = False
+    if (
+        inp.is_night_shift_today
+        and inp.planned_session is not None
+        and inp.planned_session.sport != Sport.MOBILITY
+    ):
+        down_reasons.append("今日夜班排班：禁止高负荷训练，降级为轻度恢复或柔韧拉伸")
+        night_protected = True
+    if inp.is_night_shift_yesterday and _is_high_intensity_session(inp.planned_session):
+        down_reasons.append("昨日夜班后恢复窗口受限：原定强度课降级为 Z2 轻松训练或拉伸")
+        night_protected = True
+
+    if down_reasons:
+        allowed = (
+            (Sport.STRENGTH.value, Sport.MOBILITY.value)
+            if inp.weather_force_indoor
+            else (Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
+        )
+        if inp.weather_force_indoor and inp.weather_reason:
+            down_reasons.append(f"叠加天气约束（{inp.weather_reason}）：转室内执行")
+        return CoachRuleVerdict(
+            decision=CoachDecision.DOWNGRADE,
+            readiness_score=score,
+            readiness_grade=grade,
+            max_hr_zone="Z2",
+            max_duration_min=35,
+            min_duration_min=20,
+            allowed_sports=allowed,
+            reasons=down_reasons,
+            evidence=evidence,
+            weather_swap=inp.weather_force_indoor,
+            night_shift_protected=night_protected,
+        )
+
+    # 3) 状态极佳 + 负荷偏低/近期缺练 → 适当升级或补课
+    recent_sleep_ok = (
+        not inp.recent_sleep_scores
+        or (sum(inp.recent_sleep_scores) / len(inp.recent_sleep_scores)) >= 75.0
+    )
+    hrv_ok = (
+        inp.hrv_status is not None
+        and inp.hrv_status.upper() == "BALANCED"
+        and (
+            not inp.hrv_baseline_mature
+            or inp.hrv_last_night_avg is None
+            or inp.hrv_baseline_mean is None
+            or inp.hrv_last_night_avg >= inp.hrv_baseline_mean - 0.2 * (inp.hrv_baseline_std or 5.0)
+        )
+    )
+    can_upgrade = (
+        not inp.is_deload_week
+        and not inp.is_night_shift_today
+        and not inp.is_night_shift_yesterday
+        and recent_sleep_ok
+        and (inp.sleep_score is not None and inp.sleep_score >= 78)
+        and (inp.sleep_hours is None or inp.sleep_hours >= 7.0)
+        and hrv_ok
+        and (rhr_delta is None or rhr_delta <= 1.0)
+        and (inp.body_battery_morning is None or inp.body_battery_morning >= 75)
+        and (
+            (inp.acwr is not None and inp.acwr < 0.95)
+            or inp.rest_days_streak >= 2
+            or inp.tsb > 5.0
+        )
+    )
+
+    if can_upgrade:
+        makeup = _pick_makeup(inp.missed_sessions)
+        planned_dur = inp.planned_session.duration_min if inp.planned_session else None
+        planned_is_easy_or_rest = (
+            inp.planned_session is None
+            or inp.planned_session.sport == Sport.MOBILITY
+            or (
+                (zone_int(inp.planned_session.target_hr_zone) or 2) <= 2
+                and (planned_dur or 0) <= 35
+            )
+        )
+        if makeup is not None and planned_is_easy_or_rest:
+            up_reasons = [
+                f"恢复优良（睡眠 {inp.sleep_score} 分、HRV {inp.hrv_status}）",
+                (
+                    f"近期负荷偏低（ACWR {inp.acwr:.2f}）且连续休息 {inp.rest_days_streak} 天"
+                    if inp.acwr is not None
+                    else f"连续休息 {inp.rest_days_streak} 天，储备充沛"
+                ),
+                f"建议补练近期缺练课：{makeup.get('name')}",
+            ]
+            if inp.weather_force_indoor and inp.weather_reason:
+                up_reasons.append(f"天气提示（{inp.weather_reason}）：若为户外跑则改室内等负荷训练")
+            allowed = (
+                (Sport.STRENGTH.value, Sport.MOBILITY.value)
+                if inp.weather_force_indoor
+                else (Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
+            )
+            return CoachRuleVerdict(
+                decision=CoachDecision.UPGRADE_MAKEUP,
+                readiness_score=score,
+                readiness_grade=grade,
+                max_hr_zone="Z4",
+                max_duration_min=prof.session_max_minutes,
+                min_duration_min=prof.session_min_minutes,
+                allowed_sports=allowed,
+                reasons=up_reasons,
+                evidence=evidence,
+                makeup_candidate=makeup,
+                weather_swap=inp.weather_force_indoor,
+            )
+
+        if planned_is_easy_or_rest and not inp.weather_force_indoor:
+            up_reasons = [
+                f"近几日睡眠良好（今日 {inp.sleep_score} 分）、HRV 稳定平衡且静息心率平稳",
+                (
+                    f"当日 ACWR {inp.acwr:.2f} 偏低、有余力"
+                    if inp.acwr is not None
+                    else f"连续休息 {inp.rest_days_streak} 天，恢复充沛"
+                ),
+                "可适当延长有氧耐力或加入适度有氧刺激（严格控制在 45–60 分钟安全区间内）",
+            ]
+            return CoachRuleVerdict(
+                decision=CoachDecision.UPGRADE_MAKEUP,
+                readiness_score=score,
+                readiness_grade=grade,
+                max_hr_zone="Z3",
+                max_duration_min=prof.session_max_minutes,
+                min_duration_min=prof.session_min_minutes,
+                allowed_sports=(Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value),
+                reasons=up_reasons,
+                evidence=evidence,
+            )
+
+    # 4) 天气强制切室内（仅当原定户外跑）
+    if (
+        inp.weather_force_indoor
+        and inp.planned_session is not None
+        and inp.planned_session.sport == Sport.RUNNING
+    ):
+        return CoachRuleVerdict(
+            decision=CoachDecision.WEATHER_SWAP,
+            readiness_score=score,
+            readiness_grade=grade,
+            max_hr_zone=inp.planned_session.target_hr_zone or "Z3",
+            max_duration_min=prof.session_max_minutes,
+            min_duration_min=35,
+            allowed_sports=(Sport.STRENGTH.value, Sport.MOBILITY.value),
+            reasons=[
+                f"天气触发室内护栏（{inp.weather_reason or '低温/雨雪'}），"
+                "将原定户外跑步平滑切换为居家哑铃循环与柔韧训练"
+            ],
+            evidence=evidence,
+            weather_swap=True,
+        )
+
+    # 5) 维持原计划
+    maintain_reasons = ["生理恢复与负荷指标均在适宜区间，建议按原计划稳步推进"]
+    if score is not None:
+        maintain_reasons[0] = f"恢复准备度 {score} 分，负荷平稳，按原定计划执行"
+    return CoachRuleVerdict(
+        decision=CoachDecision.MAINTAIN,
+        readiness_score=score,
+        readiness_grade=grade,
+        max_hr_zone="Z5",
+        max_duration_min=prof.session_max_minutes,
+        min_duration_min=20,
+        allowed_sports=(
+            Sport.RUNNING.value,
+            Sport.STRENGTH.value,
+            Sport.MOBILITY.value,
+            Sport.INDOOR_CARDIO.value,
+        ),
+        reasons=maintain_reasons,
+        evidence=evidence,
+        night_shift_protected=inp.is_night_shift_today or inp.is_night_shift_yesterday,
+    )
+
+
+def validate_session_against_verdict(
+    ts: TrainingSession,
+    verdict: CoachRuleVerdict,
+    allowed_weights: tuple[float, ...] | list[float],
+) -> tuple[bool, list[str]]:
+    """硬校验模型产出课表是否越过规则引擎安全护栏。"""
+    errors: list[str] = []
+    if ts.sport.value not in verdict.allowed_sports:
+        errors.append(f"运动类型 {ts.sport.value} 不在允许范围 {verdict.allowed_sports}")
+
+    dur = ts.duration_min or 0
+    if dur > verdict.max_duration_min + 5:
+        errors.append(f"训练时长 {dur}min 超出护栏上限 {verdict.max_duration_min}min")
+
+    max_z = zone_int(verdict.max_hr_zone) or 5
+    z = zone_int(valid_zone(ts.target_hr_zone))
+    if z is not None and z > max_z:
+        errors.append(f"目标心率区 Z{z} 超出护栏上限 Z{max_z}")
+
+    for step in ts.main:
+        if not isinstance(step, dict):
+            continue
+        if step.get("repeat") and max_z <= 2:
+            errors.append("降级/恢复护栏下禁止安排间歇循环")
+        sz = zone_int(step.get("hr_zone"))
+        if sz is not None and sz > max_z:
+            errors.append(f"主项步骤心率区 Z{sz} 超出护栏上限 Z{max_z}")
+
+    if ts.strength:
+        valid_set = {round(float(w), 2) for w in allowed_weights}
+        for item in ts.strength:
+            if (
+                item.load_kg is not None
+                and item.load_kg > 0
+                and round(float(item.load_kg), 2) not in valid_set
+            ):
+                errors.append(
+                    f"哑铃重量 {item.load_kg}kg 不在实有档位 {sorted(valid_set)} 内"
+                )
+
+    return len(errors) == 0, errors

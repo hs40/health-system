@@ -166,12 +166,7 @@ def test_upload_with_schedule_true_schedules(monkeypatch, session, settings):
     assert scheduled == [(1001, D)]
 
 
-def test_daily_job_uploads_without_schedule(monkeypatch, session):
-    """自动日任务以 ``schedule=False`` 上传（每日计划不排期）。"""
-    from app.orchestrator import scheduler as sched_mod
-
-    captured: dict = {}
-
+def _setup_daily_job_mocks(monkeypatch, sched_mod, session, captured: dict) -> None:
     @contextmanager
     def _scope():
         yield session
@@ -211,12 +206,46 @@ def test_daily_job_uploads_without_schedule(monkeypatch, session):
     )
 
     def _upload(*args, **kwargs):  # noqa: ANN002, ANN003
+        captured["called"] = True
         captured["schedule"] = kwargs.get("schedule", "<missing>")
         return SimpleNamespace(status="uploaded", garmin_workout_id=1)
 
     monkeypatch.setattr(sched_mod, "upload_session", _upload)
 
+
+def test_daily_job_uploads_without_schedule(monkeypatch, session):
+    """显式开启 auto_upload_daily_plan 时，自动日任务仍以 ``schedule=False`` 上传。"""
+    from app.orchestrator import scheduler as sched_mod
+
+    captured: dict = {}
+    _setup_daily_job_mocks(monkeypatch, sched_mod, session, captured)
+    base = sched_mod.get_settings()
+    monkeypatch.setattr(
+        sched_mod,
+        "get_settings",
+        lambda: base.model_copy(update={"auto_upload_daily_plan": True}),
+    )
+
     out = sched_mod.run_daily_job(D)
 
     assert out["steps"]["upload"] == "uploaded"
     assert captured["schedule"] is False
+
+
+def test_daily_job_default_awaits_confirm(monkeypatch, session):
+    """默认关闭静默上传：日任务仅生成建议等待确认，不调用 upload_session。"""
+    from app.orchestrator import scheduler as sched_mod
+
+    captured: dict = {"called": False}
+    _setup_daily_job_mocks(monkeypatch, sched_mod, session, captured)
+    base = sched_mod.get_settings()
+    monkeypatch.setattr(
+        sched_mod,
+        "get_settings",
+        lambda: base.model_copy(update={"auto_upload_daily_plan": False}),
+    )
+
+    out = sched_mod.run_daily_job(D)
+
+    assert out["steps"]["upload"] == "awaiting_confirm"
+    assert captured["called"] is False

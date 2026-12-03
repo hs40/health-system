@@ -11,6 +11,7 @@ interface Props {
   onUndoAll: () => void
   onEvaluate: () => void
   onConfirm: () => void
+  onSyncGarmin?: () => void
 }
 
 function statusText({ dirty, hardBlock, confirmed }: Pick<Props, 'dirty' | 'hardBlock' | 'confirmed'>) {
@@ -32,6 +33,7 @@ export function PlanActionBar({
   onUndoAll,
   onEvaluate,
   onConfirm,
+  onSyncGarmin,
 }: Props) {
   const isBusy = busy !== null
 
@@ -62,6 +64,16 @@ export function PlanActionBar({
           >
             {busy === 'confirm' ? '保存中…' : '保存为最终计划'}
           </button>
+          {onSyncGarmin && (
+            <button
+              className="hs-btn"
+              onClick={onSyncGarmin}
+              disabled={isBusy}
+              title="将本周课表同步至佳明课程库（不排手表日历，不删除旧课程）"
+            >
+              {busy === 'garmin' ? '同步中…' : '同步本周至佳明课程库'}
+            </button>
+          )}
         </div>
       </div>
     </div>

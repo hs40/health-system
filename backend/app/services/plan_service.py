@@ -23,16 +23,20 @@ from sqlmodel import Session, select
 
 from app.adapters.llm import LlmAdapter
 from app.config import Settings
-from app.db.models import RiskAssessmentRow, WeeklyPlanRow
+from app.db.models import RiskAssessmentRow, TrainingSessionRow, WeeklyPlanRow
 from app.domain import equipment
+from app.domain.plan12w_templates import build_week_days_template
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.plan_rules import valid_zone as _valid_zone
 from app.domain.prescription import complete_steps as _complete_steps
+from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, GOAL_LABELS
 from app.errors import AppError
 from app.schemas.api import (
     PlanConflict,
     PlanEvaluation,
     WeeklyPlan,
+    WeeklySyncGarminItem,
+    WeeklySyncGarminResponse,
 )
 from app.schemas.domain import TrainingSession, WeekPlanDay
 from app.schemas.enums import (
@@ -43,6 +47,7 @@ from app.schemas.enums import (
 )
 from app.services.plan_context import baseline_desc, environment_context, strategy_link
 from app.storage.audit_store import record as audit
+from app.storage.config_store import effective_llm_config, effective_training_profile
 from app.storage.derived_store import all_latest_baselines
 from app.storage.standard_store import load_standard_range
 
@@ -177,15 +182,26 @@ def generate_weekly_plan(
             }
         )
 
-    llm = LlmAdapter(settings)
+    llm_cfg = effective_llm_config(session, settings)
+    llm = LlmAdapter(settings, runtime=llm_cfg)
     base_desc = baseline_desc(baselines)
     equip = equipment.describe(settings.dumbbell_weights_kg, is_pair=settings.dumbbell_is_pair)
     # 季节策略 + 环境硬约束（T2.7 / T2.4）：作为生成上下文注入；
     # 硬性约束（雨雪/<5°C → 室内）**不得被季节策略覆盖**。
     env_ctx = environment_context(session, week_start, settings)
+    priorities_txt = " > ".join(GOAL_LABELS[k] for k in DEFAULT_GOAL_PRIORITIES)
+    p12 = latest_plan12w(session)
+    p12_ctx = ""
+    if p12 is not None:
+        hit = next((w for w in p12.weeks if w.week_start == week_start), None)
+        if hit is not None:
+            p12_ctx = (
+                f"12周周期进度：第{hit.week_index}周（{hit.phase}）· {hit.focus} · "
+                f"关键课型：{hit.key_workout or '按周期推进'}\n"
+            )
     ask = (
         "请输出 JSON：{\"days\":[{\"date\":\"YYYY-MM-DD\","
-        "\"sport\":\"running|indoorCardio|strength|null\","
+        "\"sport\":\"running|indoorCardio|strength|mobility|null\","
         "\"name\":\"...\",\"duration_min\":int,"
         "\"target_hr_zone\":\"Z1|Z2|Z3|Z4|Z5\","
         "\"warmup\":[{\"name\":\"...\",\"duration_sec\":int}],"
@@ -203,6 +219,8 @@ def generate_weekly_plan(
         {
             "role": "user",
             "content": (
+                f"训练目标优先级：{priorities_txt}（每周 4-5 练，每次 40-60 分钟）\n"
+                f"{p12_ctx}"
                 f"本周日期与状态：{json.dumps(days_desc, ensure_ascii=False)}\n"
                 f"近期恢复数据（末 14 天）：{json.dumps(recent, ensure_ascii=False)}\n"
                 f"个人基线：{json.dumps(base_desc, ensure_ascii=False)}\n"
@@ -212,43 +230,62 @@ def generate_weekly_plan(
             ),
         },
     ]
-    data = llm.chat_json(messages, required_keys=("days",))
-    by_date = {d.get("date"): d for d in (data.get("days") or [])}
+    used_fallback = False
+    try:
+        data = llm.chat_json(messages, required_keys=("days",))
+    except AppError as exc:
+        logger.warning("周计划 LLM 调用失败，回退本地确定性模板: %s", exc.message)
+        used_fallback = True
+        data = {}
 
-    plan_days: list[WeekPlanDay] = []
-    for i in range(7):
-        d = week_start + dt.timedelta(days=i)
-        ds = d.isoformat()
-        spec = by_date.get(ds) or {}
-        sport_raw = spec.get("sport")
-        ts = None
-        if sport_raw in _SPORTS and spec.get("name"):
-            ts = _complete_steps(
-                TrainingSession(
-                    id=f"session-{ds}",
+    if used_fallback:
+        prof = effective_training_profile(session, settings)
+        phase = "base"
+        if p12 is not None:
+            hit = next((w for w in p12.weeks if w.week_start == week_start), None)
+            if hit is not None:
+                phase = hit.phase
+        plan_days = build_week_days_template(
+            week_start,
+            phase=phase,
+            night_shift_days=nights,
+            sessions_target=5,
+            profile=prof,
+        )
+    else:
+        by_date = {d.get("date"): d for d in (data.get("days") or [])}
+
+        plan_days = []
+        for i in range(7):
+            d = week_start + dt.timedelta(days=i)
+            ds = d.isoformat()
+            spec = by_date.get(ds) or {}
+            sport_raw = spec.get("sport")
+            ts = None
+            if sport_raw in _SPORTS and spec.get("name"):
+                ts = _complete_steps(
+                    TrainingSession(
+                        id=f"session-{ds}",
+                        date=d,
+                        sport=_SPORTS[sport_raw],
+                        name=str(spec["name"]),
+                        target_hr_zone=_valid_zone(spec.get("target_hr_zone")),
+                        duration_min=int(spec.get("duration_min") or 0) or None,
+                        status=SessionStatus.DRAFT,
+                        warmup=list(spec.get("warmup") or []),
+                        main=list(spec.get("main") or []),
+                        cooldown=list(spec.get("cooldown") or []),
+                    )
+                )
+            plan_days.append(
+                WeekPlanDay(
                     date=d,
-                    sport=_SPORTS[sport_raw],
-                    name=str(spec["name"]),
-                    # 目标心率区间（Q8-A）：白名单校验，越界值 → None
-                    # （宁可降级为仅时长判定，不放行污染判定基准的脏数据）
-                    target_hr_zone=_valid_zone(spec.get("target_hr_zone")),
-                    duration_min=int(spec.get("duration_min") or 0) or None,
-                    status=SessionStatus.DRAFT,
-                    # LLM 可选返回的处方步骤（原样采用，缺失由 _complete_steps 补齐）
-                    warmup=list(spec.get("warmup") or []),
-                    main=list(spec.get("main") or []),
-                    cooldown=list(spec.get("cooldown") or []),
+                    weekday=i,
+                    session=ts,
+                    is_night_shift=ds in nights,
+                    note=spec.get("note"),
                 )
             )
-        plan_days.append(
-            WeekPlanDay(
-                date=d,
-                weekday=i,
-                session=ts,
-                is_night_shift=ds in nights,
-                note=spec.get("note"),
-            )
-        )
 
     plan = WeeklyPlan(week_start=week_start, days=plan_days, status="draft", version=1)
     plan.strategy = strategy_link(session, settings, week_start, week_end)
@@ -365,6 +402,86 @@ def confirm_weekly_plan(session: Session, week_start: dt.date, settings: Setting
         audit_dir=settings.audit_dir,
     )
     return plan
+
+
+def sync_weekly_plan_to_garmin(
+    session: Session, week_start: dt.date, settings: Settings
+) -> WeeklySyncGarminResponse:
+    """将周计划中的所有训练课逐条同步至佳明课程库（不排手表日历、不删旧课程）。"""
+    plan = latest_weekly_plan(session, week_start)
+    if plan is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
+    blocks = [c for c in check_plan(plan.days) if c.hard_block]
+    if blocks:
+        raise AppError(
+            ErrorCode.VALIDATION,
+            f"计划存在硬性安全阻断，无法同步佳明：{blocks[0].message}",
+            detail={"hard_blocks": [c.to_dict() for c in blocks]},
+        )
+
+    items: list[WeeklySyncGarminItem] = []
+    synced_count = 0
+    for d in plan.days:
+        if d.session is None:
+            items.append(
+                WeeklySyncGarminItem(
+                    date=d.date,
+                    status="rest",
+                    message="休息日，无需同步",
+                )
+            )
+            continue
+        ts = _complete_steps(
+            d.session.model_copy(
+                update={
+                    "id": f"session-{d.date.isoformat()}",
+                    "date": d.date,
+                    "status": SessionStatus.CONFIRMED,
+                    "upload_allowed": True,
+                }
+            )
+        )
+        existing = session.get(TrainingSessionRow, ts.id)
+        if existing is None:
+            session.add(
+                TrainingSessionRow(
+                    id=ts.id,
+                    date=ts.date,
+                    sport=ts.sport.value,
+                    name=ts.name,
+                    payload=ts.model_dump(mode="json"),
+                    status=ts.status.value,
+                )
+            )
+        else:
+            existing.sport = ts.sport.value
+            existing.name = ts.name
+            existing.payload = ts.model_dump(mode="json")
+            existing.status = ts.status.value
+            session.add(existing)
+        session.commit()
+
+        up = upload_session(session, ts.id, settings, schedule=False, force_update=True)
+        if up.status == "uploaded":
+            synced_count += 1
+        items.append(
+            WeeklySyncGarminItem(
+                date=d.date,
+                session_id=ts.id,
+                name=ts.name,
+                status=up.status,
+                garmin_workout_id=up.garmin_workout_id,
+                message=up.message,
+            )
+        )
+
+    if plan.status != "confirmed":
+        _save_weekly_plan(session, plan, "confirmed")
+    return WeeklySyncGarminResponse(
+        week_start=week_start,
+        synced_count=synced_count,
+        items=items,
+    )
 
 
 # ============================================================

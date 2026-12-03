@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from sqlmodel import Session, select
 
 from app.config import get_settings
@@ -13,7 +13,13 @@ from app.db.models import DailyReportRow, MonthlyReportRow, WeeklyReportRow
 from app.db.session import get_session
 from app.domain.dates import week_start as _week_start_of
 from app.errors import AppError
-from app.schemas.api import DailyReport, MonthlyReport, Plan12Week, WeeklyReport
+from app.schemas.api import (
+    DailyReport,
+    MonthlyReport,
+    Plan12Week,
+    Plan12WeekGenerateRequest,
+    WeeklyReport,
+)
 from app.schemas.enums import ErrorCode
 from app.services.report_service import generate_daily, generate_monthly, generate_weekly
 
@@ -180,12 +186,21 @@ def get_plan12w(session: Session = Depends(get_session)) -> Plan12Week:
 @router.post("/plan12w/generate", response_model=Plan12Week)
 def generate_plan12w_endpoint(
     start_date: date | None = Query(default=None),
+    req: Plan12WeekGenerateRequest | None = Body(default=None),
     session: Session = Depends(get_session),
 ) -> Plan12Week:
-    """生成/滚动更新 12 周计划（缺省本周周一，D17）。"""
+    """生成/滚动更新 12 周计划（支持传入夜班日与历史滚动）。"""
     from app.services.plan_service import generate_plan12w
 
-    return generate_plan12w(session, get_settings(), start_date=start_date)
+    effective_start = (req.start_date if req and req.start_date else None) or start_date
+    return generate_plan12w(
+        session,
+        get_settings(),
+        start_date=effective_start,
+        night_shift_days=req.night_shift_days if req else None,
+        roll_from_previous=req.roll_from_previous if req else True,
+        use_llm=req.use_llm if req else True,
+    )
 
 
 @router.get("/daily/push-enabled")

@@ -149,6 +149,27 @@ def test_strength_bodyweight_is_not_zero() -> None:
                 "category": "SQUAT",
                 "subCategory": "",
                 "sets": 3,
+                "reps": 30,
+                "volume": 0,
+                "duration": 60000,
+            },
+        ],
+    }
+    raw = str_mod.compute(act, body_weight_kg=70.0)
+    # Garmin reps 为 3 组总次数 30：30 × 70 × 0.70 = 1470
+    assert raw.value == pytest.approx(1470.0, rel=0.01)
+
+
+def test_strength_bodyweight_does_not_double_count_sets() -> None:
+    """S-1 口径修正：summarizedExerciseSets.reps 已是总次数，不得再乘 sets。"""
+    act = {
+        "activityId": "s2b",
+        "activityType": {"typeKey": "strength_training"},
+        "summarizedExerciseSets": [
+            {
+                "category": "SQUAT",
+                "subCategory": "",
+                "sets": 3,
                 "reps": 10,
                 "volume": 0,
                 "duration": 60000,
@@ -156,8 +177,7 @@ def test_strength_bodyweight_is_not_zero() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=70.0)
-    # 3 × 10 × 70 × 0.70 = 1470
-    assert raw.value == pytest.approx(1470.0, rel=0.01)
+    assert raw.value == pytest.approx(490.0, rel=0.01)
 
 
 def test_strength_isometric_uses_time_not_reps() -> None:

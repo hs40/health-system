@@ -6,6 +6,7 @@ import { Page, Section } from '../components/ui/layout'
 import { DateNav } from '../components/ui/DateNav'
 import { TierNav } from '../components/ui/TierNav'
 import { StatusPill } from '../components/Badges'
+import { SystemConfigSection } from '../components/ops/SystemConfigSection'
 import { todayISO } from '../lib/date'
 
 function fmt(ts?: string | null): string {
@@ -103,6 +104,7 @@ export default function OpsPage({ embedded = false }: { embedded?: boolean }) {
 
       <div className="grid grid-cols-1 gap-[var(--hs-gap)] lg:grid-cols-[1fr_120px]">
         <div className="space-y-[var(--hs-gap)]">
+          <SystemConfigSection />
           <Section id="ops-health" title="系统健康">
             {health.isLoading && <p className="text-sm hs-text-3">检测中…</p>}
             {health.data && (
@@ -231,6 +233,7 @@ export default function OpsPage({ embedded = false }: { embedded?: boolean }) {
         </div>
         <TierNav
           items={[
+            { id: 'ops-config', label: '模型配置' },
             { id: 'ops-health', label: '健康' },
             { id: 'ops-sync', label: '同步' },
             { id: 'ops-tasks', label: '任务' },

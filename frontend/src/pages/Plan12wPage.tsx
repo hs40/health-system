@@ -1,16 +1,17 @@
 /**
- * 12 周计划页（需求 §11.7）。
- *
- * - W1–W12 纵向排列，当前周高亮（「突出近期 12 周」）。
- * - **每周可展开查看该周 7 天详细计划**（点击行 → 读取该周周计划；未生成时如实说明）。
- * - 展示生成时关联的策略版本（§11.1）。
- * - 新旧计划比较依赖后端保留 12 周计划版本历史，当前库仅保留最新一版，
- *   故本页**不做假对比**；该限制登记在验收清单 T-5。
+ * 滚动 12 周计划页：先 AI 能力基线评估，再结合 5 项优先级目标与夜班排班制定/滚动 12 周计划。
  */
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
-import type { Plan12Week, WeeklyPlan } from '../api/types'
+import type {
+  AthleteProfileResponse,
+  Plan12Week,
+  Plan12WeekGenerateRequest,
+  WeeklyPlan,
+} from '../api/types'
+import { SessionPrescription } from '../components/plan/weekly/SessionPrescription'
+import type { FullSession } from '../components/plan/weekly/format'
 import { Chip } from '../components/ui/badges'
 import { Page, Section } from '../components/ui/layout'
 import { WEEKDAYS, addDays, mondayOf, todayISO } from '../lib/date'
@@ -18,24 +19,51 @@ import { sportLabel } from '../lib/sports'
 
 const PHASE: Record<string, { label: string; tone: 'neutral' | 'p3' | 'p2' | 'p4' }> = {
   base: { label: '基础期', tone: 'neutral' },
-  build: { label: '进展期', tone: 'p3' },
+  build: { label: '强化期', tone: 'p3' },
   peak: { label: '峰值期', tone: 'p2' },
-  deload: { label: '减量期', tone: 'p4' },
+  deload: { label: '减量恢复周', tone: 'p4' },
 }
 
 const GOAL_LABEL: Record<string, string> = {
-  cardio: '心肺',
-  fatLoss: '减脂',
-  muscleEndurance: '肌肉耐力',
-  maxStrength: '最大力量',
+  cardio: '1. 心肺功能',
+  fat_loss_muscle: '2. 减脂增肌',
+  fatLoss: '2. 减脂增肌',
+  flexibility: '3. 柔韧度',
+  muscle_endurance: '4. 肌肉耐力',
+  muscleEndurance: '4. 肌肉耐力',
+  max_strength: '5. 最大力量',
+  maxStrength: '5. 最大力量',
   endurance: '耐力',
   strength: '力量',
   recovery: '恢复',
 }
 
+function asStr(v: unknown, fallback = '—'): string {
+  return typeof v === 'string' && v.trim() ? v : fallback
+}
+
+function asNum(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
 export default function Plan12wPage() {
   const qc = useQueryClient()
+  const currentMonday = mondayOf(todayISO())
   const [openWeek, setOpenWeek] = useState<string | null>(null)
+  const [nightShifts, setNightShifts] = useState<string[]>([])
+  const [nightInit, setNightInit] = useState(false)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  const twoWeekDates = useMemo(
+    () => Array.from({ length: 14 }, (_, i) => addDays(currentMonday, i)),
+    [currentMonday],
+  )
+
+  const capability = useQuery<AthleteProfileResponse, ApiError>({
+    queryKey: ['coachCapability'],
+    queryFn: () => api.get<AthleteProfileResponse>('/api/coach/capability'),
+    retry: false,
+  })
 
   const plan = useQuery<Plan12Week, ApiError>({
     queryKey: ['plan12w'],
@@ -43,38 +71,210 @@ export default function Plan12wPage() {
     retry: false,
   })
 
-  const roll = useMutation<Plan12Week, ApiError>({
-    mutationFn: () => api.post<Plan12Week>('/api/reports/plan12w/generate', {}),
-    onSuccess: () => {
-      setOpenWeek(null)
-      void qc.invalidateQueries({ queryKey: ['plan12w'] })
+  useEffect(() => {
+    if (!nightInit && plan.data?.night_shift_days) {
+      setNightShifts(plan.data.night_shift_days)
+      setNightInit(true)
+    }
+  }, [nightInit, plan.data?.night_shift_days])
+
+  const assess = useMutation<AthleteProfileResponse, ApiError>({
+    mutationFn: () => api.post<AthleteProfileResponse>('/api/coach/capability/assess?use_llm=true', {}),
+    onSuccess: (res) => {
+      qc.setQueryData(['coachCapability'], res)
+      setStatusMsg(`已完成历史能力基线评估（回溯 ${res.history_days} 天，模型 ${res.model_used || 'local'}）`)
+      void qc.invalidateQueries({ queryKey: ['coachCapability'] })
     },
+    onError: (e) => setStatusMsg(`能力评估失败：[${e.code}] ${e.message}`),
   })
 
+  const roll = useMutation<Plan12Week, ApiError>({
+    mutationFn: () => {
+      const body: Plan12WeekGenerateRequest = {
+        start_date: currentMonday,
+        night_shift_days: nightShifts,
+        roll_from_previous: true,
+        use_llm: true,
+      }
+      return api.post<Plan12Week>('/api/reports/plan12w/generate', body)
+    },
+    onSuccess: (res) => {
+      setOpenWeek(res.start_date)
+      setStatusMsg('已完成 12 周计划制定/滚动更新（仅更新本地计划与前两周草案，未写入佳明）')
+      void qc.invalidateQueries({ queryKey: ['plan12w'] })
+      void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
+    },
+    onError: (e) => setStatusMsg(`滚动更新失败：[${e.code}] ${e.message}`),
+  })
+
+  const toggleNightShift = (d: string) => {
+    setNightShifts((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()))
+  }
+
+  const cap = capability.data
+  const capAi = (cap?.ai_assessment ?? {}) as Record<string, unknown>
+  const capMetrics = (cap?.metrics_summary ?? {}) as Record<string, unknown>
+  const capRecent = (capMetrics['recent_84d'] ?? capMetrics['recent'] ?? {}) as Record<string, unknown>
+  const capPeaks = (capMetrics['all_time_peaks'] ?? capMetrics['peaks'] ?? {}) as Record<string, unknown>
+  const capNotFound = capability.error instanceof ApiError && capability.error.status === 404
+
   const d = plan.data
-  const currentMonday = mondayOf(todayISO())
   const version = (d?.strategy?.['strategy_version_number'] as string | undefined) ?? null
+  const priorities =
+    d?.goal_priorities && d.goal_priorities.length > 0
+      ? d.goal_priorities
+      : ['心肺功能', '减脂增肌', '柔韧度', '肌肉耐力', '最大力量']
 
   return (
     <Page className="space-y-[var(--hs-gap)] py-[var(--hs-gap)]">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-[var(--hs-fs-h1)] font-bold" style={{ color: 'var(--hs-ink)' }}>
-          12 周计划
+          12 周滚动训练计划
         </h1>
         {d && (
           <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-            起点 {d.start_date}（周一） · 共 {(d.weeks ?? []).length} 周 · 每 4 周评估
+            起点 {d.start_date}（周一） · 共 {(d.weeks ?? []).length} 周 · 每 4 周减量评估
             {version ? ` · 策略版本 ${version}` : ''}
           </span>
         )}
-        <button
-          className="hs-btn hs-btn-primary ml-auto"
-          onClick={() => roll.mutate()}
-          disabled={roll.isPending}
-        >
-          {roll.isPending ? '滚动更新中…' : '滚动更新'}
-        </button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button
+            className="hs-btn"
+            onClick={() => assess.mutate()}
+            disabled={assess.isPending || roll.isPending}
+          >
+            {assess.isPending ? '评估中…' : '回溯历史并评估运动能力'}
+          </button>
+          <button
+            className="hs-btn hs-btn-primary"
+            onClick={() => roll.mutate()}
+            disabled={roll.isPending || assess.isPending}
+          >
+            {roll.isPending ? '滚动生成中…' : '制定 / 滚动更新 12 周计划'}
+          </button>
+        </div>
       </div>
+
+      {statusMsg && (
+        <div
+          className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)]"
+          style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
+        >
+          {statusMsg}
+        </div>
+      )}
+
+      {/* 1. AI 历史运动能力基线评估 */}
+      <Section
+        title="AI 历史运动能力基线评估"
+        hint="以本地群晖历史数据为唯一数据源：近期 8–12 周训练密度 + 全历史峰值能力，先定基线再排 12 周课表"
+      >
+        {capability.isLoading && <div className="hs-skeleton h-20" />}
+        {capability.error && !capNotFound && (
+          <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
+            读取能力基线失败：[{(capability.error as ApiError).code}] {(capability.error as ApiError).message}
+          </p>
+        )}
+        {capNotFound && !cap && (
+          <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
+            尚未生成历史运动能力评估。建议先点击右上角「回溯历史并评估运动能力」，让 AI 基于历史 Garmin 数据定档后再制定 12 周计划。
+          </p>
+        )}
+        {cap && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+              <Chip tone="accent">回溯 {cap.history_days} 天（近窗 {cap.window_recent_days} 天）</Chip>
+              <Chip tone="neutral">模型 {cap.model_used || 'local-fallback'}</Chip>
+              <span>评估时间 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-4">
+              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>心肺水平</div>
+                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                  {asStr(capAi['cardio_level'] ?? capAi['aerobic_tier'])}
+                </div>
+              </div>
+              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>力量与耐力</div>
+                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                  {asStr(capAi['strength_level'] ?? capAi['strength_tier'])}
+                </div>
+              </div>
+              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 12 周跑量 / 力量</div>
+                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                  {asNum(capRecent['running_sessions']) ?? '—'} 次跑 · {asNum(capRecent['strength_sessions']) ?? '—'} 次力量
+                </div>
+              </div>
+              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>推荐周频 / 历史峰值</div>
+                <div className="mt-0.5 text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                  {asStr(capAi['recommended_weekly_freq'], '4~5 天/周')}
+                  {asNum(capPeaks['longest_run_km']) != null ? ` · 最长 ${Number(capPeaks['longest_run_km']).toFixed(1)}km` : ''}
+                </div>
+              </div>
+            </div>
+
+            {asStr(capAi['summary'] ?? capAi['narrative'], '') && (
+              <p className="text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
+                {asStr(capAi['summary'] ?? capAi['narrative'])}
+              </p>
+            )}
+          </div>
+        )}
+      </Section>
+
+      {/* 2. 夜班排班勾选与五项目标优先级 */}
+      <Section
+        title="排班与目标约束（发版前核对）"
+        hint="不区分工作日与周末，训练日按夜班分布均匀错峰；勾选未来 14 天内的夜班日后点击「制定 / 滚动更新」自动避开夜班次日高强度"
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
+              目标严格顺序：
+            </span>
+            {priorities.map((label, i) => (
+              <Chip key={label} tone={i === 0 ? 'accent' : 'neutral'}>
+                {i + 1}. {label}
+              </Chip>
+            ))}
+            <span className="ml-auto text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+              每周 4–5 天 · 每次 40–60 min · 户外跑 + 哑铃/自重 + 柔韧拉伸
+            </span>
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
+              未来两周夜班勾选（已选 {nightShifts.length} 天）：
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {twoWeekDates.map((dt, idx) => {
+                const active = nightShifts.includes(dt)
+                const wd = WEEKDAYS[idx % 7] ?? ''
+                return (
+                  <button
+                    key={dt}
+                    type="button"
+                    onClick={() => toggleNightShift(dt)}
+                    className="rounded-[var(--hs-r-sm)] border px-2 py-1 text-[var(--hs-fs-micro)] transition"
+                    style={{
+                      borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
+                      background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
+                      color: active ? 'var(--hs-p2)' : 'var(--hs-ink-2)',
+                      fontWeight: active ? 700 : 500,
+                    }}
+                  >
+                    {dt.slice(5)} {wd}
+                    {active ? ' · 夜班' : ''}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </Section>
 
       {plan.isLoading && <div className="hs-card hs-skeleton h-32" />}
 
@@ -88,8 +288,8 @@ export default function Plan12wPage() {
 
       {d && (
         <>
-          <Section title="目标权重" hint="训练资源分配权重；四项长期目标优先级固定为 心肺 → 减脂 → 肌肉耐力 → 最大力量">
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <Section title="目标资源权重" hint="根据五项长期目标严格排序分配每周跑步 / 力量 / 柔韧占比">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               {Object.entries(d.goal_weights ?? {}).map(([k, v]) => (
                 <div key={k} className="flex items-baseline gap-1.5">
                   <span className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
@@ -104,11 +304,17 @@ export default function Plan12wPage() {
                 </div>
               ))}
             </div>
+            {d.roll_summary && (
+              <p className="mt-2 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-2)' }}>
+                <span className="font-semibold">本周滚动说明：</span>
+                {d.roll_summary}
+              </p>
+            )}
           </Section>
 
           <Section
-            title="12 周周期化安排"
-            hint="点击任一周展开该周 7 天计划；当前周高亮"
+            title="12 周双层周期化安排"
+            hint="W1–W2 生成精细日课表，W3–W12 保持宏观周期大纲并每周滚动顺延；点击任一周查看 7 天明细"
           >
             <div className="overflow-x-auto">
               <table className="w-full text-[var(--hs-fs-small)]">
@@ -121,8 +327,10 @@ export default function Plan12wPage() {
                     <th className="py-2 pr-3 font-semibold">起止</th>
                     <th className="py-2 pr-3 font-semibold">阶段</th>
                     <th className="py-2 pr-3 font-semibold">重点</th>
+                    <th className="py-2 pr-3 whitespace-nowrap font-semibold">课次配比</th>
+                    <th className="py-2 pr-3 font-semibold">核心关键课</th>
                     <th className="py-2 pr-3 text-right font-semibold">目标负荷</th>
-                    <th className="py-2 pr-3 font-semibold">评估</th>
+                    <th className="py-2 pr-3 font-semibold">滚动适配</th>
                     <th className="py-2 font-semibold" />
                   </tr>
                 </thead>
@@ -146,7 +354,7 @@ export default function Plan12wPage() {
                           onClick={() => setOpenWeek(open ? null : w.week_start)}
                           aria-expanded={open}
                         >
-                          <td className="py-2.5 pr-3 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                          <td className="py-2.5 pr-3 whitespace-nowrap font-semibold" style={{ color: 'var(--hs-ink)' }}>
                             W{w.week_index}
                             {isCurrent && (
                               <span
@@ -163,27 +371,29 @@ export default function Plan12wPage() {
                           >
                             {w.week_start.slice(5)} ~ {w.week_end.slice(5)}
                           </td>
-                          <td className="py-2.5 pr-3">
+                          <td className="py-2.5 pr-3 whitespace-nowrap">
                             <Chip tone={phase.tone}>{phase.label}</Chip>
                           </td>
                           <td className="py-2.5 pr-3" style={{ color: 'var(--hs-ink-2)' }}>
                             {w.focus}
                           </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+                            跑{w.running_sessions} · 力{w.strength_sessions} · 伸{w.mobility_sessions}
+                          </td>
+                          <td className="py-2.5 pr-3 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+                            {w.key_workout || '—'}
+                          </td>
                           <td
-                            className="py-2.5 pr-3 text-right font-semibold"
+                            className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap"
                             style={{ color: 'var(--hs-ink)', fontFamily: 'var(--hs-font-num)' }}
                           >
                             {w.target_load_factor.toFixed(2)}×
                           </td>
-                          <td className="py-2.5 pr-3">
-                            {w.evaluation_due ? (
-                              <Chip tone="p2">评估周</Chip>
-                            ) : (
-                              <span style={{ color: 'var(--hs-ink-4)' }}>—</span>
-                            )}
+                          <td className="py-2.5 pr-3 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                            {w.adaptation_note || (w.evaluation_due ? '4周评估减量' : '—')}
                           </td>
                           <td
-                            className="py-2.5 text-right text-[var(--hs-fs-micro)]"
+                            className="py-2.5 text-right whitespace-nowrap text-[var(--hs-fs-micro)]"
                             style={{ color: 'var(--hs-ink-4)' }}
                           >
                             {open ? '收起 ▲' : '展开 7 天 ▼'}
@@ -191,7 +401,7 @@ export default function Plan12wPage() {
                         </tr>
                         {open && (
                           <tr>
-                            <td colSpan={7} className="pb-3 pt-1">
+                            <td colSpan={9} className="pb-3 pt-1">
                               <WeekDays weekStart={w.week_start} />
                             </td>
                           </tr>
@@ -203,7 +413,7 @@ export default function Plan12wPage() {
               </table>
             </div>
             <p className="mt-3 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              负荷为相对系数（1.00× 为基线）；第 4/8/12 周为评估与减量周。下一次滚动更新起点：
+              负荷为相对系数（1.00× 为基线）；第 4/8/12 周为评估与减量恢复周。下一次滚动更新起点：
               {addDays(currentMonday, 7)}。
             </p>
           </Section>
@@ -215,6 +425,7 @@ export default function Plan12wPage() {
 
 /** 展开区：读取该周周计划并渲染 7 天（只读，不触发生成） */
 function WeekDays({ weekStart }: { weekStart: string }) {
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const q = useQuery<WeeklyPlan, ApiError>({
     queryKey: ['plan12w', 'week', weekStart],
     queryFn: () => api.get<WeeklyPlan>(`/api/plan/weekly/${weekStart}`),
@@ -228,61 +439,93 @@ function WeekDays({ weekStart }: { weekStart: string }) {
     return (
       <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
         {notFound
-          ? '该周尚未生成周计划（12 周计划只描述阶段与负荷，具体安排由周计划生成）。'
+          ? '该周属于远期宏观规划（目前先精细排定 W1–W2 日课表，随每周滚动自动展开）。'
           : `读取失败：[${q.error.code}] ${q.error.message}`}
       </p>
     )
   }
 
   const days = q.data?.days ?? []
+  const picked = days.find((d) => d.date === selectedDay)?.session as FullSession | undefined
+
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-      {days.map((day) => {
-        const s = day.session
-        return (
-          <div
-            key={day.date}
-            className="rounded-[var(--hs-r-sm)] border p-2"
-            style={{
-              borderColor: s ? 'var(--hs-border)' : 'var(--hs-border)',
-              background: s ? 'var(--hs-surface)' : 'var(--hs-surface-2)',
-            }}
-          >
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[var(--hs-fs-micro)] font-bold" style={{ color: 'var(--hs-ink-2)' }}>
-                {WEEKDAYS[day.weekday] ?? ''}
-              </span>
-              <span className="text-[10px]" style={{ color: 'var(--hs-ink-4)' }}>
-                {day.date.slice(5)}
-              </span>
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {days.map((day) => {
+          const s = day.session
+          const active = selectedDay === day.date && Boolean(s)
+          return (
+            <div
+              key={day.date}
+              onClick={() => s && setSelectedDay((cur) => (cur === day.date ? null : day.date))}
+              className={`rounded-[var(--hs-r-sm)] border p-2 ${s ? 'cursor-pointer' : ''}`}
+              style={{
+                borderColor: active ? 'var(--hs-accent)' : 'var(--hs-border)',
+                background: active
+                  ? 'var(--hs-accent-soft)'
+                  : s
+                    ? 'var(--hs-surface)'
+                    : 'var(--hs-surface-2)',
+              }}
+            >
+              <div className="flex items-baseline justify-between gap-1">
+                <span className="text-[var(--hs-fs-micro)] font-bold" style={{ color: 'var(--hs-ink-2)' }}>
+                  {WEEKDAYS[day.weekday] ?? ''}
+                </span>
+                <span className="text-[10px]" style={{ color: 'var(--hs-ink-4)' }}>
+                  {day.date.slice(5)}
+                </span>
+              </div>
+              {s ? (
+                <>
+                  <div
+                    className="mt-1 text-[var(--hs-fs-small)] font-semibold leading-snug"
+                    style={{ color: 'var(--hs-ink)' }}
+                  >
+                    {s.name}
+                  </div>
+                  <div className="mt-1 text-[10px] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
+                    {sportLabel(s.sport)}
+                    {s.target_hr_zone ? ` · ${s.target_hr_zone}` : ''}
+                    {s.duration_min ? ` · ${s.duration_min}min` : ''}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
+                  休息
+                </div>
+              )}
+              {day.is_night_shift && (
+                <div className="mt-1">
+                  <Chip tone="p2">夜班</Chip>
+                </div>
+              )}
             </div>
-            {s ? (
-              <>
-                <div
-                  className="mt-1 text-[var(--hs-fs-small)] font-semibold leading-snug"
-                  style={{ color: 'var(--hs-ink)' }}
-                >
-                  {s.name}
-                </div>
-                <div className="mt-1 text-[10px] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
-                  {sportLabel(s.sport)}
-                  {s.target_hr_zone ? ` · ${s.target_hr_zone}` : ''}
-                  {s.duration_min ? ` · ${s.duration_min}min` : ''}
-                </div>
-              </>
-            ) : (
-              <div className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
-                休息
-              </div>
-            )}
-            {day.is_night_shift && (
-              <div className="mt-1">
-                <Chip tone="p2">夜班</Chip>
-              </div>
-            )}
+          )
+        })}
+      </div>
+
+      {picked && (
+        <div
+          className="rounded-[var(--hs-r-sm)] border p-2.5 text-[var(--hs-fs-small)]"
+          style={{ borderColor: 'var(--hs-accent)', background: 'var(--hs-accent-soft)' }}
+        >
+          <div className="mb-1 flex items-center justify-between">
+            <span className="font-bold" style={{ color: 'var(--hs-accent-ink)' }}>
+              {picked.name} · 结构化处方明细
+            </span>
+            <button
+              type="button"
+              className="text-[var(--hs-fs-micro)]"
+              style={{ color: 'var(--hs-ink-3)' }}
+              onClick={() => setSelectedDay(null)}
+            >
+              收起
+            </button>
           </div>
-        )
-      })}
+          <SessionPrescription s={picked} />
+        </div>
+      )}
     </div>
   )
 }

@@ -93,15 +93,33 @@ class Plan12WeekItem(BaseModel):
     long_term_priority: list[str] = Field(default_factory=list)
     target_load_factor: float
     evaluation_due: bool = False
+    running_sessions: int = 0
+    strength_sessions: int = 0
+    mobility_sessions: int = 0
+    key_workout: str = ""
+    adaptation_note: str = ""
 
 
 class Plan12Week(BaseModel):
-    """滚动 12 周计划（阶段 C）。"""
+    """滚动 12 周计划（阶段 C + 双层滚动升级）。"""
 
     start_date: date
     weeks: list[Plan12WeekItem] = Field(default_factory=list)
     goal_weights: dict[str, float] = Field(default_factory=dict)
+    goal_priorities: list[str] = Field(default_factory=list)
+    capability_ref: str | None = None
+    roll_summary: str | None = None
+    night_shift_days: list[date] = Field(default_factory=list)
     strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.1）
+
+
+class Plan12WeekGenerateRequest(BaseModel):
+    """生成 / 每周滚动更新 12 周计划入参（支持夜班轮班勾选）。"""
+
+    start_date: date | None = None
+    night_shift_days: list[date] = Field(default_factory=list)
+    roll_from_previous: bool = True
+    use_llm: bool = True
 
 
 # ============================================================
@@ -585,16 +603,128 @@ class HealthBackfillRequest(BaseModel):
     )
 
 
+# ============================================================
+# 运行时配置与教练 v2（2026-12）
+# ============================================================
+class LlmConfigView(BaseModel):
+    provider: str = "deepseek"
+    base_url: str = "https://api.deepseek.com/v1"
+    model_daily: str = "deepseek-chat"
+    model_reasoning: str = "deepseek-reasoner"
+    has_api_key: bool = False
+    api_key_masked: str | None = None
+
+
+class SystemConfigResponse(BaseModel):
+    llm: LlmConfigView
+    tredict_sync_enabled: bool = True
+    hr_max_bpm: int = 180
+    hr_rest_bpm: int = 52
+    hr_zones: list[HrZone] = Field(default_factory=list)
+    dumbbell_weights_kg: list[float] = Field(default_factory=list)
+    dumbbell_is_pair: bool = True
+    auto_upload_daily_plan: bool = False
+
+
+class LlmConfigUpdate(BaseModel):
+    provider: str = "deepseek"
+    base_url: str = "https://api.deepseek.com/v1"
+    model_daily: str = "deepseek-chat"
+    model_reasoning: str = "deepseek-reasoner"
+    api_key: str | None = None
+    clear_api_key: bool = False
+
+
+class SystemConfigUpdateRequest(BaseModel):
+    llm: LlmConfigUpdate | None = None
+    tredict_sync_enabled: bool | None = None
+    hr_max_bpm: int | None = Field(default=None, ge=120, le=220)
+    hr_rest_bpm: int | None = Field(default=None, ge=30, le=100)
+
+
+class LlmTestRequest(BaseModel):
+    model: str | None = None
+
+
+class LlmTestResponse(BaseModel):
+    ok: bool
+    provider: str
+    model: str
+    latency_ms: int = 0
+    reply_keys: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class AthleteProfileResponse(BaseModel):
+    id: str
+    assessed_at: datetime
+    window_recent_days: int
+    history_days: int
+    metrics_summary: dict = Field(default_factory=dict)
+    ai_assessment: dict = Field(default_factory=dict)
+    model_used: str = ""
+    version: int = 1
+
+
+class DailyProposalResponse(BaseModel):
+    id: str
+    date: date
+    kind: str = "daily_adjustment"
+    decision: str
+    readiness_score: int | None = None
+    original_session: TrainingSession | None = None
+    proposed_session: TrainingSession | None = None
+    evidence: dict = Field(default_factory=dict)
+    coach_rationale: str = ""
+    source: str = "llm"
+    status: str = "pending"
+    garmin_workout_id: int | None = None
+    confirmed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DailyProposalConfirmRequest(BaseModel):
+    action: Literal["confirm_proposed", "keep_original"] = "confirm_proposed"
+    edited_session: TrainingSession | None = None
+    sync_garmin: bool = True
+
+
+class DailyProposalConfirmResponse(BaseModel):
+    proposal: DailyProposalResponse
+    session: TrainingSession | None = None
+    garmin_upload: UploadResult | None = None
+
+
+class WeeklySyncGarminItem(BaseModel):
+    date: date
+    session_id: str | None = None
+    name: str | None = None
+    status: str
+    garmin_workout_id: int | None = None
+    message: str | None = None
+
+
+class WeeklySyncGarminResponse(BaseModel):
+    week_start: date
+    synced_count: int = 0
+    items: list[WeeklySyncGarminItem] = Field(default_factory=list)
+
+
 __all__ = [
     "ActivityDetail",
     "ApiError",
     "ApiErrorDetail",
+    "AthleteProfileResponse",
     "AuditListResponse",
     "Baseline",
     "CalendarDay",
     "CalendarItem",
     "CalendarResponse",
     "CalendarType",
+    "DailyProposalConfirmRequest",
+    "DailyProposalConfirmResponse",
+    "DailyProposalResponse",
     "DailyReport",
     "DataChangeRequest",
     "DataQualityReport",
@@ -611,8 +741,13 @@ __all__ = [
     "HrDataState",
     "HrParamsView",
     "HrPoint",
+    "HrZone",
     "HrZoneRow",
     "HrZoneStats",
+    "LlmConfigUpdate",
+    "LlmConfigView",
+    "LlmTestRequest",
+    "LlmTestResponse",
     "LoadSeriesDay",
     "LoadSeriesResponse",
     "LocationsResponse",
@@ -627,6 +762,7 @@ __all__ = [
     "MuscleRow",
     "NotComputableItem",
     "Plan12Week",
+    "Plan12WeekGenerateRequest",
     "Plan12WeekItem",
     "PlanConflict",
     "PlanEvaluation",
@@ -650,6 +786,8 @@ __all__ = [
     "SyncRequest",
     "SyncStatusResponse",
     "SyncVerificationSummary",
+    "SystemConfigResponse",
+    "SystemConfigUpdateRequest",
     "TaskListResponse",
     "TrainingEffect",
     "TrainingSession",
@@ -658,4 +796,6 @@ __all__ = [
     "WeeklyPlan",
     "WeeklyPlanGenerateRequest",
     "WeeklyReport",
+    "WeeklySyncGarminItem",
+    "WeeklySyncGarminResponse",
 ]

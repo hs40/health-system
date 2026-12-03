@@ -16,6 +16,7 @@ from app.schemas.api import (
     UploadResult,
     WeeklyPlan,
     WeeklyPlanGenerateRequest,
+    WeeklySyncGarminResponse,
 )
 from app.schemas.enums import ErrorCode
 from app.services import plan_service, report_service
@@ -91,6 +92,15 @@ def confirm_weekly(
 ) -> WeeklyPlan:
     """用户确认最终版（evaluated → confirmed）。"""
     return plan_service.confirm_weekly_plan(session, week_start, get_settings())
+
+
+@router.post("/weekly/{week_start}/sync-garmin", response_model=WeeklySyncGarminResponse)
+def sync_weekly_garmin(
+    week_start: date,
+    session: Session = Depends(get_session),
+) -> WeeklySyncGarminResponse:
+    """将本周课表一键同步进佳明课程库（仅入库、不排期、不删旧课程）。"""
+    return plan_service.sync_weekly_plan_to_garmin(session, week_start, get_settings())
 
 
 @router.post("/session/{session_id}/upload", response_model=UploadResult)

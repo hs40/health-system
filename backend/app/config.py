@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     garmin_is_cn: bool = True
     garmin_tokenstore: Path = Path("./data/garmin_tokens")
 
-    # —— Tredict ——
+    # —— Tredict（可选旁路）——
+    tredict_sync_enabled: bool = True
     tredict_token: SecretStr | None = None
     tredict_api_base: str = "https://www.tredict.com/api/oauth/v2"
     user_height_cm: int = 170
@@ -50,6 +51,11 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_model_daily: str = "deepseek-chat"
     llm_model_reasoning: str = "deepseek-reasoner"
+    llm_timeout_sec: float = 90.0
+
+    # —— 心率靶区默认参数（可在运维设置页校准）——
+    hr_max_bpm: int = 180
+    hr_rest_bpm: int = 52
 
     # —— 风险规则 ——
     # 规则版本号：仅用于报告关联与 /health 展示；**不再作为闸门**约束规则集
@@ -104,10 +110,15 @@ class Settings(BaseSettings):
     sleep_deadline_cron: str = "0 12 * * *"  # 12:00 兜底
     sleep_deadline_hour: int = 12
 
-    # —— Tredict 同步 + 云端校验（2026-11-04 V42）——
-    # 23:00 跑 daily_sync.py --profile all：活动上传 + 健康上传 + 链式校验。
-    # 替代原本地从开发机手动运行 daily_sync.py，NAS 容器内置调度。
+    # —— 晚间本地 Garmin 数据刷新（独立于 Tredict 旁路）——
+    local_evening_sync_cron: str = "50 22 * * *"  # 每日 22:50 刷新当天活动与近5天健康
+
+    # —— Tredict 同步 + 云端校验（2026-11-04 V42，可选旁路）——
+    # 23:00 跑 Tredict 旁路上传与云端校验（仅当 tredict_sync_enabled=True 时执行）。
     tredict_sync_cron: str = "0 23 * * *"  # 每日 23:00
+
+    # —— 早间日任务是否自动静默上传佳明课程库（默认关闭：改为先给建议、前端一键确认后再同步）——
+    auto_upload_daily_plan: bool = False
 
     # —— 逐秒心率明细补齐（v3.4.5）——
     # 容器自己发现缺 fit_jsonl 的活动 → 下载 .fit → 解析 → 写 gz，

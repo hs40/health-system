@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
-import type { PlanEvaluation, WeekPlanDay, WeeklyPlan } from '../../api/types'
+import type { PlanEvaluation, WeekPlanDay, WeeklyPlan, WeeklySyncGarminResponse } from '../../api/types'
 import { mondayOf, todayISO } from '../../lib/date'
 import { markedSet } from '../../lib/reports'
 import { Page } from '../../components/ui/layout'
@@ -43,6 +43,7 @@ export default function WeeklyPlanPage() {
   const [evaluation, setEvaluation] = useState<PlanEvaluation | null>(null)
   const [dirty, setDirty] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [syncResult, setSyncResult] = useState<WeeklySyncGarminResponse | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [dragFrom, setDragFrom] = useState<string | null>(null)
@@ -88,6 +89,7 @@ export default function WeeklyPlanPage() {
       setExpanded(null)
       history.current = []
       setMsg(null)
+      setSyncResult(null)
     }
   }, [plan.data, weekStart])
 
@@ -147,6 +149,19 @@ export default function WeeklyPlanPage() {
       reload()
     },
     onError: (e) => setMsg(`生成失败：[${e.code}] ${e.message}`),
+  })
+
+  const syncGarmin = useMutation<WeeklySyncGarminResponse, ApiError>({
+    mutationFn: () => api.post<WeeklySyncGarminResponse>(`/api/plan/weekly/${weekStart}/sync-garmin`, {}),
+    onSettled: () => setBusy(null),
+    onSuccess: (res) => {
+      setSyncResult(res)
+      setMsg(
+        `佳明课程库同步完成：本次写入 ${res.synced_count} 节课程（仅放入佳明课程库，不排手表日历、不删除旧课程）`,
+      )
+      reload()
+    },
+    onError: (e) => setMsg(`同步佳明课程库失败：[${e.code}] ${e.message}`),
   })
 
   /** 拖动交换：只互换 session（日期不动）；换完立即保存草稿 */
@@ -384,6 +399,29 @@ export default function WeeklyPlanPage() {
           </div>
         )}
 
+        {syncResult && (
+          <div
+            className="rounded-[var(--hs-r-sm)] border p-3 text-[var(--hs-fs-small)]"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+          >
+            <div className="mb-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+              佳明课程库同步明细（共写入 {syncResult.synced_count} 节 · 不排手表日历、不删旧课程）
+            </div>
+            <div className="flex flex-wrap gap-2 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+              {(syncResult.items ?? []).map((it) => (
+                <span
+                  key={`${it.date}-${it.session_id ?? 'x'}`}
+                  className="rounded border px-2 py-0.5"
+                  style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
+                >
+                  {it.date.slice(5)} {it.name ?? '—'} · {it.status}
+                  {it.garmin_workout_id ? ` #${it.garmin_workout_id}` : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {evaluation && <EvaluationPanel evaluation={evaluation} />}
 
         {days && (
@@ -404,6 +442,10 @@ export default function WeeklyPlanPage() {
             onConfirm={() => {
               setBusy('confirm')
               confirm.mutate()
+            }}
+            onSyncGarmin={() => {
+              setBusy('garmin')
+              syncGarmin.mutate()
             }}
           />
         )}

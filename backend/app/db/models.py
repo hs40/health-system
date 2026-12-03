@@ -510,3 +510,54 @@ class SyncLedgerRow(SQLModel, table=True):
     last_checked_at: dt.datetime | None = Field(default=None, sa_type=DateTime)
     attempts: int = 0
     detail: dict = Field(default_factory=dict, sa_column=_json_col())
+
+
+# ============================================================
+# 教练 v2（2026-12：运行时配置 / 运动能力档案 / 每日动态调课建议单）
+# ============================================================
+class SystemConfigRow(SQLModel, table=True):
+    """运行时系统配置（LLM 接入、Tredict 旁路开关、心率靶区校准）。"""
+
+    __tablename__ = "system_config"
+
+    key: str = Field(primary_key=True)
+    value: dict = Field(default_factory=dict, sa_column=_json_col())
+    updated_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
+
+
+class AthleteProfileRow(SQLModel, table=True):
+    """历史运动回溯与 AI 运动能力基线评估档案。"""
+
+    __tablename__ = "athlete_profile"
+
+    id: str = Field(primary_key=True)
+    assessed_at: dt.datetime = Field(default_factory=dt.datetime.now, index=True, sa_type=DateTime)
+    window_recent_days: int = 84
+    history_days: int = 0
+    metrics_summary: dict = Field(default_factory=dict, sa_column=_json_col())
+    ai_assessment: dict = Field(default_factory=dict, sa_column=_json_col())
+    model_used: str = ""
+    version: int = 1
+
+
+class DailyPlanProposalRow(SQLModel, table=True):
+    """每日动态调课 / 每周滚动更新待确认建议单（人机闭环，默认不静默写手表）。"""
+
+    __tablename__ = "daily_plan_proposal"
+
+    id: str = Field(primary_key=True)
+    date: dt.date = Field(index=True)
+    kind: str = Field(default="daily_adjustment", index=True)  # daily_adjustment | weekly_roll
+    decision: str = Field(index=True)  # REST | DOWNGRADE | MAINTAIN | UPGRADE_MAKEUP | WEATHER_SWAP
+    readiness_score: int | None = None
+    original_session: dict | None = Field(default=None, sa_column=_json_col())
+    proposed_session: dict | None = Field(default=None, sa_column=_json_col())
+    evidence: dict = Field(default_factory=dict, sa_column=_json_col())
+    coach_rationale: str = ""
+    source: str = "llm"  # llm | fallback_rule
+    # pending | confirmed | kept_original | superseded
+    status: str = Field(default="pending", index=True)
+    garmin_workout_id: int | None = None
+    confirmed_at: dt.datetime | None = Field(default=None, sa_type=DateTime)
+    created_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
+    updated_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
