@@ -63,6 +63,7 @@ export function LoadAcwrChart({
       itemHeight: 10,
       textStyle: { fontSize: 11, color: CHART_COLORS.ink3 },
     },
+    grid: { left: 8, right: 16, top: 36, bottom: 8, containLabel: true },
     xAxis: {
       type: 'category',
       data: dates,
@@ -74,6 +75,7 @@ export function LoadAcwrChart({
       {
         type: 'value',
         name: '负荷',
+        max: (v: { max: number }) => Math.max(10, Math.ceil(v.max * 1.18)),
         nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
         axisLabel: { fontSize: 10 },
@@ -128,7 +130,7 @@ export function LoadAcwrChart({
                 label: {
                   fontSize: 9,
                   color: CHART_COLORS.ink3,
-                  position: 'insideEndTop' as const,
+                  position: 'insideStartTop' as const,
                 },
                 lineStyle: { type: 'dashed' as const, color: '#cdd4dc' },
               data: [{ yAxis: 1.5, label: { formatter: '1.5 上限' } }],
@@ -169,7 +171,7 @@ export function TrendLine({
 }) {
   const option: EChartsOption = {
     tooltip: { trigger: 'axis', valueFormatter: (v) => (typeof v === 'number' ? `${v}${unit}` : '—') },
-    grid: { left: 4, right: 10, top: 16, bottom: 4, containLabel: true },
+    grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true },
     xAxis: {
       type: 'category',
       data: points.map((p) => p.date.slice(5)),
@@ -179,6 +181,8 @@ export function TrendLine({
     },
     yAxis: {
       type: 'value',
+      name: unit,
+      nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
       scale: true,
       splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       axisLabel: { fontSize: 10 },
@@ -214,6 +218,140 @@ export function TrendLine({
       onPointClick={onPointClick}
       empty={points.every((p) => p.value === null)}
       emptyText="该区间没有该项数据"
+    />
+  )
+}
+
+/** 多恢复指标联动趋势图（RHR + HRV + 可选第三项如晨起电量/睡眠时长） */
+export function MultiRecoveryChart({
+  rhr,
+  hrv,
+  secondary,
+  height = 280,
+}: {
+  rhr: { date: string; value: number | null }[]
+  hrv: { date: string; value: number | null }[]
+  secondary?: {
+    label: string
+    unit: string
+    color: string
+    points: { date: string; value: number | null }[]
+    min?: number
+    max?: number
+  }
+  height?: number
+}) {
+  const dateSet = new Set<string>()
+  for (const p of rhr) dateSet.add(p.date)
+  for (const p of hrv) dateSet.add(p.date)
+  if (secondary) for (const p of secondary.points) dateSet.add(p.date)
+  const dates = Array.from(dateSet).sort()
+
+  const toMap = (pts: { date: string; value: number | null }[]) => {
+    const m = new Map<string, number | null>()
+    for (const p of pts) m.set(p.date, p.value)
+    return dates.map((d) => m.get(d) ?? null)
+  }
+
+  const rhrVals = toMap(rhr)
+  const hrvVals = toMap(hrv)
+  const secVals = secondary ? toMap(secondary.points) : null
+  const allEmpty = [...rhrVals, ...hrvVals, ...(secVals ?? [])].every((v) => v == null)
+
+  const option: EChartsOption = {
+    tooltip: { trigger: 'axis' },
+    legend: {
+      top: 0,
+      left: 'center',
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { fontSize: 11, color: CHART_COLORS.ink3 },
+    },
+    grid: { left: 8, right: secondary ? 16 : 12, top: 34, bottom: 4, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: dates.map((d) => d.slice(5)),
+      axisLine: { lineStyle: { color: CHART_COLORS.grid } },
+      axisLabel: { fontSize: 10 },
+      axisTick: { show: false },
+    },
+    yAxis: secondary
+      ? [
+          {
+            type: 'value',
+            name: 'bpm / ms',
+            scale: true,
+            nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
+            splitLine: { lineStyle: { color: CHART_COLORS.grid } },
+            axisLabel: { fontSize: 10 },
+          },
+          {
+            type: 'value',
+            name: `${secondary.label} (${secondary.unit})`,
+            min: secondary.min,
+            max: secondary.max,
+            scale: secondary.min == null && secondary.max == null,
+            nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
+            splitLine: { show: false },
+            axisLabel: { fontSize: 10 },
+          },
+        ]
+      : {
+          type: 'value',
+          name: 'bpm / ms',
+          scale: true,
+          nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
+          splitLine: { lineStyle: { color: CHART_COLORS.grid } },
+          axisLabel: { fontSize: 10 },
+        },
+    series: [
+      {
+        name: '静息心率 (bpm)',
+        type: 'line',
+        data: rhrVals,
+        connectNulls: true,
+        smooth: 0.2,
+        symbol: 'circle',
+        symbolSize: 5,
+        lineStyle: { color: '#c0271f', width: 2 },
+        itemStyle: { color: '#c0271f' },
+      },
+      {
+        name: 'HRV 夜均 (ms)',
+        type: 'line',
+        data: hrvVals,
+        connectNulls: true,
+        smooth: 0.2,
+        symbol: 'circle',
+        symbolSize: 5,
+        lineStyle: { color: '#0f7490', width: 2 },
+        itemStyle: { color: '#0f7490' },
+      },
+      ...(secondary && secVals
+        ? [
+            {
+              name: `${secondary.label} (${secondary.unit})`,
+              type: 'line' as const,
+              yAxisIndex: 1,
+              data: secVals,
+              connectNulls: true,
+              smooth: 0.2,
+              symbol: 'circle',
+              symbolSize: 5,
+              lineStyle: { color: secondary.color, width: 2, type: 'dashed' as const },
+              itemStyle: { color: secondary.color },
+            },
+          ]
+        : []),
+    ],
+  }
+
+  return (
+    <Chart
+      option={option}
+      height={height}
+      empty={allEmpty}
+      emptyText="该区间没有恢复指标数据"
     />
   )
 }

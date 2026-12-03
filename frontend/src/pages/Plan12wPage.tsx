@@ -49,10 +49,26 @@ function asNum(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
+function cleanCapText(s: string): string {
+  return s
+    .replace(/（?mobility_count\s*=\s*(\d+)）?/gi, '（柔韧训练 $1 次）')
+    .replace(/（?rest_days_streak\s*=\s*(\d+)）?/gi, '（连续休息 $1 天）')
+    .replace(/\((?:[a-z]+_[a-z0-9_]+)=[^)]+\)/gi, '')
+    .trim()
+}
+
+function splitBullets(arr: string[]): string[] {
+  return arr
+    .flatMap((item) => item.split(/[；;\n]+/))
+    .map((s) => cleanCapText(s))
+    .filter(Boolean)
+}
+
 export default function Plan12wPage() {
   const qc = useQueryClient()
   const currentMonday = mondayOf(todayISO())
   const [openWeek, setOpenWeek] = useState<string | null>(null)
+  const [capExpanded, setCapExpanded] = useState(true)
   const [nightShifts, setNightShifts] = useState<string[]>([])
   const [nightInit, setNightInit] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
@@ -205,6 +221,17 @@ export default function Plan12wPage() {
       <Section
         title="AI 历史运动能力基线评估"
         hint="以本地群晖历史数据为唯一数据源：近期 8–12 周训练密度 + 全历史峰值能力，先定基线再排 12 周课表"
+        right={
+          cap ? (
+            <button
+              type="button"
+              className="hs-btn"
+              onClick={() => setCapExpanded((v) => !v)}
+            >
+              {capExpanded ? '收起评估 ▴' : '展开评估 ▾'}
+            </button>
+          ) : undefined
+        }
       >
         {capability.isLoading && <div className="hs-skeleton h-20" />}
         {capability.error && !capNotFound && (
@@ -217,7 +244,20 @@ export default function Plan12wPage() {
             尚未生成历史运动能力评估。建议先点击右上角「回溯历史并评估运动能力」，让 AI 基于历史 Garmin 数据定档后再制定 12 周计划。
           </p>
         )}
-        {cap && (
+        {cap && !capExpanded && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)]"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
+          >
+            <span>
+              心肺：{aerobicLevel} · 力量：{strengthLevel} · 近 12 周 {runCount ?? '—'} 次跑 / {strCount ?? '—'} 次力量
+            </span>
+            <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+              已收起，点击右上角「展开评估」查看明细与建议
+            </span>
+          </div>
+        )}
+        {cap && capExpanded && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
               <Chip tone="accent">回溯 {cap.history_days} 天（近窗 {cap.window_recent_days} 天）</Chip>
@@ -225,21 +265,21 @@ export default function Plan12wPage() {
               <span>评估时间 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>心肺水平</div>
                 <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
                   {aerobicLevel}
                 </div>
                 {(runAvgHr != null || ctlVal != null) && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
                     {runAvgHr != null ? `均心率 ${runAvgHr.toFixed(0)} bpm` : ''}
                     {runAvgHr != null && ctlVal != null ? ' · ' : ''}
                     {ctlVal != null ? `CTL ${ctlVal.toFixed(1)}` : ''}
                   </div>
                 )}
               </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>力量与耐力</div>
                 <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
                   {strengthLevel}
@@ -250,27 +290,27 @@ export default function Plan12wPage() {
                   </div>
                 )}
               </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 12 周跑量 / 力量</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
                   {runCount ?? '—'} 次跑{runWeeklyKm != null ? `（周均 ${runWeeklyKm.toFixed(1)} km）` : ''} · {strCount ?? '—'} 次力量
                 </div>
                 {(weeklyAvg != null || mobCount != null) && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
                     {weeklyAvg != null ? `周均 ${weeklyAvg.toFixed(1)} 练` : ''}
                     {weeklyAvg != null && mobCount != null ? ' · ' : ''}
                     {mobCount != null ? `柔韧 ${mobCount} 次` : ''}
                   </div>
                 )}
               </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>推荐周频 / 历史峰值</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
                   {targetFreq != null ? `${targetFreq} 天/周` : asStr(capAi['recommended_weekly_freq'], '4~5 天/周')}
                   {longestRunKm != null ? ` · 最长 ${longestRunKm.toFixed(1)}km` : ''}
                 </div>
                 {best28dRhr != null && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
                     最佳 28 天 RHR {best28dRhr.toFixed(1)} bpm
                   </div>
                 )}
@@ -279,36 +319,46 @@ export default function Plan12wPage() {
 
             {asStr(capAi['summary'] ?? capAi['narrative'], '') && (
               <p className="text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                {asStr(capAi['summary'] ?? capAi['narrative'])}
+                {cleanCapText(asStr(capAi['summary'] ?? capAi['narrative']))}
               </p>
             )}
 
-            {(dumbbellNote || capStrengths.length > 0 || capWeaknesses.length > 0 || capRecs.length > 0) && (
-              <div className="space-y-1.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-                {dumbbellNote && (
-                  <div>
-                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>哑铃起步建议：</span>
-                    {dumbbellNote}
-                  </div>
-                )}
-                {capStrengths.length > 0 && (
-                  <div>
-                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>优势：</span>
-                    {capStrengths.join('；')}
-                  </div>
-                )}
-                {capWeaknesses.length > 0 && (
-                  <div>
-                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>短板：</span>
-                    {capWeaknesses.join('；')}
-                  </div>
-                )}
-                {capRecs.length > 0 && (
-                  <div>
-                    <span className="font-semibold" style={{ color: 'var(--hs-ink-2)' }}>关键建议：</span>
-                    {capRecs.join('；')}
-                  </div>
-                )}
+            {dumbbellNote && (
+              <div
+                className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
+                style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
+              >
+                <span className="font-semibold">哑铃起步建议：</span>
+                {cleanCapText(dumbbellNote)}
+              </div>
+            )}
+
+            {(capStrengths.length > 0 || capWeaknesses.length > 0 || capRecs.length > 0) && (
+              <div className="grid gap-3 md:grid-cols-3 text-[var(--hs-fs-micro)]">
+                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                  <div className="font-bold" style={{ color: 'var(--hs-p4)' }}>优势</div>
+                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
+                    {splitBullets(capStrengths).map((item, idx) => (
+                      <li key={idx}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                  <div className="font-bold" style={{ color: 'var(--hs-p2)' }}>短板</div>
+                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
+                    {splitBullets(capWeaknesses).map((item, idx) => (
+                      <li key={idx}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                  <div className="font-bold" style={{ color: 'var(--hs-accent-ink)' }}>关键建议</div>
+                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
+                    {splitBullets(capRecs).map((item, idx) => (
+                      <li key={idx}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             )}
           </div>
@@ -340,10 +390,10 @@ export default function Plan12wPage() {
               未来两周夜班勾选（已选 {nightShifts.length} 天，一周一行对齐）：
             </div>
             <div className="overflow-x-auto">
-              <div className="min-w-[600px] space-y-1.5">
+              <div className="min-w-[660px] space-y-2">
                 {nightWeeks.map((weekDates, wIdx) => (
-                  <div key={wIdx} className="grid grid-cols-[96px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
-                    <span className="text-[var(--hs-fs-micro)] font-medium" style={{ color: 'var(--hs-ink-4)' }}>
+                  <div key={wIdx} className="grid grid-cols-[112px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
+                    <span className="whitespace-nowrap text-[var(--hs-fs-micro)] font-semibold tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
                       第 {wIdx + 1} 周（{weekDates[0]?.slice(5)}）
                     </span>
                     {weekDates.map((dt, dIdx) => {
@@ -354,7 +404,7 @@ export default function Plan12wPage() {
                           key={dt}
                           type="button"
                           onClick={() => toggleNightShift(dt)}
-                          className="rounded-[var(--hs-r-sm)] border px-2 py-1 text-center text-[var(--hs-fs-micro)] transition"
+                          className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-center text-[var(--hs-fs-micro)] tabular-nums transition"
                           style={{
                             borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
                             background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
@@ -363,7 +413,7 @@ export default function Plan12wPage() {
                           }}
                         >
                           {dt.slice(5)} {wd}
-                          {active ? ' · 夜班' : ''}
+                          {active ? ' · 夜' : ''}
                         </button>
                       )
                     })}
@@ -422,15 +472,13 @@ export default function Plan12wPage() {
                     className="text-left text-[var(--hs-fs-micro)]"
                     style={{ color: 'var(--hs-ink-4)', borderBottom: '1px solid var(--hs-border)' }}
                   >
-                    <th className="py-2 pr-3 font-semibold">周次</th>
-                    <th className="py-2 pr-3 font-semibold">起止</th>
-                    <th className="py-2 pr-3 font-semibold">阶段</th>
-                    <th className="py-2 pr-3 font-semibold">重点</th>
+                    <th className="py-2 pr-3 whitespace-nowrap font-semibold">周次</th>
+                    <th className="py-2 pr-3 whitespace-nowrap font-semibold">起止</th>
+                    <th className="py-2 pr-3 whitespace-nowrap font-semibold">阶段</th>
+                    <th className="py-2 pr-3 font-semibold">周期重点</th>
                     <th className="py-2 pr-3 whitespace-nowrap font-semibold">课次配比</th>
-                    <th className="py-2 pr-3 font-semibold">核心关键课</th>
-                    <th className="py-2 pr-3 text-right font-semibold">目标负荷</th>
-                    <th className="py-2 pr-3 font-semibold">滚动适配</th>
-                    <th className="py-2 font-semibold" />
+                    <th className="py-2 pr-3 whitespace-nowrap text-right font-semibold">目标负荷</th>
+                    <th className="py-2 whitespace-nowrap text-right font-semibold">明细</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -441,7 +489,7 @@ export default function Plan12wPage() {
                     return (
                       <Fragment key={w.week_index}>
                         <tr
-                          className="cursor-pointer transition"
+                          className="cursor-pointer transition hover:bg-[var(--hs-surface-2)]"
                           style={{
                             borderBottom: '1px solid var(--hs-border)',
                             background: isCurrent
@@ -453,7 +501,7 @@ export default function Plan12wPage() {
                           onClick={() => setOpenWeek(open ? null : w.week_start)}
                           aria-expanded={open}
                         >
-                          <td className="py-2.5 pr-3 whitespace-nowrap font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                          <td className="py-2.5 pr-3 whitespace-nowrap font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
                             W{w.week_index}
                             {isCurrent && (
                               <span
@@ -465,7 +513,7 @@ export default function Plan12wPage() {
                             )}
                           </td>
                           <td
-                            className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)]"
+                            className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)] tabular-nums"
                             style={{ color: 'var(--hs-ink-3)' }}
                           >
                             {w.week_start.slice(5)} ~ {w.week_end.slice(5)}
@@ -476,31 +524,43 @@ export default function Plan12wPage() {
                           <td className="py-2.5 pr-3" style={{ color: 'var(--hs-ink-2)' }}>
                             {w.focus}
                           </td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-2)' }}>
                             跑{w.running_sessions} · 力{w.strength_sessions} · 伸{w.mobility_sessions}
                           </td>
-                          <td className="py-2.5 pr-3 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
-                            {w.key_workout || '—'}
-                          </td>
                           <td
-                            className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap"
-                            style={{ color: 'var(--hs-ink)', fontFamily: 'var(--hs-font-num)' }}
+                            className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap tabular-nums"
+                            style={{ color: 'var(--hs-ink)' }}
                           >
                             {w.target_load_factor.toFixed(2)}×
                           </td>
-                          <td className="py-2.5 pr-3 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-                            {w.adaptation_note || (w.evaluation_due ? '4周评估减量' : '—')}
-                          </td>
                           <td
-                            className="py-2.5 text-right whitespace-nowrap text-[var(--hs-fs-micro)]"
-                            style={{ color: 'var(--hs-ink-4)' }}
+                            className="py-2.5 text-right whitespace-nowrap text-[var(--hs-fs-micro)] font-semibold"
+                            style={{ color: 'var(--hs-accent-ink)' }}
                           >
-                            {open ? '收起 ▲' : '展开 7 天 ▼'}
+                            {open ? '收起 ▲' : '展开 ▼'}
                           </td>
                         </tr>
                         {open && (
                           <tr>
-                            <td colSpan={9} className="pb-3 pt-1">
+                            <td colSpan={7} className="pb-4 pt-2">
+                              <div className="mb-2.5 grid gap-2 sm:grid-cols-2">
+                                <div
+                                  className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
+                                  style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+                                >
+                                  <span className="font-bold" style={{ color: 'var(--hs-ink)' }}>核心关键课：</span>
+                                  <span style={{ color: 'var(--hs-ink-2)' }}>{w.key_workout || '—'}</span>
+                                </div>
+                                <div
+                                  className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
+                                  style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+                                >
+                                  <span className="font-bold" style={{ color: 'var(--hs-ink)' }}>滚动适配：</span>
+                                  <span style={{ color: 'var(--hs-ink-2)' }}>
+                                    {w.adaptation_note || (w.evaluation_due ? '第 4/8/12 周评估减量' : '常规推进')}
+                                  </span>
+                                </div>
+                              </div>
                               <WeekDays weekStart={w.week_start} />
                             </td>
                           </tr>

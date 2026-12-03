@@ -73,14 +73,14 @@ export default function LoadPage() {
       itemStyle: { color: ACWR_LINE_COLOR },
       markArea: {
         silent: true,
-        // 标签落在区间垂直中心；此前默认 insideTop 导致压在上边界、读起来标错区间
+        // 标签靠右对齐并留半透明底，避免压在中部高负荷柱子上
         label: {
           show: true,
-          position: 'inside',
+          position: 'insideRight',
+          offset: [-6, 0],
           color: '#5b6673',
           fontSize: 9,
-          // 给标签一层极淡底色，避免被 ACWR 折线穿过导致读不清
-          backgroundColor: 'rgba(255,255,255,0.72)',
+          backgroundColor: 'rgba(255,255,255,0.78)',
           padding: [2, 4],
           borderRadius: 3,
           formatter: (p: { name?: string }) => p.name ?? '',
@@ -97,11 +97,12 @@ export default function LoadPage() {
             label: z.emphasize
               ? {
                   show: true,
-                  position: 'inside',
+                  position: 'insideRight',
+                  offset: [-6, 0],
                   fontSize: 10,
                   fontWeight: 700,
                   color: '#17794a',
-                  backgroundColor: 'rgba(255,255,255,0.85)',
+                  backgroundColor: 'rgba(255,255,255,0.88)',
                   padding: [2, 5],
                   borderRadius: 3,
                   formatter: (p: { name?: string }) => p.name ?? '',
@@ -168,7 +169,7 @@ export default function LoadPage() {
       itemHeight: 10,
       textStyle: { fontSize: 11, color: '#6b7684' },
     },
-    grid: { left: 46, right: 52, top: 40, bottom: 44 },
+    grid: { left: 46, right: 58, top: 40, bottom: 44 },
     xAxis: {
       type: 'category',
       data: dates,
@@ -180,6 +181,7 @@ export default function LoadPage() {
       {
         type: 'value',
         name: '负荷',
+        max: (v: { max: number }) => Math.max(10, Math.ceil(v.max * 1.15)),
         nameTextStyle: { fontSize: 10, color: '#6b7684' },
         scale: true,
         axisLabel: { fontSize: 10, color: '#6b7684' },
@@ -244,18 +246,22 @@ export default function LoadPage() {
               { label: '近 7 天', days: 6 },
               { label: '近 28 天', days: 27 },
               { label: '近 90 天', days: 89 },
-            ].map((r) => (
-              <button
-                key={r.days}
-                className="hs-btn"
-                onClick={() => {
-                  setFrom(addDays(todayISO(), -r.days))
-                  setTo(todayISO())
-                }}
-              >
-                {r.label}
-              </button>
-            ))}
+            ].map((r) => {
+              const today = todayISO()
+              const active = to === today && from === addDays(today, -r.days)
+              return (
+                <button
+                  key={r.days}
+                  className={`hs-btn ${active ? 'hs-btn-active' : ''}`}
+                  onClick={() => {
+                    setFrom(addDays(today, -r.days))
+                    setTo(today)
+                  }}
+                >
+                  {r.label}
+                </button>
+              )
+            })}
           </div>
         </div>
       </header>
@@ -334,7 +340,7 @@ export default function LoadPage() {
             ))}
           </div>
           <p className="mt-2 text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
-            参考负荷 R：有氧类 130 / 力量 60,000（原始负荷 ÷ R × 100 得标准分）。Tredict 指标仅用于验证比较，不并入负荷（需求 7.4）。
+            参考负荷 R：有氧类 130 / 力量 60,000（原始负荷 ÷ R × 100 得标准分）。Tredict 指标仅用于旁路验证比较，不并入训练负荷。
           </p>
         </Section>
       )}

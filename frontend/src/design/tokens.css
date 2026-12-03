@@ -10,9 +10,9 @@
 
 :root {
   /* —— 中性色（浅底阅读型报告）—— */
-  --hs-bg: #f6f7f9;
+  --hs-bg: #f6f8fa;
   --hs-surface: #ffffff;
-  --hs-surface-2: #fbfcfd;
+  --hs-surface-2: #f8fafc;
   --hs-border: #e3e7ec;
   --hs-border-strong: #cdd4dc;
   --hs-ink: #10151c;
@@ -36,30 +36,30 @@
   --hs-p4: #17794a;
   --hs-p4-soft: #e8f6ee;
 
-  /* —— 字体 —— */
-  --hs-font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --hs-font-num: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Consolas', monospace;
+  /* —— 字体（数字与中文混排统一现代无衬线 + tabular-nums，避免 Windows monospace 回退新宋体）—— */
+  --hs-font: 'Inter', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --hs-font-num: 'Inter', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
 
-  /* 字号（舒展密度：大字） */
-  --hs-fs-hero: 54px;
-  --hs-fs-h1: 30px;
-  --hs-fs-h2: 19px;
+  /* 字号 */
+  --hs-fs-hero: 48px;
+  --hs-fs-h1: 24px;
+  --hs-fs-h2: 18px;
   --hs-fs-h3: 15px;
-  --hs-fs-body: 15px;
+  --hs-fs-body: 14px;
   --hs-fs-small: 12px;
   --hs-fs-micro: 11px;
 
-  /* 间距（舒展密度：大留白） */
-  --hs-gap: 28px;
-  --hs-gap-sm: 16px;
-  --hs-gap-lg: 48px;
-  --hs-pad-card: 26px;
+  /* 间距 */
+  --hs-gap: 20px;
+  --hs-gap-sm: 14px;
+  --hs-gap-lg: 36px;
+  --hs-pad-card: 20px;
 
-  /* 图表高度（舒展密度：图表加高） */
-  --hs-chart-h: 290px;
+  /* 图表高度 */
+  --hs-chart-h: 280px;
 
-  /* 内容宽度（网格结构：宽版多列） */
-  --hs-content-max: 1320px;
+  /* 内容宽度 */
+  --hs-content-max: 1380px;
 
   /* 圆角 / 阴影 */
   --hs-r-sm: 8px;

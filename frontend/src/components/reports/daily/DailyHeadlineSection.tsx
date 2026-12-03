@@ -4,10 +4,12 @@
  * 从 `DailyPage` 抽出：结论由规则化即时生成（`buildHeadline`），此处只负责渲染
  * 与把「重新分析」动作回调出去，不持有任何请求或状态。
  */
-import type { DailyReport } from '../../../api/types'
+import { Link } from 'react-router-dom'
+import type { DailyReport, WeekPlanDay } from '../../../api/types'
 import type { Headline } from '../../../lib/headline'
+import { sportLabel } from '../../../lib/sports'
 import { Section } from '../../../components/ui/layout'
-import { DataQualityBadge, QualityAlertBar, RiskBadge } from '../../../components/ui/badges'
+import { Chip, DataQualityBadge, QualityAlertBar, RiskBadge } from '../../../components/ui/badges'
 
 export type { Headline }
 
@@ -18,14 +20,32 @@ const TONE_COLOR: Record<Headline['tone'], string> = {
   default: 'var(--hs-ink)',
 }
 
+const PLAN_STATUS_LABEL: Record<string, string> = {
+  draft: '待确认草稿',
+  confirmed: '已确认',
+  uploaded: '已同步至佳明',
+}
+
 interface Props {
   report: DailyReport
   headline: Headline
+  weekPlanDay?: WeekPlanDay | null
+  weekPlanStatus?: string | null
   onReanalyze: () => void
   busy: boolean
 }
 
-export function DailyHeadlineSection({ report, headline, onReanalyze, busy }: Props) {
+export function DailyHeadlineSection({
+  report,
+  headline,
+  weekPlanDay,
+  weekPlanStatus,
+  onReanalyze,
+  busy,
+}: Props) {
+  const session = weekPlanDay?.session
+  const isRest = Boolean(weekPlanDay && !session)
+
   return (
     <Section>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -72,15 +92,58 @@ export function DailyHeadlineSection({ report, headline, onReanalyze, busy }: Pr
 
       {/* 今日训练安排 */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="hs-label">今日训练安排</span>
-          {report.today_plan_id && (
-            <button className="hs-btn" onClick={onReanalyze} disabled={busy}>
-              重新分析
-            </button>
-          )}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="hs-label">今日训练安排</span>
+            {weekPlanStatus && (
+              <Chip tone={weekPlanStatus === 'draft' ? 'p2' : 'p4'}>
+                {PLAN_STATUS_LABEL[weekPlanStatus] ?? weekPlanStatus}
+              </Chip>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/plan" className="hs-btn">
+              前往本周计划 →
+            </Link>
+            {report.today_plan_id && (
+              <button className="hs-btn" onClick={onReanalyze} disabled={busy}>
+                重新分析
+              </button>
+            )}
+          </div>
         </div>
-        {report.today_plan_id ? (
+
+        {session ? (
+          <div
+            className="rounded-[var(--hs-r-sm)] border p-3"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[var(--hs-fs-h3)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+                {session.name}
+              </div>
+              <Chip tone="accent">{sportLabel(session.sport)}</Chip>
+            </div>
+            <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+              {session.duration_min ? `计划时长 ${session.duration_min} min` : '按分步处方执行'}
+              {session.target_hr_zone ? ` · 目标心率 ${session.target_hr_zone}` : ''}
+              {weekPlanDay?.is_night_shift ? ' · 夜班日降负荷编排' : ''}
+              {report.today_plan_id ? ` · 计划号 ${String(report.today_plan_id)}` : ''}
+            </p>
+          </div>
+        ) : isRest ? (
+          <div
+            className="rounded-[var(--hs-r-sm)] border p-3"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+          >
+            <div className="text-[var(--hs-fs-h3)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+              主动休息日
+            </div>
+            <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+              本周课表今日安排休息恢复（可做轻度拉伸或散步）。
+            </p>
+          </div>
+        ) : report.today_plan_id ? (
           <div
             className="rounded-[var(--hs-r-sm)] border p-3"
             style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
@@ -96,7 +159,7 @@ export function DailyHeadlineSection({ report, headline, onReanalyze, busy }: Pr
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
             {report.adjustment_reason
               ? `今日不生成计划：${report.adjustment_reason}`
-              : '今日暂无训练计划。'}
+              : '今日暂无训练计划，可前往「周计划」查看或生成当周课表。'}
           </p>
         )}
       </div>

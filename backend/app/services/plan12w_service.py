@@ -269,6 +269,14 @@ def generate_plan12w(
             sessions_target=sessions_target,
             profile=profile,
         )
+        sports = [
+            getattr(d.session.sport, "value", str(d.session.sport))
+            for d in w_days
+            if d.session is not None
+        ]
+        weeks[idx]["running_sessions"] = sum(1 for s in sports if s == "running")
+        weeks[idx]["strength_sessions"] = sum(1 for s in sports if s == "strength")
+        weeks[idx]["mobility_sessions"] = sum(1 for s in sports if s == "mobility")
         if not has_hard_block(check_plan(w_days)):
             _save_weekly_draft(session, ws, w_days, strat)
 

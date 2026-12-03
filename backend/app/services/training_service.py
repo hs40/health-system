@@ -63,20 +63,24 @@ def calendar_month(raw_root: Path, ym: str, type_filter: str | None = None) -> d
             if not type_filter
             else [a for a in ordered if a.activity_type == type_filter]
         )
-        days.append(
-            {
-                "date": d.isoformat(),
-                "items": [
-                    {
-                        **style_of(a.activity_type),
-                        "seq": seq_of[a.activity_id],
-                        "activity_id": a.activity_id,
-                        "type": a.activity_type,
-                    }
-                    for a in shown
-                ],
-            }
-        )
+        items_out: list[dict] = []
+        for a in shown:
+            style = style_of(a.activity_type)
+            dist_m = float(a.payload.get("distance") or 0)
+            items_out.append(
+                {
+                    **style,
+                    "seq": seq_of[a.activity_id],
+                    "activity_id": a.activity_id,
+                    "type": a.activity_type,
+                    "name": a.name or style["label"],
+                    "duration_sec": int(a.duration_sec or 0),
+                    "distance_km": round(dist_m / 1000.0, 2) if dist_m > 0 else None,
+                    "avg_hr": round(a.avg_hr, 1) if a.avg_hr is not None else None,
+                    "start_time": a.start_local.strftime("%H:%M") if a.start_local else "",
+                }
+            )
+        days.append({"date": d.isoformat(), "items": items_out})
     seen = {a.activity_type for items in grouped.values() for a in items}
     return {
         "ym": ym,

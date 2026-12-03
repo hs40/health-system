@@ -415,6 +415,11 @@ class CalendarItem(BaseModel):
     emoji: str
     color: str
     template: str
+    name: str = ""
+    duration_sec: int = 0
+    distance_km: float | None = None
+    avg_hr: float | None = None
+    start_time: str = ""
 
 
 class CalendarDay(BaseModel):

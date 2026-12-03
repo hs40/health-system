@@ -17,17 +17,34 @@ function hrEmptyText(state: HrDataState): string {
   return '本次无逐秒心率数据'
 }
 
+function fmtDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
 /** §8.1 心率区间横向柱状图：只展示实际各区间分布，不展示计划目标区间。 */
 export function HrZoneChart({ stats, state }: { stats: HrZoneStats; state: HrDataState }) {
   const option = useMemo<EChartsOption>(
     () => ({
-      grid: { left: 8, right: 28, top: 10, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      grid: { left: 8, right: 76, top: 10, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        valueFormatter: (v) => (typeof v === 'number' ? fmtDuration(v) : String(v ?? '—')),
+      },
       xAxis: {
         type: 'value',
-        name: '秒',
+        name: '时长',
         nameTextStyle: { color: CHART_COLORS.ink3, fontSize: 10 },
-        axisLabel: { color: CHART_COLORS.ink3, fontSize: 10 },
+        axisLabel: {
+          color: CHART_COLORS.ink3,
+          fontSize: 10,
+          formatter: (v: number) => fmtDuration(v),
+        },
         splitLine: { lineStyle: { color: CHART_COLORS.grid } },
       },
       yAxis: {
@@ -42,7 +59,16 @@ export function HrZoneChart({ stats, state }: { stats: HrZoneStats; state: HrDat
           data: (stats.zones ?? []).map((z) => z.seconds),
           barWidth: '58%',
           itemStyle: { color: CHART_COLORS.accent, borderRadius: [0, 4, 4, 0] },
-          label: { show: true, position: 'right', color: CHART_COLORS.ink3, fontSize: 10, formatter: '{c}s' },
+          label: {
+            show: true,
+            position: 'right',
+            color: CHART_COLORS.ink3,
+            fontSize: 10,
+            formatter: (p: { value?: unknown }) => {
+              const v = Number(p.value ?? 0)
+              return v >= 60 ? fmtDuration(v) : `${Math.round(v)}s`
+            },
+          },
         },
       ],
     }),
@@ -62,17 +88,28 @@ export function HrZoneChart({ stats, state }: { stats: HrZoneStats; state: HrDat
 export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrDataState }) {
   const option = useMemo<EChartsOption>(
     () => ({
-      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis' },
+      grid: { left: 8, right: 20, top: 16, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        formatter: (params: unknown) => {
+          const list = (Array.isArray(params) ? params : [params]) as { axisValue?: string; data?: number | null }[]
+          const p = list[0]
+          if (!p) return ''
+          const sec = Number(p.axisValue ?? 0)
+          const hr = p.data != null ? `${p.data} bpm` : '缺失'
+          return `用时 ${fmtDuration(sec)}<br/>心率：<b>${hr}</b>`
+        },
+      },
       xAxis: {
         type: 'category',
         data: points.map((_, i) => i),
-        name: '秒',
+        name: '用时',
         nameTextStyle: { color: CHART_COLORS.ink3, fontSize: 10 },
         axisLabel: {
           color: CHART_COLORS.ink3,
           fontSize: 10,
           interval: Math.max(0, Math.floor(points.length / 6)),
+          formatter: (v: string) => fmtDuration(Number(v)),
         },
         boundaryGap: false,
       },
@@ -157,11 +194,17 @@ export function StrengthTimelineView({ timeline }: { timeline: StrengthTimeline 
             ) : (
               <span style={{ color: 'var(--hs-ink)' }}>
                 <b>{seg.name_zh}</b>
-                {seg.reps != null && ` ${seg.reps} 次`}
+                {seg.reps != null && seg.reps > 0
+                  ? ` ${seg.reps} 次`
+                  : seg.duration_sec > 0
+                    ? ` 等长保持 ${seg.duration_sec} 秒`
+                    : ''}
                 {seg.weight_kg != null && ` · ${seg.weight_kg} kg`}
-                <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>
-                  {seg.duration_sec} 秒
-                </span>
+                {(seg.reps != null && seg.reps > 0) && (
+                  <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>
+                    {seg.duration_sec} 秒
+                  </span>
+                )}
               </span>
             )}
           </li>

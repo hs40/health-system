@@ -10,9 +10,10 @@ function singleStepText(st: Record<string, unknown>): string {
   if (st['distance_m']) parts.push(`${st['distance_m']} m`)
   const hrLow = st['hr_low']
   const hrHigh = st['hr_high']
-  if (hrLow && hrHigh) {
+  const nameStr = String(st['name'] ?? '')
+  if (hrLow && hrHigh && !nameStr.includes('bpm')) {
     parts.push(`${hrLow}–${hrHigh} bpm`)
-  } else if (st['hr_zone']) {
+  } else if (st['hr_zone'] && !nameStr.includes(`Z${st['hr_zone']}`)) {
     parts.push(`Z${st['hr_zone']}`)
   }
   return parts.join(' · ') || '—'
@@ -27,39 +28,49 @@ function stepText(st: Record<string, unknown>): string {
 }
 
 export function SessionPrescription({ s }: { s: FullSession }) {
+  const hasStrengthSets = Boolean(s.sport === 'strength' && s.strength && s.strength.length > 0)
   const blocks: [string, Record<string, unknown>[]][] = [
     ['热身', s.warmup ?? []],
-    ['主项', s.main ?? []],
+    ['主项', hasStrengthSets ? [] : (s.main ?? [])],
     ['放松', s.cooldown ?? []],
   ]
+  const tLabel = targetTypeLabel(s.target_type)
+  const metaParts = [
+    tLabel && tLabel !== '未指定' ? `目标 ${tLabel}` : '',
+    s.target_hr_zone ? `强度 ${s.target_hr_zone}` : '',
+    s.duration_min ? `总时长 ${s.duration_min} min` : '',
+    s.distance_m ? `距离 ${s.distance_m} m` : '',
+  ].filter(Boolean)
 
   return (
-    <div className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-3">
-        {blocks
-          .filter(([, steps]) => steps.length > 0)
-          .map(([label, steps]) => (
-            <div key={label}>
-              <div className="hs-label" style={labelStyle}>
-                {label}
+    <div className="space-y-2.5">
+      {blocks.some(([, steps]) => steps.length > 0) && (
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {blocks
+            .filter(([, steps]) => steps.length > 0)
+            .map(([label, steps]) => (
+              <div key={label}>
+                <div className="hs-label" style={labelStyle}>
+                  {label}
+                </div>
+                <ul className="mt-0.5 space-y-0.5">
+                  {steps.map((st, i) => (
+                    <li key={i} style={{ color: 'var(--hs-ink-2)' }}>
+                      {stepText(st)}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-0.5 space-y-0.5">
-                {steps.map((st, i) => (
-                  <li key={i} style={{ color: 'var(--hs-ink-2)' }}>
-                    {stepText(st)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-      </div>
+            ))}
+        </div>
+      )}
 
       {s.strength && s.strength.length > 0 && (
         <div>
           <div className="hs-label" style={labelStyle}>
-            力量组
+            力量动作组
           </div>
-          <ul className="mt-0.5 grid gap-x-3 gap-y-0.5 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
             {s.strength.map((st, i) => (
               <li key={i} style={{ color: 'var(--hs-ink-2)' }}>
                 {st.exercise} {st.sets}×{st.reps}
@@ -76,11 +87,11 @@ export function SessionPrescription({ s }: { s: FullSession }) {
           {s.rationale}
         </p>
       )}
-      <div style={{ color: 'var(--hs-ink-4)' }}>
-        目标 {targetTypeLabel(s.target_type)} · {s.target_hr_zone ?? '未设定强度区间'}
-        {s.duration_min ? ` · 总时长 ${s.duration_min} min` : ''}
-        {s.distance_m ? ` · 距离 ${s.distance_m} m` : ''}
-      </div>
+      {metaParts.length > 0 && (
+        <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+          {metaParts.join(' · ')}
+        </div>
+      )}
     </div>
   )
 }

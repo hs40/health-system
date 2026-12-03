@@ -22,17 +22,35 @@ import { MuscleFigure } from '../../components/training/MuscleFigure'
 
 function MetricsTable({ rows }: { rows: MetricRow[] }) {
   return (
-    <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-[var(--hs-fs-small)]">
+    <dl className="grid grid-cols-[8.5rem_1fr] gap-y-2 text-[var(--hs-fs-small)]">
       {rows.map((r) => (
         <div key={r.label} className="contents">
-          <dt style={{ color: 'var(--hs-ink-4)' }}>{r.label}</dt>
-          <dd className="font-semibold" style={{ color: 'var(--hs-ink)' }}>
+          <dt className="whitespace-nowrap pr-3" style={{ color: 'var(--hs-ink-4)' }}>{r.label}</dt>
+          <dd className="font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
             {r.value}
           </dd>
         </div>
       ))}
     </dl>
   )
+}
+
+function fmtLapDuration(sec?: number | null): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return '—'
+  const s = Math.round(sec)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function fmtPace(distM?: number | null, durSec?: number | null): string {
+  if (!distM || !durSec || distM <= 10 || durSec <= 0) return '—'
+  const secPerKm = Math.round(durSec / (distM / 1000))
+  const m = Math.floor(secPerKm / 60)
+  const s = secPerKm % 60
+  return `${m}'${String(s).padStart(2, '0')}"/km`
 }
 
 function EffectView({ effect }: { effect: TrainingEffect }) {
@@ -68,21 +86,29 @@ function LapSegmentTable({ segments }: { segments: SegmentRow[] }) {
       <table className="w-full text-left text-[var(--hs-fs-small)]">
         <thead>
           <tr style={{ color: 'var(--hs-ink-4)' }}>
-            <th className="py-1.5 font-semibold">分段</th>
-            <th className="py-1.5 font-semibold">内容</th>
-            <th className="py-1.5 font-semibold">时长</th>
-            <th className="py-1.5 font-semibold">距离</th>
-            <th className="py-1.5 font-semibold">平均心率</th>
+            <th className="py-1.5 pr-3 whitespace-nowrap font-semibold">分段</th>
+            <th className="py-1.5 pr-3 whitespace-nowrap font-semibold">内容</th>
+            <th className="py-1.5 pr-3 whitespace-nowrap font-semibold">用时</th>
+            <th className="py-1.5 pr-3 whitespace-nowrap font-semibold">距离</th>
+            <th className="py-1.5 pr-3 whitespace-nowrap font-semibold">配速</th>
+            <th className="py-1.5 whitespace-nowrap font-semibold">平均心率</th>
           </tr>
         </thead>
         <tbody>
           {segments.map((s, i) => (
             <tr key={i} className="border-t" style={{ borderColor: 'var(--hs-border)' }}>
-              <td className="py-1.5" style={{ color: 'var(--hs-ink-3)' }}>{s.index ?? i + 1}</td>
-              <td className="py-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }}>{s.label ?? '分段'}</td>
-              <td className="py-1.5">{s.duration_sec} 秒</td>
-              <td className="py-1.5">{s.distance_m != null ? `${s.distance_m} m` : '—'}</td>
-              <td className="py-1.5">{s.avg_hr != null ? `${s.avg_hr} bpm` : '—'}</td>
+              <td className="py-1.5 pr-3 tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>{s.index ?? i + 1}</td>
+              <td className="py-1.5 pr-3 font-semibold" style={{ color: 'var(--hs-ink)' }}>{s.label ?? '分段'}</td>
+              <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{fmtLapDuration(s.duration_sec)}</td>
+              <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
+                {s.distance_m != null
+                  ? s.distance_m >= 1000
+                    ? `${(s.distance_m / 1000).toFixed(2)} km`
+                    : `${Math.round(s.distance_m)} m`
+                  : '—'}
+              </td>
+              <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{fmtPace(s.distance_m, s.duration_sec)}</td>
+              <td className="py-1.5 whitespace-nowrap tabular-nums">{s.avg_hr != null ? `${s.avg_hr} bpm` : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -105,9 +131,15 @@ function HiitSegmentList({ segments }: { segments: SegmentRow[] }) {
           ) : (
             <>
               <b>{s.name_zh}</b>
-              {s.reps != null && ` ${s.reps} 次`}
+              {s.reps != null && s.reps > 0
+                ? ` ${s.reps} 次`
+                : s.duration_sec && s.duration_sec > 0
+                  ? ` 等长保持 ${s.duration_sec} 秒`
+                  : ''}
               {s.weight_kg != null && ` · ${s.weight_kg} kg`}
-              <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>{s.duration_sec} 秒</span>
+              {s.reps != null && s.reps > 0 && (
+                <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>{s.duration_sec} 秒</span>
+              )}
             </>
           )}
         </li>
@@ -134,11 +166,8 @@ function MuscleTable({ rows }: { rows: NonNullable<ActivityDetail['muscle_table'
         <tbody>
           {rows.map((r) => (
             <tr key={r.code} className="border-t" style={{ borderColor: 'var(--hs-border)' }}>
-              <td className="py-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+              <td className="py-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }} title={r.en}>
                 {r.zh}
-                <span className="ml-1.5 text-[var(--hs-fs-micro)] font-normal" style={{ color: 'var(--hs-ink-4)' }}>
-                  {r.en}
-                </span>
               </td>
               <td className="py-1.5">{(r.primary_moves ?? []).join('、') || '—'}</td>
               <td className="py-1.5">{(r.secondary_moves ?? []).join('、') || '—'}</td>

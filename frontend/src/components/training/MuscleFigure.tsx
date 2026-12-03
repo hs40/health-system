@@ -152,7 +152,8 @@ export function MuscleFigure({ regions }: { regions: MuscleRegion[] }) {
           {involved.map((r) => (
             <span
               key={r.code}
-              className="inline-flex items-baseline gap-1 rounded-[var(--hs-r-sm)] border px-2 py-1 text-[var(--hs-fs-small)] font-semibold"
+              title={r.en}
+              className="inline-flex items-baseline gap-1 rounded-[var(--hs-r-sm)] border px-2.5 py-1 text-[var(--hs-fs-small)] font-semibold"
               style={{
                 borderColor: r.level === 'primary' ? 'var(--hs-accent)' : 'var(--hs-border-strong)',
                 background: r.level === 'primary' ? 'var(--hs-accent)' : 'var(--hs-accent-soft)',
@@ -160,12 +161,6 @@ export function MuscleFigure({ regions }: { regions: MuscleRegion[] }) {
               }}
             >
               {r.zh}
-              <span
-                className="text-[var(--hs-fs-micro)] font-normal"
-                style={{ color: r.level === 'primary' ? 'rgba(255,255,255,.75)' : 'var(--hs-ink-4)' }}
-              >
-                {r.en}
-              </span>
             </span>
           ))}
         </div>

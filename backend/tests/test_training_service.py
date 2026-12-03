@@ -46,7 +46,7 @@ def test_calendar_month_lists_full_month_and_sorts_same_day_by_start(tmp_path: P
         tmp_path,
         "2026-11-05",
         [
-            _act("a3", "running", "2026-11-05 18:00:00"),
+            _act("a3", "running", "2026-11-05 18:00:00", distance=6120.0, averageHR=148),
             _act("a1", "strength_training", "2026-11-05 07:00:00"),
             _act("a2", "walking", "2026-11-05 12:00:00"),
         ],
@@ -63,6 +63,11 @@ def test_calendar_month_lists_full_month_and_sorts_same_day_by_start(tmp_path: P
     assert day["date"] == "2026-11-05"
     assert [x["activity_id"] for x in day["items"]] == ["a1", "a2", "a3"]
     assert [x["seq"] for x in day["items"]] == [1, 2, 3]
+    assert day["items"][0]["start_time"] == "07:00"
+    assert day["items"][0]["duration_sec"] == 1800
+    assert day["items"][2]["distance_km"] == 6.12
+    assert day["items"][2]["avg_hr"] == 148.0
+    assert day["items"][2]["name"] == "训练a3"
 
 
 def test_calendar_filter_keeps_full_month_stable_seq_and_navigation(tmp_path: Path) -> None:

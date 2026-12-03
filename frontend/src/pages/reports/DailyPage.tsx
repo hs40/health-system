@@ -12,8 +12,8 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
-import type { DailyReport } from '../../api/types'
-import { addDays as AddDays, todayISO as TodayISO } from '../../lib/date'
+import type { DailyReport, WeeklyPlan } from '../../api/types'
+import { addDays as AddDays, mondayOf, todayISO as TodayISO } from '../../lib/date'
 import { findLoadDay, toLoadDays } from '../../lib/loadSeries'
 import { buildHeadline } from '../../lib/headline'
 import { goalsOf, markedSet, numOrNull } from '../../lib/reports'
@@ -33,6 +33,7 @@ import {
   ACWR_STATE_LABEL,
   GoalProgressGrid,
   LoadAcwrChart,
+  MultiRecoveryChart,
   TrendLine,
 } from '../../components/reports/shared'
 import { DailyHeadlineSection } from '../../components/reports/daily/DailyHeadlineSection'
@@ -91,6 +92,30 @@ export default function DailyPage() {
     queryFn: () => api.get(`/api/data/series?metric=restingHeartRate&from=${from}&to=${day}`),
     retry: false,
   })
+
+  const hrvSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'hrvLastNightAvg', from, day],
+    queryFn: () => api.get(`/api/data/series?metric=hrvLastNightAvg&from=${from}&to=${day}`),
+    retry: false,
+  })
+
+  const bbSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'bodyBatteryMorning', from, day],
+    queryFn: () => api.get(`/api/data/series?metric=bodyBatteryMorning&from=${from}&to=${day}`),
+    retry: false,
+  })
+
+  const weekStart = mondayOf(day)
+  const weeklyPlan = useQuery<WeeklyPlan, ApiError>({
+    queryKey: ['weeklyPlan', weekStart],
+    queryFn: () => api.get<WeeklyPlan>(`/api/plan/weekly/${weekStart}`),
+    retry: false,
+  })
+
+  const todayPlanDay = useMemo(
+    () => (weeklyPlan.data?.days ?? []).find((d) => d.date === day) ?? null,
+    [weeklyPlan.data, day],
+  )
 
   const invalidate = () => invalidateReport(qc, 'daily', day)
 
@@ -156,8 +181,16 @@ export default function DailyPage() {
     [sleepSeries.data],
   )
   const rhrPoints = useMemo(
-    () => (rhrSeries.data?.points ?? []).map((p) => ({ date: p.date, value: p.value })),
+    () => (rhrSeries.data?.points ?? []).slice(-21).map((p) => ({ date: p.date, value: p.value })),
     [rhrSeries.data],
+  )
+  const hrvPoints = useMemo(
+    () => (hrvSeries.data?.points ?? []).slice(-21).map((p) => ({ date: p.date, value: p.value })),
+    [hrvSeries.data],
+  )
+  const bbPoints = useMemo(
+    () => (bbSeries.data?.points ?? []).slice(-21).map((p) => ({ date: p.date, value: p.value })),
+    [bbSeries.data],
   )
 
   const onLoadPoint = (p: ChartPoint) => {
@@ -287,6 +320,8 @@ export default function DailyPage() {
               <DailyHeadlineSection
                 report={data}
                 headline={headline}
+                weekPlanDay={todayPlanDay}
+                weekPlanStatus={weeklyPlan.data?.status ?? null}
                 busy={isBusy}
                 onReanalyze={() => {
                   setBusy('plan')
@@ -393,14 +428,25 @@ export default function DailyPage() {
                 />
               </Section>
 
-              <Section id="sec-recovery" title="恢复指标" hint="静息心率 / HRV / 晨起身体电量（近三周趋势）">
+              <Section id="sec-recovery" title="恢复指标（近 21 天）" hint="静息心率（bpm）/ HRV 夜均（ms）/ 晨起身体电量（%）联动对照">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Metric label="静息心率" value={numOrNull(recovery['resting_heart_rate']) ?? '—'} unit="bpm" size="sm" />
                   <Metric label="HRV 夜均" value={numOrNull(recovery['hrv_last_night_avg']) ?? '—'} unit="ms" size="sm" />
                   <Metric label="晨起电量" value={numOrNull(recovery['body_battery_morning']) ?? '—'} size="sm" />
                   <Metric label="睡眠评分" value={numOrNull(recovery['sleep_score']) ?? '—'} size="sm" />
                 </div>
-                <TrendLine points={rhrPoints} unit="bpm" label="静息心率" color="#c0271f" />
+                <MultiRecoveryChart
+                  rhr={rhrPoints}
+                  hrv={hrvPoints}
+                  secondary={{
+                    label: '晨起电量',
+                    unit: '%',
+                    color: '#17794a',
+                    points: bbPoints,
+                    min: 0,
+                    max: 100,
+                  }}
+                />
               </Section>
 
               <Section id="sec-goals" title="长期目标进展" hint="近 7 天窗口；基线取前一个 7 天区间；无数据标注为数据不足">

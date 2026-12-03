@@ -53,6 +53,14 @@ const DATASET_LABELS: Record<string, string> = {
   weight: '体重',
 }
 
+const HRV_STATUS_LABEL: Record<string, string> = {
+  BALANCED: '平衡',
+  UNBALANCED: '不平衡',
+  LOW: '偏低',
+  POOR: '较差',
+  NONE: '无状态',
+}
+
 function formatMetric(key: string, value: unknown): string {
   if (value === null || value === undefined) return '—'
   if (key === 'sleepDurationSec') {
@@ -62,6 +70,10 @@ function formatMetric(key: string, value: unknown): string {
   }
   if (key === 'sleepStartTs' || key === 'sleepEndTs') {
     return String(value).replace('T', ' ').slice(0, 16)
+  }
+  if (key === 'hrvStatus') {
+    const raw = String(value).toUpperCase()
+    return HRV_STATUS_LABEL[raw] ? `${HRV_STATUS_LABEL[raw]} (${raw})` : String(value)
   }
   return String(value)
 }

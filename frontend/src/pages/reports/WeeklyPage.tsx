@@ -5,7 +5,7 @@
  * 底部：详细分析 / 数据来源 / 计划偏差与调整原因 / 数据限制
  */
 import { useMemo, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
 import type { StrategyChange, WeeklyReport } from '../../api/types'
 import { addDays, mondayOf, todayISO } from '../../lib/date'
@@ -23,7 +23,7 @@ import {
   ACWR_STATE_LABEL,
   GoalProgressGrid,
   LoadAcwrChart,
-  TrendLine,
+  MultiRecoveryChart,
 } from '../../components/reports/shared'
 
 /** 策略版本变化类型（§6.2 三类必须可区分） */
@@ -46,7 +46,40 @@ export default function WeeklyPage() {
   const index = useReportIndex('weekly')
   const gen = weeklyGenState(activeWeek)
 
-  const series = useLoadSeries(activeWeek, addDays(activeWeek, 6))
+  const weekEnd = addDays(activeWeek, 6)
+  const series = useLoadSeries(activeWeek, weekEnd)
+  const rhrSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'restingHeartRate', activeWeek, weekEnd],
+    queryFn: () => api.get(`/api/data/series?metric=restingHeartRate&from=${activeWeek}&to=${weekEnd}`),
+    retry: false,
+  })
+  const hrvSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'hrvLastNightAvg', activeWeek, weekEnd],
+    queryFn: () => api.get(`/api/data/series?metric=hrvLastNightAvg&from=${activeWeek}&to=${weekEnd}`),
+    retry: false,
+  })
+  const sleepSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'sleepDurationSec', activeWeek, weekEnd],
+    queryFn: () => api.get(`/api/data/series?metric=sleepDurationSec&from=${activeWeek}&to=${weekEnd}`),
+    retry: false,
+  })
+
+  const rhrPoints = useMemo(
+    () => (rhrSeries.data?.points ?? []).map((p) => ({ date: p.date, value: p.value })),
+    [rhrSeries.data],
+  )
+  const hrvPoints = useMemo(
+    () => (hrvSeries.data?.points ?? []).map((p) => ({ date: p.date, value: p.value })),
+    [hrvSeries.data],
+  )
+  const sleepPoints = useMemo(
+    () =>
+      (sleepSeries.data?.points ?? []).map((p) => ({
+        date: p.date,
+        value: p.value !== null ? Math.round((p.value / 3600) * 10) / 10 : null,
+      })),
+    [sleepSeries.data],
+  )
 
   const generate = useMutation<WeeklyReport, ApiError>({
     mutationFn: () => api.post(`/api/reports/weekly/generate?week_start=${activeWeek}`, {}),
@@ -222,14 +255,21 @@ export default function WeeklyPage() {
                 <LoadAcwrChart days={days} onPointClick={onPoint} />
               </Section>
 
-              <Section id="wk-recovery" title="睡眠与恢复趋势">
-                <div className="grid grid-cols-3 gap-2">
-                  <Metric label="静息心率" value={numText(recovery['resting_heart_rate_avg'])} unit="bpm" size="sm" />
-                  <Metric label="HRV" value={numText(recovery['hrv_avg'])} unit="ms" size="sm" />
-                  <Metric label="平均睡眠" value={numText(recovery['sleep_avg_hours'], 2)} unit="h" size="sm" />
-                </div>
+              <Section id="wk-recovery" title="睡眠与恢复趋势" hint="本周逐日静息心率、HRV 与睡眠时长联动">
+                <MultiRecoveryChart
+                  rhr={rhrPoints}
+                  hrv={hrvPoints}
+                  secondary={{
+                    label: '睡眠时长',
+                    unit: 'h',
+                    color: '#1f5eff',
+                    points: sleepPoints,
+                    min: 0,
+                    max: 11,
+                  }}
+                />
                 <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-                  周级均值；逐日趋势见日报与「数据趋势」页。睡眠无分期数据。
+                  本周均值见顶部总结卡片；系统无深浅睡分期数据。
                 </p>
               </Section>
 
@@ -244,7 +284,8 @@ export default function WeeklyPage() {
               </Section>
 
               <Section id="wk-exec" title="计划执行">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <Metric label="实际运动天数" value={days.filter((d) => (d.total ?? 0) > 0).length} unit="天" size="sm" />
                   <Metric label="计划训练" value={numOrNull(planVs['planned_sessions']) ?? 0} unit="节" size="sm" />
                   <Metric label="已建计划" value={numOrNull(planVs['created_sessions']) ?? 0} unit="节" size="sm" />
                   <Metric label="已上传" value={numOrNull(planVs['uploaded_sessions']) ?? 0} unit="节" size="sm" />
@@ -253,9 +294,11 @@ export default function WeeklyPage() {
                     value={numOrNull(execution['judged_days']) ?? '—'}
                     unit="天"
                     hint={
-                      (execution['missing_days'] as string[] | undefined)?.length
-                        ? `${(execution['missing_days'] as string[]).length} 天未判定`
-                        : undefined
+                      (numOrNull(planVs['planned_sessions']) ?? 0) === 0
+                        ? '本周未绑定计划故不作对照判定'
+                        : (execution['missing_days'] as string[] | undefined)?.length
+                          ? `${(execution['missing_days'] as string[]).length} 天未判定`
+                          : undefined
                     }
                     size="sm"
                   />

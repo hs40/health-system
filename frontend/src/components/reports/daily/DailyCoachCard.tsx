@@ -259,6 +259,38 @@ export function DailyCoachCard({
     : null
   const evidenceTags = buildEvidenceTags(proposal?.evidence)
 
+  if (notFound && !proposal) {
+    return (
+      <section
+        id="sec-daily-coach"
+        className="hs-card flex flex-wrap items-center justify-between gap-3 !py-3.5"
+      >
+        <div className="min-w-[220px]">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[var(--hs-fs-h3)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+              今日动态调课建议
+            </h2>
+            <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+              结合睡眠、HRV、RHR、ACWR 与夜班排班评估今日处方
+            </span>
+          </div>
+          {actionMsg && (
+            <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p1)' }}>
+              {actionMsg}
+            </p>
+          )}
+        </div>
+        <button
+          className="hs-btn hs-btn-primary shrink-0"
+          onClick={() => generate.mutate()}
+          disabled={busy}
+        >
+          {generate.isPending ? '生成中…' : '生成调课建议'}
+        </button>
+      </section>
+    )
+  }
+
   return (
     <Section
       id="sec-daily-coach"
@@ -274,20 +306,12 @@ export function DailyCoachCard({
         </button>
       }
     >
-      {proposalQ.isLoading && <div className="hs-skeleton h-28" />}
+      {proposalQ.isLoading && <div className="hs-skeleton h-16" />}
 
       {proposalQ.error && !notFound && (
         <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
           读取调课建议失败：[{(proposalQ.error as ApiError).code}] {(proposalQ.error as ApiError).message}
         </p>
-      )}
-
-      {notFound && !proposal && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-          <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-            当日尚未生成调课建议。点击右上角「生成调课建议」，系统将结合睡眠、HRV、RHR、ACWR 与夜班排班给出评估与处方。
-          </p>
-        </div>
       )}
 
       {proposal && decisionMeta && (

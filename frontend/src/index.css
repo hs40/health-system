@@ -128,6 +128,17 @@ body {
     border-color: var(--hs-accent-ink);
   }
 
+  .hs-btn-active {
+    background: var(--hs-ink);
+    border-color: var(--hs-ink);
+    color: #fff;
+  }
+  .hs-btn-active:hover:not(:disabled) {
+    background: var(--hs-ink-2);
+    border-color: var(--hs-ink-2);
+    color: #fff;
+  }
+
   .hs-divider {
     height: 1px;
     background: var(--hs-border);

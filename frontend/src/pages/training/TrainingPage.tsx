@@ -8,7 +8,8 @@ import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { WEEKDAYS, todayISO } from '../../lib/date'
 import { useTrainingCalendar } from '../../hooks/trainingQueries'
-import type { CalendarDay } from '../../api/training'
+import type { CalendarDay, CalendarItem } from '../../api/training'
+import { Metric } from '../../components/ui/layout'
 
 const WEEK_HEAD = WEEKDAYS.map((w) => w.replace('周', ''))
 
@@ -22,11 +23,35 @@ function shiftYm(ym: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+function fmtMinutes(sec?: number | null): string {
+  if (!sec || sec <= 0) return ''
+  return `${Math.max(1, Math.round(sec / 60))}′`
+}
+
+function fmtDurationClock(sec?: number | null): string {
+  if (!sec || sec <= 0) return '—'
+  const s = Math.round(sec)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function pillText(item: CalendarItem): string {
+  const dist = item.distance_km != null && item.distance_km > 0 ? `${item.distance_km.toFixed(1)}km` : ''
+  const rawName = (item.name || item.label || '').trim()
+  const title = dist || (rawName.length > 7 ? `${rawName.slice(0, 7)}…` : rawName)
+  const minText = fmtMinutes(item.duration_sec)
+  return minText ? `${title} · ${minText}` : title
+}
+
 export default function TrainingPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const ym = params.get('ym') ?? currentYm()
   const type = params.get('type') ?? 'all'
+  const view = params.get('view') === 'list' ? 'list' : 'calendar'
   const { data, isLoading, isError } = useTrainingCalendar(ym, type)
   const today = todayISO()
 
@@ -49,16 +74,67 @@ export default function TrainingPage() {
     return [...Array.from({ length: lead }, () => null), ...(data.days ?? [])]
   }, [data, ym])
 
+  const monthStats = useMemo(() => {
+    const allItems: { date: string; item: CalendarItem }[] = []
+    let totalSec = 0
+    let runKm = 0
+    let strengthCount = 0
+    for (const d of data?.days ?? []) {
+      for (const item of d.items ?? []) {
+        allItems.push({ date: d.date, item })
+        totalSec += item.duration_sec ?? 0
+        if (item.type === 'running' && item.distance_km) runKm += item.distance_km
+        if (item.type === 'strength_training' || item.template === 'strength') strengthCount += 1
+      }
+    }
+    return {
+      totalCount: allItems.length,
+      totalHours: totalSec / 3600,
+      runKm,
+      strengthCount,
+      list: allItems.reverse(),
+    }
+  }, [data])
+
   const [year, month] = ym.split('-').map(Number)
 
   return (
-    <div className="mx-auto px-4 sm:px-6" style={{ maxWidth: 'var(--hs-content-max)' }}>
-      <div className="mb-4">
-        <h1 className="hs-section-title">运动训练</h1>
-        <p className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-          按 Garmin 实际训练日期查看历史训练。点日期或运动标识进入单次详情。
-        </p>
+    <div className="mx-auto space-y-[var(--hs-gap)] px-4 sm:px-6" style={{ maxWidth: 'var(--hs-content-max)' }}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[var(--hs-fs-h1)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+            运动训练
+          </h1>
+          <p className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
+            按 Garmin 实际训练日期查看历史训练；点击单次训练进入心率、配速分段与肌群详情。
+          </p>
+        </div>
+        <div className="flex items-center gap-1 rounded-[var(--hs-r-sm)] border p-1" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}>
+          <button
+            type="button"
+            className={`hs-btn ${view === 'calendar' ? 'hs-btn-active' : 'border-transparent'}`}
+            onClick={() => setParam({ view: 'calendar' })}
+          >
+            月历视图
+          </button>
+          <button
+            type="button"
+            className={`hs-btn ${view === 'list' ? 'hs-btn-active' : 'border-transparent'}`}
+            onClick={() => setParam({ view: 'list' })}
+          >
+            列表视图
+          </button>
+        </div>
       </div>
+
+      {data && (
+        <div className="grid grid-cols-2 gap-[var(--hs-gap-sm)] sm:grid-cols-4">
+          <Metric label="本月训练次数" value={monthStats.totalCount} unit="次" size="md" />
+          <Metric label="累计运动时长" value={monthStats.totalHours.toFixed(1)} unit="小时" size="md" />
+          <Metric label="累计跑步距离" value={monthStats.runKm.toFixed(1)} unit="km" size="md" />
+          <Metric label="力量训练" value={monthStats.strengthCount} unit="次" size="md" />
+        </div>
+      )}
 
       <div className="hs-card space-y-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -88,7 +164,7 @@ export default function TrainingPage() {
             onChange={(e) => e.target.value && setParam({ ym: e.target.value })}
             aria-label="选择年月"
           />
-          <span className="text-[var(--hs-fs-small)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+          <span className="text-[var(--hs-fs-small)] font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
             {year} 年 {month} 月
           </span>
           <div className="ml-auto flex items-center gap-2">
@@ -118,63 +194,127 @@ export default function TrainingPage() {
         )}
         {isLoading && <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>加载中…</p>}
 
-        <div className="grid grid-cols-7 gap-1.5">
-          {WEEK_HEAD.map((w) => (
-            <div key={w} className="hs-label py-1 text-center">
-              {w}
-            </div>
-          ))}
-          {cells.map((day, i) => {
-            if (!day) return <div key={`e${i}`} />
-            const items = day.items ?? []
-            const future = day.date > today
-            const clickable = !future && items.length > 0
-            return (
-              <div
-                key={day.date}
-                className="min-h-[78px] rounded-[var(--hs-r-sm)] border p-1.5"
-                style={{
-                  borderColor: day.date === today ? 'var(--hs-accent)' : 'var(--hs-border)',
-                  background: clickable ? 'var(--hs-surface)' : 'var(--hs-surface-2)',
-                  cursor: clickable ? 'pointer' : 'default',
-                }}
-                onClick={clickable ? () => goDetail(day.date, 1) : undefined}
-              >
-                <button
-                  type="button"
-                  disabled={!clickable}
-                  className="text-[var(--hs-fs-micro)] font-semibold"
-                  style={{ color: future ? 'var(--hs-ink-4)' : 'var(--hs-ink)' }}
-                  aria-label={`${day.date}，${items.length} 次训练`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (clickable) goDetail(day.date, 1)
-                  }}
-                >
-                  {Number(day.date.slice(8))}
-                </button>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {items.map((item) => (
-                    <button
-                      key={item.activity_id}
-                      type="button"
-                      className="rounded-full border px-1 text-[13px] leading-5 transition hover:brightness-95"
-                      style={{ borderColor: item.color, background: `${item.color}14` }}
-                      title={item.label}
-                      aria-label={`${item.label}：查看第 ${item.seq} 次训练`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        goDetail(day.date, item.seq)
-                      }}
-                    >
-                      {item.emoji}
-                    </button>
-                  ))}
-                </div>
+        {view === 'calendar' ? (
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEK_HEAD.map((w) => (
+              <div key={w} className="hs-label py-1 text-center">
+                {w}
               </div>
-            )
-          })}
-        </div>
+            ))}
+            {cells.map((day, i) => {
+              if (!day) return <div key={`e${i}`} />
+              const items = day.items ?? []
+              const future = day.date > today
+              const clickable = !future && items.length > 0
+              return (
+                <div
+                  key={day.date}
+                  className="min-h-[88px] rounded-[var(--hs-r-sm)] border p-1.5"
+                  style={{
+                    borderColor: day.date === today ? 'var(--hs-accent)' : 'var(--hs-border)',
+                    background: clickable ? 'var(--hs-surface)' : 'var(--hs-surface-2)',
+                    cursor: clickable ? 'pointer' : 'default',
+                  }}
+                  onClick={clickable ? () => goDetail(day.date, 1) : undefined}
+                >
+                  <button
+                    type="button"
+                    disabled={!clickable}
+                    className="text-[var(--hs-fs-micro)] font-semibold tabular-nums"
+                    style={{ color: future ? 'var(--hs-ink-4)' : 'var(--hs-ink)' }}
+                    aria-label={`${day.date}，${items.length} 次训练`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (clickable) goDetail(day.date, 1)
+                    }}
+                  >
+                    {Number(day.date.slice(8))}
+                  </button>
+                  <div className="mt-1 flex flex-col gap-1">
+                    {items.map((item) => (
+                      <button
+                        key={item.activity_id}
+                        type="button"
+                        className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight transition hover:brightness-95"
+                        style={{
+                          borderColor: item.color,
+                          background: `${item.color}14`,
+                          color: 'var(--hs-ink)',
+                        }}
+                        title={`${item.name || item.label}${item.distance_km ? ` · ${item.distance_km}km` : ''}${item.duration_sec ? ` · ${fmtDurationClock(item.duration_sec)}` : ''}`}
+                        aria-label={`${item.label}：查看第 ${item.seq} 次训练`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          goDetail(day.date, item.seq)
+                        }}
+                      >
+                        <span className="shrink-0">{item.emoji}</span>
+                        <span className="hidden truncate tabular-nums sm:inline">{pillText(item)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : monthStats.list.length === 0 ? (
+          <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
+            该月暂无匹配的训练记录。
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[var(--hs-fs-small)]">
+              <thead>
+                <tr style={{ color: 'var(--hs-ink-4)', borderBottom: '1px solid var(--hs-border)' }}>
+                  <th className="py-2 pr-3 whitespace-nowrap font-semibold">日期 / 时间</th>
+                  <th className="py-2 pr-3 whitespace-nowrap font-semibold">类型</th>
+                  <th className="py-2 pr-3 font-semibold">训练名称</th>
+                  <th className="py-2 pr-3 whitespace-nowrap font-semibold">时长</th>
+                  <th className="py-2 pr-3 whitespace-nowrap font-semibold">距离</th>
+                  <th className="py-2 pr-3 whitespace-nowrap font-semibold">均心率</th>
+                  <th className="py-2 whitespace-nowrap text-right font-semibold">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthStats.list.map(({ date, item }) => (
+                  <tr
+                    key={item.activity_id}
+                    className="cursor-pointer border-b transition hover:bg-[var(--hs-surface-2)]"
+                    style={{ borderColor: 'var(--hs-border)' }}
+                    onClick={() => goDetail(date, item.seq)}
+                  >
+                    <td className="py-2 pr-3 whitespace-nowrap tabular-nums" style={{ color: 'var(--hs-ink-2)' }}>
+                      {date} {item.start_time || ''}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      <span
+                        className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[var(--hs-fs-micro)] font-medium"
+                        style={{ borderColor: item.color, background: `${item.color}14`, color: 'var(--hs-ink)' }}
+                      >
+                        {item.emoji} {item.label}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                      {item.name || item.label}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+                      {fmtDurationClock(item.duration_sec)}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+                      {item.distance_km != null && item.distance_km > 0 ? `${item.distance_km.toFixed(2)} km` : '—'}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+                      {item.avg_hr != null ? `${Math.round(item.avg_hr)} bpm` : '—'}
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-right text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-accent-ink)' }}>
+                      查看详情 →
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   )

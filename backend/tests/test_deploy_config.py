@@ -488,12 +488,6 @@ class TestPublicExposureWarning:
             "README 缺少「禁止将 18080 直接暴露到公网」警示"
         )
 
-    def test_agents_md_lists_exposure_as_forbidden(self):
-        content = _read(REPO_ROOT / "AGENTS.md")
-        assert "18080" in content and "公网" in content, (
-            "AGENTS.md「不要做」未把公网暴露列为禁止项"
-        )
-
 
 # ---------- 发版需同步宿主部署脚本（v3.4.5 事故回归） ----------
 

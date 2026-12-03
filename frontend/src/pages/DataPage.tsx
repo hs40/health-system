@@ -10,6 +10,7 @@ import { addDays, todayISO } from '../lib/date'
 interface MetricDef {
   series: string // /api/data/series 的指标名
   baseline?: string // /api/data/baseline 的指标名（若有）
+  group: 'recovery' | 'sleep' | 'body'
   label: string
   unit: string
   scale?: number // 展示缩放（如睡眠秒 → 小时）
@@ -17,34 +18,42 @@ interface MetricDef {
   garminHrvBand?: boolean // 用 Garmin 自带 HRV 基线带代替自算阈值（E24）
 }
 
+const METRIC_GROUPS: { key: MetricDef['group']; label: string }[] = [
+  { key: 'recovery', label: '恢复体征' },
+  { key: 'sleep', label: '睡眠' },
+  { key: 'body', label: '身体与活动' },
+]
+
 const METRICS: MetricDef[] = [
-  { series: 'restingHeartRate', baseline: 'resting_heart_rate', label: '静息心率', unit: 'bpm' },
+  { series: 'restingHeartRate', baseline: 'resting_heart_rate', group: 'recovery', label: '静息心率', unit: 'bpm' },
   {
     series: 'hrvLastNightAvg',
     baseline: 'hrv_last_night_avg',
+    group: 'recovery',
     label: 'HRV（夜均）',
     unit: 'ms',
     garminHrvBand: true,
   },
+  // 晨起电量 = bodyBatteryAtWakeTime（醒时值）。
+  // 注意：bodyBatteryWake 是「同步时刻残值」（傍晚任务读到当天已耗尽），
+  // 近 60 天中位数仅 5，绝不能当晨起值展示（2026-10-22 修正）。
+  { series: 'bodyBatteryMorning', group: 'recovery', label: '身体电量（晨起）', unit: '' },
+  { series: 'bodyBatteryWake', group: 'recovery', label: '身体电量（同步时刻）', unit: '' },
   {
     series: 'sleepDurationSec',
     baseline: 'sleep_duration_sec',
+    group: 'sleep',
     label: '睡眠时长',
     unit: 'h',
     scale: 1 / 3600,
     digits: 1,
   },
-  // 晨起电量 = bodyBatteryAtWakeTime（醒时值）。
-  // 注意：bodyBatteryWake 是「同步时刻残值」（傍晚任务读到当天已耗尽），
-  // 近 60 天中位数仅 5，绝不能当晨起值展示（2026-10-22 修正）。
-  { series: 'bodyBatteryMorning', label: '身体电量（晨起）', unit: '' },
-  { series: 'sleepScore', label: '睡眠得分', unit: '分' },
-  { series: 'bodyBatteryWake', label: '身体电量（同步时刻）', unit: '' },
-  { series: 'steps', label: '步数', unit: '步' },
-  { series: 'activeCalories', label: '活动消耗', unit: 'kcal' },
-  { series: 'weightKg', label: '体重', unit: 'kg', digits: 1 },
-  { series: 'spo2Avg', label: '血氧饱和度', unit: '%' },
-  { series: 'respirationAvg', label: '呼吸率', unit: '次/分' },
+  { series: 'sleepScore', group: 'sleep', label: '睡眠得分', unit: '分' },
+  { series: 'weightKg', group: 'body', label: '体重', unit: 'kg', digits: 1 },
+  { series: 'steps', group: 'body', label: '步数', unit: '步' },
+  { series: 'activeCalories', group: 'body', label: '活动消耗', unit: 'kcal' },
+  { series: 'spo2Avg', group: 'body', label: '血氧饱和度', unit: '%' },
+  { series: 'respirationAvg', group: 'body', label: '呼吸率', unit: '次/分' },
 ]
 
 /** 基线口径文案（E23/E24）：窗口 0 = 全历史；阈值类型由 metric 决定。 */
@@ -195,7 +204,7 @@ export default function DataPage() {
               silent: true,
               symbol: 'none',
               lineStyle: { type: 'dashed', color: '#b7590a' },
-              label: { formatter: '{b}', fontSize: 10, color: '#b7590a', position: 'insideEndTop' },
+              label: { formatter: '{b}', fontSize: 10, color: '#b7590a', position: 'insideStartTop' },
               data: markLines,
             }
           : undefined,
@@ -216,18 +225,6 @@ export default function DataPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={metricKey}
-            onChange={(e) => setMetricKey(e.target.value)}
-            className="hs-input"
-            aria-label="选择指标"
-          >
-            {METRICS.map((m) => (
-              <option key={m.series} value={m.series}>
-                {m.label}
-              </option>
-            ))}
-          </select>
           <label className="hs-label" htmlFor="data-from">
             从
           </label>
@@ -253,21 +250,58 @@ export default function DataPage() {
               { label: '近 7 天', days: 6 },
               { label: '近 30 天', days: 29 },
               { label: '近 90 天', days: 89 },
-            ].map((r) => (
-              <button
-                key={r.days}
-                className="hs-btn"
-                onClick={() => {
-                  setFrom(addDays(todayISO(), -r.days))
-                  setTo(todayISO())
-                }}
-              >
-                {r.label}
-              </button>
-            ))}
+            ].map((r) => {
+              const today = todayISO()
+              const active = to === today && from === addDays(today, -r.days)
+              return (
+                <button
+                  key={r.days}
+                  className={`hs-btn ${active ? 'hs-btn-active' : ''}`}
+                  onClick={() => {
+                    setFrom(addDays(today, -r.days))
+                    setTo(today)
+                  }}
+                >
+                  {r.label}
+                </button>
+              )
+            })}
           </div>
         </div>
       </header>
+
+      <div
+        className="hs-card space-y-2.5 !py-3.5"
+        aria-label="指标分类选择"
+      >
+        {METRIC_GROUPS.map((g) => (
+          <div key={g.key} className="flex flex-wrap items-center gap-1.5">
+            <span className="w-20 shrink-0 text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-4)' }}>
+              {g.label}
+            </span>
+            {METRICS.filter((m) => m.group === g.key).map((m) => {
+              const active = m.series === metricKey
+              return (
+                <button
+                  key={m.series}
+                  type="button"
+                  onClick={() => setMetricKey(m.series)}
+                  className={`rounded-[var(--hs-r-sm)] border px-2.5 py-1 text-[var(--hs-fs-small)] font-medium transition ${
+                    active ? 'hs-btn-active' : 'hover:bg-[var(--hs-surface-2)]'
+                  }`}
+                  style={
+                    active
+                      ? undefined
+                      : { borderColor: 'var(--hs-border)', background: 'var(--hs-surface)', color: 'var(--hs-ink-2)' }
+                  }
+                >
+                  {m.label}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </div>
 
       {series.isLoading && <div className="hs-card hs-skeleton h-32" />}
 
@@ -295,7 +329,7 @@ export default function DataPage() {
 
       {stats && (
         <>
-          <div className="grid gap-[var(--hs-gap-sm)] sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-[var(--hs-gap-sm)] sm:grid-cols-5">
             <Metric label="最新" value={`${stats.latest.toFixed(digits)}`} unit={def.unit} size="md" />
             <Metric label="均值" value={`${stats.avg.toFixed(digits)}`} unit={def.unit} size="md" />
             <Metric label="中位数" value={`${stats.median.toFixed(digits)}`} unit={def.unit} size="md" />

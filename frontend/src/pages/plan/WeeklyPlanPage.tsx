@@ -251,7 +251,7 @@ export default function WeeklyPlanPage() {
 
   return (
     <Page>
-      <div className="space-y-[var(--hs-gap)] pb-24">
+      <div className="space-y-[var(--hs-gap)] pb-36">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
             <h1 className="text-[var(--hs-fs-h1)] font-bold tracking-tight" style={{ color: 'var(--hs-ink)' }}>
@@ -332,7 +332,7 @@ export default function WeeklyPlanPage() {
 
               {/* —— 第二行：七张训练卡片（可拖动互换）—— */}
               <div
-                className="mt-2 grid items-start"
+                className="mt-2 grid items-stretch"
                 style={{
                   gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
                   gap: 'var(--hs-gap-sm)',
@@ -368,9 +368,9 @@ export default function WeeklyPlanPage() {
                     七列各约 95px，处方文字在单列内会严重折行，故跨列展示。 */}
                 {expandedIdx >= 0 && expandedSession && (
                   <div
-                    className="rounded-[var(--hs-r-sm)] border p-2.5 text-[var(--hs-fs-small)]"
+                    className="rounded-[var(--hs-r-sm)] border p-3.5 text-[var(--hs-fs-small)]"
                     style={{
-                      gridColumn: `${expandedIdx + 1} / -1`,
+                      gridColumn: '1 / -1',
                       borderColor: 'var(--hs-accent)',
                       background: 'var(--hs-accent-soft)',
                     }}

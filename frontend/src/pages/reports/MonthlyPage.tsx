@@ -19,7 +19,7 @@ import { DateNav } from '../../components/ui/DateNav'
 import { TierNav } from '../../components/ui/TierNav'
 import { PointPopover, type PointDetail } from '../../components/ui/PointPopover'
 import type { ChartPoint } from '../../components/ui/Chart'
-import { ACWR_STATE_LABEL, GoalProgressGrid, LoadAcwrChart, TrendLine } from '../../components/reports/shared'
+import { ACWR_STATE_LABEL, GoalProgressGrid, LoadAcwrChart, MultiRecoveryChart } from '../../components/reports/shared'
 
 function monthBounds(month: string): { start: string; end: string } {
   const [y, m] = month.split('-').map(Number)
@@ -52,6 +52,16 @@ export default function MonthlyPage() {
     queryFn: () => api.get(`/api/data/series?metric=restingHeartRate&from=${start}&to=${end}`),
     retry: false,
   })
+  const hrvSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'hrvLastNightAvg', start, end],
+    queryFn: () => api.get(`/api/data/series?metric=hrvLastNightAvg&from=${start}&to=${end}`),
+    retry: false,
+  })
+  const sleepSeries = useQuery<{ metric: string; points: { date: string; value: number }[] }>({
+    queryKey: ['series', 'sleepDurationSec', start, end],
+    queryFn: () => api.get(`/api/data/series?metric=sleepDurationSec&from=${start}&to=${end}`),
+    retry: false,
+  })
 
   const generate = useMutation<MonthlyReport, ApiError>({
     mutationFn: () => api.post(`/api/reports/monthly/generate?month=${month}`, {}),
@@ -77,6 +87,18 @@ export default function MonthlyPage() {
   const rhrPoints = useMemo(
     () => (rhrSeries.data?.points ?? []).map((p) => ({ date: p.date, value: p.value })),
     [rhrSeries.data],
+  )
+  const hrvPoints = useMemo(
+    () => (hrvSeries.data?.points ?? []).map((p) => ({ date: p.date, value: p.value })),
+    [hrvSeries.data],
+  )
+  const sleepPoints = useMemo(
+    () =>
+      (sleepSeries.data?.points ?? []).map((p) => ({
+        date: p.date,
+        value: p.value !== null ? Math.round((p.value / 3600) * 10) / 10 : null,
+      })),
+    [sleepSeries.data],
   )
 
   const onPoint = (p: ChartPoint) => {
@@ -150,15 +172,20 @@ export default function MonthlyPage() {
                   {month} 月：综合负荷 {numOrNull(review['load_total']) ?? 0} 分，
                   {numOrNull(review['days_with_data']) ?? 0} 天有数据，
                   计划依从率 {r.adherence != null ? `${Math.round(r.adherence * 100)}%` : '—'}
-                  （较上月{' '}
-                  <Delta
-                    value={
-                      deltaMonth['adherence'] != null ? Math.round(deltaMonth['adherence'] * 100) : null
-                    }
-                    unit="pp"
-                    goodDirection="up"
-                  />
-                  ）。
+                  {deltaMonth['adherence'] != null ? (
+                    <>
+                      （较上月{' '}
+                      <Delta
+                        value={Math.round(deltaMonth['adherence'] * 100)}
+                        unit="pp"
+                        goodDirection="up"
+                      />
+                      ）
+                    </>
+                  ) : (
+                    '（无上月对比基线）'
+                  )}
+                  。
                 </p>
 
                 <div className="hs-divider" />
@@ -218,7 +245,18 @@ export default function MonthlyPage() {
                     size="sm"
                   />
                 </div>
-                <TrendLine points={rhrPoints} unit="bpm" label="静息心率" color="#c0271f" />
+                <MultiRecoveryChart
+                  rhr={rhrPoints}
+                  hrv={hrvPoints}
+                  secondary={{
+                    label: '睡眠时长',
+                    unit: 'h',
+                    color: '#1f5eff',
+                    points: sleepPoints,
+                    min: 0,
+                    max: 11,
+                  }}
+                />
               </Section>
 
               <Section id="mo-perf" title="运动表现与数据可比性">
@@ -229,7 +267,6 @@ export default function MonthlyPage() {
                       label={`${sportLabel(k) ?? k} 专项负荷`}
                       value={v}
                       unit="分"
-                      hint="跨类型相加前需验证可比性"
                       size="sm"
                     />
                   ))}

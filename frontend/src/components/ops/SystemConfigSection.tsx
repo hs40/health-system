@@ -242,7 +242,7 @@ export function SystemConfigSection() {
               </Chip>
             </div>
             <p className="text-xs hs-text-3">
-              教练引擎、12 周滚动规划与每日调课均只读取本地群晖数据库，不依赖 Tredict；默认不自动排入手表日历（auto_upload={String(d.auto_upload_daily_plan)}）。
+              教练引擎、12 周滚动规划与每日调课均只读取本地群晖数据库，不依赖 Tredict；确认周计划后按需同步至 Garmin 训练库（不自动排入手表日历）。
             </p>
           </div>
 

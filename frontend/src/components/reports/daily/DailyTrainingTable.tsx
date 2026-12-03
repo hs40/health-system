@@ -14,6 +14,15 @@ const HEADERS = ['运动类型', '训练内容', '时长', '负荷', '完成度'
 
 const cell = 'border-b px-2 py-1.5'
 
+const COMPLETION_LABEL: Record<string, string> = {
+  completed: '已完成',
+  adjustedCompleted: '调整后完成',
+  partial: '部分完成',
+  missed: '未完成',
+  substituted: '替代完成',
+  unplanned: '计划外训练',
+}
+
 function durationLabel(a: Record<string, unknown>): string {
   if (numOrNull(a['duration_sec'])) return hhmm(a['duration_sec'])
   if (numOrNull(a['duration_min'])) return `${a['duration_min']} 分钟`
@@ -66,15 +75,18 @@ export function DailyTrainingTable({ report }: { report: DailyReport }) {
                   {durationLabel(a)}
                 </td>
                 <td
-                  className={`${cell} font-semibold`}
+                  className={`${cell} font-semibold tabular-nums`}
                   style={{ borderColor: 'var(--hs-border)' }}
                 >
-                  {a['load'] !== undefined ? String(Math.round(Number(a['load']))) : '—'}
+                  {a['load'] !== undefined && a['load'] !== null && Number.isFinite(Number(a['load']))
+                    ? Number(a['load']).toFixed(1)
+                    : '—'}
                 </td>
                 <td className={cell} style={{ borderColor: 'var(--hs-border)' }}>
-                  {a['completion'] !== undefined
-                    ? String(a['completion'])
-                    : String(a['status'] ?? '—')}
+                  {(() => {
+                    const raw = a['completion'] !== undefined ? String(a['completion']) : a['status'] !== undefined ? String(a['status']) : ''
+                    return raw ? (COMPLETION_LABEL[raw] ?? raw) : '—'
+                  })()}
                 </td>
               </tr>
             )

@@ -50,7 +50,7 @@ export function DayCard({
   const session = day.session as FullSession | null | undefined
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex h-full min-w-0 flex-col gap-1">
       <div
         draggable={Boolean(session)}
         onDragStart={(e) => {
@@ -71,7 +71,7 @@ export function DayCard({
         }}
         onClick={() => onClick(day.date)}
         className={[
-          'select-none overflow-hidden rounded-[var(--hs-r)] border p-2.5 transition-all duration-200',
+          'flex h-full flex-col justify-between select-none overflow-hidden rounded-[var(--hs-r)] border p-2.5 transition-all duration-200',
           isDragging ? 'hs-dragging' : '',
           isDragOver ? 'hs-drag-over' : '',
           session ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
@@ -84,7 +84,7 @@ export function DayCard({
               : 'var(--hs-border)',
           background: session ? 'var(--hs-surface)' : 'var(--hs-surface-2)',
           boxShadow: isOpen ? '0 2px 12px -6px rgba(31,94,255,.5)' : undefined,
-          minHeight: 132,
+          minHeight: 148,
         }}
         title={session ? '拖动可与其他日期互换；点击展开处方' : '休息日'}
       >
