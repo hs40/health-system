@@ -33,6 +33,7 @@ from app.domain.coach_rules import (
 )
 from app.domain.dates import week_start as _week_start_of
 from app.domain.environment_rules import evaluate_environment
+from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.load.acwr import load_metrics_on
 from app.domain.plan_rules import valid_zone as _valid_zone
 from app.domain.plan_transformer import build_fallback_rationale, transform_session_fallback
@@ -62,7 +63,7 @@ _SPORTS = {s.value: s for s in Sport}
 _DAILY_COACH_SYSTEM = (
     "你是严谨且耐心的个人耐力与力量运动教练。必须严格遵守规则引擎给出的"
     "调课结论与安全护栏（allowed_sports / max_hr_zone / max_duration_min），"
-    "绝不超越安全上限。输出必须是合法 JSON 对象。"
+    f"绝不超越安全上限。{NO_EQUIPMENT_CARDIO_PROMPT_HINT} 输出必须是合法 JSON 对象。"
 )
 
 

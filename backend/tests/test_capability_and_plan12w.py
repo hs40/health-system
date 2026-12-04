@@ -214,14 +214,17 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
         assert "缺练" in (plan.weeks[0].adaptation_note or "")
         assert plan.capability_ref is not None
 
-        # W1 与 W2 精细周计划均已落库且严格尊重夜班约束、无硬阻断
+        # W1 与 W2 精细周计划均已落库；夜班当日（Day 0）不强休，下夜班次日避开高强度、无硬阻断
         w1 = latest_weekly_plan(sess, monday)
         w2 = latest_weekly_plan(sess, monday + dt.timedelta(days=7))
         assert w1 is not None and w2 is not None
         assert len(w1.days) == 7
         night_day = next(d for d in w1.days if d.date == night1)
         assert night_day.is_night_shift is True
-        assert night_day.session is None
+        assert night_day.session is not None
+        post_night_day = next(d for d in w1.days if d.date == night1 + dt.timedelta(days=1))
+        if post_night_day.session is not None:
+            assert post_night_day.session.target_hr_zone in ("Z1", "Z2", None)
         assert not has_hard_block(check_plan(w1.days, goal_weights=plan.goal_weights))
         # 验证训练时长均在 40-60min 之间
         for d in w1.days:
@@ -230,7 +233,7 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
 
 
 def test_plan12w_3_run_3_strength_1_mobility_and_shift_variants(tmp_path):
-    """验证常规周 3跑+3力+1休息日柔韧、1夜班周 3跑+3力、2夜班周 3跑+2力、减量周 2跑+2力+1柔韧。"""
+    """验证常规周/夜班周（Day0 不强休）3跑+3力+1休息日柔韧、减量周 2跑+2力+1柔韧。"""
     from app.domain.plan12w_templates import build_week_days_template
     from app.domain.training_profile import DEFAULT_GOAL_WEIGHTS
 
@@ -247,18 +250,18 @@ def test_plan12w_3_run_3_strength_1_mobility_and_shift_variants(tmp_path):
     assert _counts(d0) == (3, 3, 1)
     assert not has_hard_block(check_plan(d0, goal_weights=DEFAULT_GOAL_WEIGHTS))
 
-    # 1 夜班周：夜班休息，其余 6 天保 3跑+3力，无硬阻断
+    # 1 夜班周：Day 0 不强休，仍保持 3跑+3力+1柔韧，下夜班次日避开高强度，无硬阻断
     d1 = build_week_days_template(
         monday, phase="build", night_shift_days={"2026-12-02"}, sessions_target=6
     )
-    assert _counts(d1) == (3, 3, 0)
+    assert _counts(d1) == (3, 3, 1)
     assert not has_hard_block(check_plan(d1, goal_weights=DEFAULT_GOAL_WEIGHTS))
 
-    # 2 夜班周：夜班全休息，保 3跑+2力
+    # 2 夜班周：Day 0 不强休，同样保持 3跑+3力+1柔韧，且两个下夜班次日均无 Z3+ 课
     d2 = build_week_days_template(
         monday, phase="peak", night_shift_days={"2026-12-01", "2026-12-04"}, sessions_target=6
     )
-    assert _counts(d2) == (3, 2, 0)
+    assert _counts(d2) == (3, 3, 1)
     assert not has_hard_block(check_plan(d2, goal_weights=DEFAULT_GOAL_WEIGHTS))
 
     # 减量评估周：2跑+2力+1柔韧

@@ -122,8 +122,8 @@ export default function WeeklyPage() {
     const out: { label: string; tone: 'p1' | 'p2' | 'p3' | 'p4' }[] = []
     const rest = numOrNull(review['rest_days'])
     const reduce = numOrNull(review['reduce_days'])
-    if (rest) out.push({ label: `P1 休息 ${rest} 天`, tone: 'p1' })
-    if (reduce) out.push({ label: `P2 减量 ${reduce} 天`, tone: 'p2' })
+    if (rest) out.push({ label: `休息 ${rest} 天`, tone: 'p1' })
+    if (reduce) out.push({ label: `降级 ${reduce} 天`, tone: 'p2' })
     if (numOrNull(review['assessed_days'])) out.push({ label: `已评估 ${review['assessed_days']} 天`, tone: 'p4' })
     return out
   }, [review])

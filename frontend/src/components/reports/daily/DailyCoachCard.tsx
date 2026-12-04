@@ -22,11 +22,11 @@ const DECISION_META: Record<
   string,
   { label: string; tone: 'p1' | 'p2' | 'p3' | 'p4' | 'accent' | 'neutral' }
 > = {
-  rest: { label: '强制休息', tone: 'p1' },
-  downgrade: { label: '降级恢复', tone: 'p2' },
-  maintain: { label: '维持计划', tone: 'p4' },
-  upgrade: { label: '适度升级', tone: 'p3' },
-  makeup: { label: '缺课补齐', tone: 'accent' },
+  rest: { label: '休息', tone: 'p1' },
+  downgrade: { label: '降级', tone: 'p2' },
+  maintain: { label: '维持', tone: 'p4' },
+  upgrade: { label: '进阶', tone: 'p3' },
+  makeup: { label: '进阶补课', tone: 'accent' },
   indoor_swap: { label: '室内替代', tone: 'p2' },
 }
 
@@ -44,7 +44,28 @@ const SPORT_CHOICES = [
   { value: 'indoorCardio', label: '室内有氧' },
 ] as const
 
-const ZONE_CHOICES = ['', 'Z1', 'Z2', 'Z3', 'Z4', 'Z5'] as const
+const ZONE_LABELS: Record<string, string> = {
+  Z1: '热身恢复',
+  Z2: '轻松有氧',
+  Z3: '有氧节奏',
+  Z4: '阈值强度',
+  Z5: '极限强度',
+}
+
+function zoneLabel(z?: string | number | null): string {
+  if (z == null || z === '') return ''
+  const key = typeof z === 'number' ? `Z${z}` : String(z).toUpperCase()
+  return ZONE_LABELS[key] ?? key
+}
+
+const ZONE_CHOICES = [
+  { value: '', label: '不限定' },
+  { value: 'Z1', label: '热身恢复' },
+  { value: 'Z2', label: '轻松有氧' },
+  { value: 'Z3', label: '有氧节奏' },
+  { value: 'Z4', label: '阈值强度' },
+  { value: 'Z5', label: '极限强度' },
+] as const
 
 function readinessTone(score?: number | null): 'p1' | 'p2' | 'accent' | 'p4' | 'neutral' {
   if (score == null) return 'neutral'
@@ -66,7 +87,7 @@ function formatStep(st: Record<string, unknown>): string {
   if (st['hr_low'] && st['hr_high']) {
     parts.push(`${st['hr_low']}–${st['hr_high']} bpm`)
   } else if (st['hr_zone']) {
-    parts.push(`Z${st['hr_zone']}`)
+    parts.push(zoneLabel(st['hr_zone'] as number))
   }
   return parts.join(' · ') || '—'
 }
@@ -108,7 +129,7 @@ function SessionPreview({
           </div>
           <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
             {session.duration_min ? `时长 ${session.duration_min} min` : '时长按步执行'}
-            {session.target_hr_zone ? ` · 目标 ${session.target_hr_zone}` : ''}
+            {session.target_hr_zone ? ` · 目标 ${zoneLabel(session.target_hr_zone)}` : ''}
             {session.distance_m ? ` · ${session.distance_m} m` : ''}
           </div>
           {[...(session.warmup ?? []), ...(session.main ?? []), ...(session.cooldown ?? [])].length >
@@ -425,8 +446,8 @@ export function DailyCoachCard({
                   onChange={(e) => setEditZone(e.target.value)}
                 >
                   {ZONE_CHOICES.map((z) => (
-                    <option key={z || 'none'} value={z}>
-                      {z || '不限定'}
+                    <option key={z.value || 'none'} value={z.value}>
+                      {z.label}
                     </option>
                   ))}
                 </select>

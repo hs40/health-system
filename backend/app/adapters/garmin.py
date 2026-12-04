@@ -85,10 +85,14 @@ _STANDARDIZE_SOURCES: tuple[str, ...] = (
     "weight",
 )
 
-# 23:00 容器内 5 天滚动健康刷新目标集（与 ``_STANDARDIZE_SOURCES`` 同源）：
-# 覆盖全部参与计算、前端趋势展示与 Tredict 健康上传的核心数据集（5 天 × 6 = 30 请求，
-# 避免全量 24 集 × 5 天 = 120 请求触发 Garmin 限流）。
-ROLLING_HEALTH_DATASETS: tuple[str, ...] = _STANDARDIZE_SOURCES
+# 23:00 容器内 5 天滚动健康刷新目标集（与 ``_STANDARDIZE_SOURCES`` 同源 + ``lifestyle_logging``）：
+# 覆盖全部参与计算、前端趋势展示、习惯打卡与 Tredict 健康上传的核心数据集
+# （2026-12-04 修复：07:30 日任务会把未打卡的空白 lifestyle_logging 模板永久冻结，
+# 纳入滚动刷新后可确保晚间/补记打卡自动覆盖旧模板）。
+ROLLING_HEALTH_DATASETS: tuple[str, ...] = (
+    *_STANDARDIZE_SOURCES,
+    "lifestyle_logging",
+)
 
 # 可选数据集：空载荷属**正常**（如休息日无活动 / 当天没称重 / 没打卡 / 无训练准备度），
 # 不计入 missing / 不判 partial。
@@ -468,6 +472,18 @@ class GarminAdapter:
                 try:
                     merged = _merge_activities(self.read_raw("activities", day), payload)
                     state, _ = self.refresh_raw("activities", day, merged)
+                except AppError as e:
+                    result.errors[dataset] = f"{type(e).__name__}: {e}"
+                    continue
+                if state in ("written", "superseded"):
+                    result.written.append(dataset)
+                else:
+                    result.skipped.append(dataset)
+            elif dataset == "lifestyle_logging":
+                # 习惯打卡多在白天/睡前补记，07:30 首次同步往往为空白模板；
+                # 走滚动窗口刷新，避免同日后续同步被 append-only 挡掉。
+                try:
+                    state, _ = self.refresh_raw("lifestyle_logging", day, payload)
                 except AppError as e:
                     result.errors[dataset] = f"{type(e).__name__}: {e}"
                     continue

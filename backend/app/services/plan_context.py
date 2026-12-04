@@ -68,7 +68,8 @@ def environment_context(session: Session, week_start: dt.date, settings: Setting
         f"- 长期优先级：{'>'.join(policy.long_term_priority)}\n"
         f"- 【硬性约束】{hard}\n"
         f"- 【建议】{advisory}\n"
-        "- 硬性约束优先于季节策略：雨雪或气温<5°C 必须安排室内训练。"
+        "- 硬性约束优先于季节策略：雨雪或气温<5°C 必须安排室内训练"
+        "（有氧请使用居家无器械徒手有氧循环，禁止单车/椭圆机/跑步机）。"
     )
 
 

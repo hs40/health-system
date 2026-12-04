@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import datetime as dt
 
+from app.domain import rule_registry as rr
 from app.domain.coach_rules import (
+    DECISION_LABELS_ZH,
     CoachDecision,
     CoachRuleInput,
     evaluate_daily_adjustment,
     validate_session_against_verdict,
 )
+from app.domain.indoor_cardio import (
+    FORBIDDEN_CARDIO_EQUIPMENT,
+    build_no_equipment_indoor_cardio,
+    has_forbidden_cardio_equipment,
+)
 from app.domain.load.acwr import load_metrics_on
 from app.domain.plan_transformer import build_fallback_rationale, transform_session_fallback
+from app.domain.prescription import to_garmin_workout
 from app.domain.training_profile import TrainingProfile
 from app.schemas.domain import StrengthSet, TrainingSession
 from app.schemas.enums import Sport
@@ -99,7 +107,7 @@ def test_downgrade_on_short_sleep_and_low_hrv():
     assert fallback.duration_min <= 30
     assert fallback.name.startswith("调整")
     rationale = build_fallback_rationale(verdict, _interval_run(), fallback)
-    assert "自动降级" in rationale
+    assert "【降级】" in rationale
 
 
 def test_upgrade_and_makeup_missed_session_when_well_recovered_and_low_acwr():
@@ -140,6 +148,46 @@ def test_upgrade_and_makeup_missed_session_when_well_recovered_and_low_acwr():
     assert fallback.name.startswith("调整")
 
 
+def test_night_shift_day0_does_not_force_rest_or_downgrade():
+    """夜班当天（Day 0）不强设休息或降级，仅在下夜班次日保护。"""
+    verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.6,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            is_night_shift_today=True,
+            is_night_shift_yesterday=False,
+            planned_session=_interval_run(),
+        )
+    )
+    assert verdict.decision is CoachDecision.MAINTAIN
+    assert verdict.night_shift_protected is False
+
+
+def test_coach_rules_thresholds_match_rule_registry():
+    """唯一阈值源验证：sleep_score=62 ≥ SLEEP_SCORE_LOW(60) 不应再触发睡眠降级。"""
+    verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.2,
+            sleep_score=62,
+            hrv_status="BALANCED",
+            body_battery_morning=70,
+            acwr=1.05,
+            planned_session=_easy_run(),
+        )
+    )
+    assert verdict.decision is CoachDecision.MAINTAIN
+    assert DECISION_LABELS_ZH[CoachDecision.REST] == "休息"
+    assert DECISION_LABELS_ZH[CoachDecision.DOWNGRADE] == "降级"
+    assert DECISION_LABELS_ZH[CoachDecision.MAINTAIN] == "维持"
+    assert DECISION_LABELS_ZH[CoachDecision.UPGRADE_MAKEUP] == "进阶"
+    assert rr.RULE_VERSION == "0.4.0"
+
+
 def test_night_shift_blocks_upgrade_and_downgrades_high_intensity():
     verdict = evaluate_daily_adjustment(
         CoachRuleInput(
@@ -174,9 +222,120 @@ def test_weather_swap_moves_running_indoors():
     )
     assert verdict.decision is CoachDecision.WEATHER_SWAP
     assert verdict.weather_swap is True
+    assert Sport.INDOOR_CARDIO.value in verdict.allowed_sports
     fallback = transform_session_fallback(D, _easy_run(), verdict)
     assert fallback is not None
-    assert fallback.sport in (Sport.STRENGTH, Sport.MOBILITY)
+    assert fallback.sport is Sport.INDOOR_CARDIO
+    assert fallback.upload_allowed is True
+    assert not has_forbidden_cardio_equipment(fallback)
+    ok, errs = validate_session_against_verdict(
+        fallback, verdict, TrainingProfile().dumbbell_weights_kg
+    )
+    assert ok is True, errs
+    workout = to_garmin_workout(fallback)
+    assert workout["sportType"]["sportTypeKey"] == "cardio_training"
+    assert workout["workoutSegments"][0]["workoutSteps"]
+
+
+def test_weather_swap_on_interval_run_and_downgrade_indoor_cardio():
+    prof = TrainingProfile()
+    verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.6,
+            sleep_score=82,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=_interval_run(),
+            weather_force_indoor=True,
+            weather_reason="低温 2℃",
+        )
+    )
+    assert verdict.decision is CoachDecision.WEATHER_SWAP
+    fallback = transform_session_fallback(D, _interval_run(), verdict, prof)
+    assert fallback is not None
+    assert fallback.sport is Sport.INDOOR_CARDIO
+    assert fallback.target_hr_zone == "Z3"
+    assert any(isinstance(s, dict) and s.get("repeat") for s in fallback.main)
+    assert not has_forbidden_cardio_equipment(fallback)
+    workout = to_garmin_workout(fallback)
+    w_steps = workout["workoutSegments"][0]["workoutSteps"]
+    assert any(st.get("type") == "RepeatGroupDTO" for st in w_steps)
+
+    # 降级 + 天气强制室内 → 切换为轻度无器械踏步有氧（无 repeat），并可通过护栏校验
+    down_verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=5.2,
+            sleep_score=55,
+            hrv_status="LOW",
+            body_battery_morning=50,
+            acwr=1.0,
+            planned_session=_interval_run(),
+            weather_force_indoor=True,
+            weather_reason="寒潮小雨 3℃",
+        )
+    )
+    assert down_verdict.decision is CoachDecision.DOWNGRADE
+    down_fallback = transform_session_fallback(D, _interval_run(), down_verdict, prof)
+    assert down_fallback is not None
+    assert down_fallback.sport is Sport.INDOOR_CARDIO
+    assert down_fallback.target_hr_zone == "Z2"
+    assert down_fallback.duration_min == 25
+    assert not any(isinstance(s, dict) and s.get("repeat") for s in down_fallback.main)
+    ok, errs = validate_session_against_verdict(
+        down_fallback, down_verdict, prof.dumbbell_weights_kg
+    )
+    assert ok is True, errs
+
+
+def test_no_equipment_indoor_cardio_templates_and_guardrails():
+    prof = TrainingProfile()
+    even_day = dt.date(2026, 12, 4)
+    odd_day = dt.date(2026, 12, 5)
+    s1 = build_no_equipment_indoor_cardio(
+        even_day, duration_min=40, profile=prof, target_zone="Z2"
+    )
+    s2 = build_no_equipment_indoor_cardio(
+        odd_day, duration_min=40, profile=prof, target_zone="Z2"
+    )
+    assert s1.name != s2.name
+    assert not has_forbidden_cardio_equipment(s1)
+    assert not has_forbidden_cardio_equipment(s2)
+
+    # 规则注册表的热身/主项名称不得包含单车/椭圆机/跑步机
+    warmup_txt = rr.PRESCRIPTION_WARMUP_NAMES["indoorCardio"]
+    main_txt = rr.PRESCRIPTION_MAIN_NAMES["indoorCardio"]
+    assert not any(kw in warmup_txt for kw in FORBIDDEN_CARDIO_EQUIPMENT)
+    assert not any(kw in main_txt for kw in FORBIDDEN_CARDIO_EQUIPMENT)
+
+    # 模型若擅自给出椭圆机/动感单车，必须被安全护栏拦截
+    verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=75,
+            acwr=1.05,
+            planned_session=_easy_run(),
+            weather_force_indoor=True,
+            weather_reason="小雨 3℃",
+        )
+    )
+    bad_cardio = TrainingSession(
+        id="s-bad-cardio",
+        date=D,
+        sport=Sport.INDOOR_CARDIO,
+        name="调整：室内椭圆机 40min",
+        target_hr_zone="Z2",
+        duration_min=40,
+        main=[{"name": "低阻力椭圆机有氧", "duration_sec": 1800, "hr_zone": 2}],
+    )
+    ok, errs = validate_session_against_verdict(bad_cardio, verdict, prof.dumbbell_weights_kg)
+    assert ok is False
+    assert any("椭圆机" in e for e in errs)
 
 
 def test_validate_session_rejects_out_of_bound_llm_output():

@@ -20,18 +20,18 @@ export function buildHeadline(d: DailyReport): Headline {
   const reasons: string[] = []
 
   if (p === 'P1') {
-    reasons.push('风险规则判定 P1：今日按恢复日模板执行，不生成常规训练')
+    reasons.push('恢复评估（休息）：今日按恢复日模板执行，不生成常规训练')
     // 触发原因（「哪条规则 + 实测值 vs 阈值」）：阈值观察期要看得到「为什么」
     if (d.risk?.reasons?.length) reasons.push(...d.risk.reasons)
     if (d.advisory?.length) reasons.push(...d.advisory)
-    return { verdict: '今日强制恢复', tone: 'risk', reasons }
+    return { verdict: '今日休息', tone: 'risk', reasons }
   }
   if (p === 'P2') {
-    reasons.push('风险规则判定 P2：正常训练降量执行')
+    reasons.push('恢复评估（降级）：正常训练降量执行')
     if (d.risk?.reasons?.length) reasons.push(...d.risk.reasons)
     if (d.risk?.volume_halved) reasons.push('训练容量已减半')
     if (d.risk?.intensity_reduced) reasons.push('训练强度已下调')
-    return { verdict: '今日减量训练', tone: 'warn', reasons }
+    return { verdict: '今日降级训练', tone: 'warn', reasons }
   }
   if (acwr !== null && acwr !== undefined) {
     if (acwr >= 1.5) {
@@ -51,6 +51,6 @@ export function buildHeadline(d: DailyReport): Headline {
   if (rhr !== null) reasons.push(`静息心率 ${rhr} bpm`)
   if (hrv !== null) reasons.push(`HRV 夜均 ${hrv} ms`)
   if (state === 'C') reasons.push('数据兜底模式，以上结论仅作参考')
-  if (p === 'P3') return { verdict: '状态良好，按进阶加量执行', tone: 'good', reasons }
-  return { verdict: '按计划维持训练', tone: 'good', reasons }
+  if (p === 'P3') return { verdict: '状态良好，今日进阶', tone: 'good', reasons }
+  return { verdict: '今日维持原计划', tone: 'good', reasons }
 }

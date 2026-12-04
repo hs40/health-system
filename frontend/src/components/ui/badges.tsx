@@ -43,10 +43,10 @@ export function Chip({
 }
 
 const PRIORITY: Record<PriorityLevel, { tone: Tone; label: string; sub: string }> = {
-  P1: { tone: 'p1', label: 'P1 强制休息', sub: '不生成常规计划、不上传' },
-  P2: { tone: 'p2', label: 'P2 减量', sub: '可生成但不上传' },
-  P3: { tone: 'p3', label: 'P3 进阶加量', sub: '按推荐幅度加量' },
-  P4: { tone: 'p4', label: 'P4 维持', sub: '按原计划执行' },
+  P1: { tone: 'p1', label: '休息', sub: '不生成常规计划、不上传' },
+  P2: { tone: 'p2', label: '降级', sub: '可生成但不上传' },
+  P3: { tone: 'p3', label: '进阶', sub: '按推荐幅度加量' },
+  P4: { tone: 'p4', label: '维持', sub: '按原计划执行' },
 }
 
 /** 风险等级：交通灯 + 文字（避免仅靠颜色传达信息） */

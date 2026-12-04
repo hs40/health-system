@@ -71,7 +71,7 @@ function HrZoneFootnote({ activity }: { activity: ActivityDetail }) {
   return (
     <p className="mt-3 text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-4)' }}>
       按 Karvonen 五区（HRmax {z.max_hr} / HRrest {z.rest_hr}）由逐秒心率重算。
-      {z.below_zone_seconds > 0 && ` 低于 Z1 下界 ${z.below_zone_seconds} 秒未计入。`}
+      {z.below_zone_seconds > 0 && ` 低于热身恢复区下界 ${z.below_zone_seconds} 秒未计入。`}
       {z.missing_seconds > 0 && ` 心率缺失 ${z.missing_seconds} 秒未补 0，单独披露。`}
     </p>
   )

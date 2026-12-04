@@ -26,6 +26,7 @@ from app.db.models import (
 from app.domain import equipment
 from app.domain import rule_registry as rr
 from app.domain.dates import week_start as _week_start_of
+from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.plan_rules import valid_zone as _valid_zone
 from app.domain.plan_rules import zone_int
 from app.domain.quality import may_generate_plan
@@ -87,6 +88,7 @@ ANALYSIS_SYSTEM = (
 PLAN_SYSTEM = (
     "你是一名训练处方助手。基于给定的恢复指标、基线与风险等级，生成**当天一次**训练处方。"
     "若风险为高风险或数据不足，请把 sport 设为 null 并在 rationale 说明原因。"
+    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
 
@@ -249,7 +251,7 @@ def build_today_plan(
             ref=day.isoformat(),
             detail={
                 "op": "recovery_plan",
-                "reason": "P1 强制休息命中，输出 15–20min Z1 恢复日模板",
+                "reason": "休息判定命中，输出 15–20min 轻度恢复日模板",
                 "priority": priority,
                 "data_state": data_state,
                 "rules": rules,
@@ -258,11 +260,11 @@ def build_today_plan(
             },
             audit_dir=settings.audit_dir,
         )
-        logger.info("P1 命中：%s 生成恢复日计划（15–20min Z1、不上传）", day)
+        logger.info("休息判定命中：%s 生成恢复日计划（15–20min 轻度恢复、不上传）", day)
         return ts
 
     if risk is not None and blocks_generate(risk):
-        reason = f"P1 强制休息（{data_state} 态判定），不生成当天计划"
+        reason = f"休息判定（{data_state} 态判定），不生成当天计划"
         audit(
             session,
             AuditCategory.RISK,

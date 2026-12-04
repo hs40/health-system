@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domain.adjustment import apply_adjustment_name
 from app.domain.coach_rules import CoachDecision, CoachRuleVerdict
+from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
 from app.domain.prescription import complete_steps
 from app.domain.training_profile import TrainingProfile, zone_bounds
 from app.schemas.domain import StrengthSet, TrainingSession
@@ -209,13 +210,40 @@ def transform_session_fallback(
         if planned is None:
             return _build_mobility_session(day, 25, adjusted=False)
         if planned.sport == Sport.RUNNING:
+            if verdict.weather_swap:
+                return build_no_equipment_indoor_cardio(
+                    day,
+                    duration_min=25,
+                    profile=prof,
+                    target_zone="Z2",
+                    easy_only=True,
+                    adjusted=True,
+                )
             return _build_easy_run(day, 25, prof, adjusted=True)
+        if planned.sport == Sport.INDOOR_CARDIO:
+            return build_no_equipment_indoor_cardio(
+                day, duration_min=25, profile=prof, target_zone="Z2", easy_only=True, adjusted=True
+            )
         if planned.sport == Sport.STRENGTH:
             return _build_indoor_strength(day, 30, prof, light=True, adjusted=True)
         return _build_mobility_session(day, 25, adjusted=True)
 
     if d is CoachDecision.WEATHER_SWAP:
-        return _build_indoor_strength(day, 45, prof, light=False, adjusted=planned is not None)
+        dur = max(
+            30,
+            min(
+                prof.session_max_minutes,
+                int((planned.duration_min if planned else None) or 40),
+            ),
+        )
+        target_z = (planned.target_hr_zone if planned else None) or "Z2"
+        return build_no_equipment_indoor_cardio(
+            day,
+            duration_min=dur,
+            profile=prof,
+            target_zone=target_z,
+            adjusted=planned is not None,
+        )
 
     if d is CoachDecision.UPGRADE_MAKEUP:
         if verdict.makeup_candidate and not verdict.weather_swap:
@@ -229,7 +257,15 @@ def transform_session_fallback(
                 day, dur, prof, adjusted=True, with_intervals=is_iv
             )
         if verdict.weather_swap:
-            return _build_indoor_strength(day, 45, prof, light=False, adjusted=True)
+            cand = verdict.makeup_candidate or {}
+            if str(cand.get("sport") or "") == Sport.STRENGTH.value:
+                return _build_indoor_strength(day, 45, prof, light=False, adjusted=True)
+            target_z = (
+                "Z3" if str(cand.get("target_hr_zone") or "") in ("Z3", "Z4", "Z5") else "Z2"
+            )
+            return build_no_equipment_indoor_cardio(
+                day, duration_min=40, profile=prof, target_zone=target_z, adjusted=True
+            )
         return _build_interval_or_endurance_run(day, 45, prof, adjusted=True, with_intervals=False)
 
     # MAINTAIN
@@ -251,11 +287,11 @@ def build_fallback_rationale(
     nxt = proposed.name if proposed else "休息"
     reasons = "；".join(verdict.reasons) or "依据近期生理恢复与训练负荷综合判定"
     if verdict.decision is CoachDecision.REST:
-        return f"【强制休息】{reasons}。已将「{orig}」调整为「{nxt}」，确保充分恢复。"
+        return f"【休息】{reasons}。已将「{orig}」调整为「{nxt}」，确保充分恢复。"
     if verdict.decision is CoachDecision.DOWNGRADE:
-        return f"【自动降级】{reasons}。为避免过度疲劳，建议将「{orig}」降级为「{nxt}」。"
+        return f"【降级】{reasons}。为避免过度疲劳，建议将「{orig}」降级为「{nxt}」。"
     if verdict.decision is CoachDecision.UPGRADE_MAKEUP:
-        return f"【状态优良·升级/补课】{reasons}。建议将「{orig}」调整为「{nxt}」。"
+        return f"【进阶】{reasons}。建议将「{orig}」调整为「{nxt}」。"
     if verdict.decision is CoachDecision.WEATHER_SWAP:
-        return f"【天气转室内】{reasons}。已切换为「{nxt}」。"
-    return f"【维持原计划】{reasons}。今日保持「{nxt}」。"
+        return f"【室内替代】{reasons}。已切换为「{nxt}」。"
+    return f"【维持】{reasons}。今日保持「{nxt}」。"

@@ -168,3 +168,39 @@ def test_run_daily_discloses_activity_sync_failure(monkeypatch, session, tmp_pat
     _, report = run_daily(session, DAY, settings)
 
     assert any("活动数据同步失败" in item for item in report.limitations)
+
+
+def test_lifestyle_logging_in_rolling_refresh_and_overwrites_blank_template(
+    monkeypatch, tmp_path
+) -> None:
+    """2026-12-04 漏洞回归：lifestyle_logging 进滚动刷新，同日重复 sync_day 可覆盖空白模板。"""
+    from app.adapters.garmin import ROLLING_HEALTH_DATASETS
+
+    assert "lifestyle_logging" in ROLLING_HEALTH_DATASETS
+
+    settings = _settings(tmp_path)
+    adapter = GarminAdapter(settings)
+    today = dt.date.today()
+
+    class _FakeGarmin:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def get_lifestyle_logging_data(self, d: str):  # noqa: ARG002
+            self.calls += 1
+            if self.calls == 1:
+                return {"calendarDate": d, "dailyLogsReport": [{"name": "Alcohol"}]}
+            return {
+                "calendarDate": d,
+                "dailyLogsReport": [{"name": "Alcohol", "logStatus": "YES"}],
+            }
+
+    fake = _FakeGarmin()
+    monkeypatch.setattr(adapter, "client", lambda: fake)
+
+    r1 = adapter.sync_day(today, datasets=["lifestyle_logging"])
+    assert "lifestyle_logging" in r1.written
+    r2 = adapter.sync_day(today, datasets=["lifestyle_logging"])
+    assert "lifestyle_logging" in r2.written
+    saved = adapter.read_raw("lifestyle_logging", today)
+    assert saved["dailyLogsReport"][0]["logStatus"] == "YES"

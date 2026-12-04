@@ -458,7 +458,7 @@ export default function DailyPage() {
                   </p>
                 )}
                 <p className="text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-4)' }}>
-                  口径：心肺=区间平均静息心率（越低越好）；减脂=平均体重；肌耐力=Z2–Z3 总时长；
+                  口径：心肺=区间平均静息心率（越低越好）；减脂=平均体重；肌耐力=中等/有氧节奏总时长；
                   最大力量=力量训练容量（组×次×kg）。体重与静息心率为实测，其余为训练侧代理指标。
                 </p>
               </Section>

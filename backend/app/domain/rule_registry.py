@@ -76,40 +76,45 @@ class RuleSpec:
 # ============================================================
 # 规则版本
 # ============================================================
-RULE_VERSION = "0.3.0"  # 0.3.0（2026-10-25 L-7）：C 态放行恢复类规则
-"""四级优先级规则族版本（2026-10-22 重设计，取代 candidate-0.1.0）。"""
+RULE_VERSION = "0.4.0"  # 2026-12-04：统一阈值源、取消夜班 Day0 强休、全面中文化
+"""四级优先级规则族版本（2026-10-22 重设计，2026-12-04 统一阈值源与中文表述）。"""
 
 
 # ============================================================
 # 阈值集中定义（唯一事实来源）
 # ============================================================
 
-# —— 负荷（ACWR）——
+# —— 负荷（ACWR / TSB）——
 # 依据：运动科学通用实践（急性/慢性负荷比 0.8–1.3 为适宜区间）。
 # 注意：阈值为**用户给定**，与原「本地自算 load」链路同口径；换源须重新校准（Q16）。
-ACWR_HIGH = 1.5          # > 此值 → 「负荷过高」（P1 判据 / P2 上限）
-ACWR_ELEVATED = 1.3      # ≥ 此值 → 「负荷偏高」（P2 容量减半）
-ACWR_PROGRESS_LOW = 0.8  # P3 加量的负荷下限
-ACWR_PROGRESS_HIGH = 1.1  # P3 加量的负荷上限（超过则非「有余力」）
+ACWR_HIGH = 1.5          # > 此值 → 「负荷过高」（休息判据 / 降级上限）
+ACWR_ELEVATED = 1.3      # ≥ 此值 → 「负荷偏高」（降级容量减半）
+ACWR_PROGRESS_LOW = 0.8  # 进阶加量的负荷下限
+ACWR_PROGRESS_HIGH = 1.1  # 进阶加量的负荷上限（超过则非「有余力」）
 ACWR_STALE_WINDOW_DAYS = 3  # ACWR 缺失时允许沿用的最大回溯天数（Q3）
+TSB_FATIGUE_THRESHOLD = -20.0  # TSB 低于此值表示累计疲劳明显（降级判据）
 
 # —— HRV ——
 HRV_BALANCED_STATUS = "BALANCED"  # Garmin 原生「平衡」状态（Q17）
-HRV_LOW_DELTA_MS = 5.0            # 低于基线多少毫秒算「低」（P2 判据）
-HRV_BALANCED_DAYS_FOR_PROGRESS = 3  # P3 要求连续平衡天数（含当天，Q17）
+HRV_LOW_DELTA_MS = 5.0            # 低于基线多少毫秒算「低」（降级判据）
+HRV_BALANCED_DAYS_FOR_PROGRESS = 3  # 进阶要求连续平衡天数（含当天，Q17）
 
 # —— 睡眠 ——
-SLEEP_SCORE_CRITICAL = 50   # < 此值 → P1 判据之一
-SLEEP_SCORE_LOW = 60        # < 此值 → P2 判据
-SLEEP_SCORE_GOOD = 75       # ≥ 此值 → P3 判据
+SLEEP_SCORE_CRITICAL = 50   # < 此值 → 休息判据之一
+SLEEP_SCORE_LOW = 60        # < 此值 → 降级判据
+SLEEP_SCORE_GOOD = 75       # ≥ 此值 → 进阶判据
+SLEEP_HOURS_CRITICAL = 5.0  # < 此值 → 睡眠严重不足（休息判据）
+SLEEP_HOURS_LOW = 6.0       # < 此值 → 睡眠偏短（降级判据）
+SLEEP_HOURS_GOOD = 7.0      # ≥ 此值 → 进阶/补课睡眠时长门槛
 
 # —— 身体电量（醒时值）——
-BATTERY_CRITICAL = 40       # < 此值 → P1 判据之一
-BATTERY_GOOD = 75           # ≥ 此值 → P3 判据
+BATTERY_CRITICAL = 40       # < 此值 → 休息判据之一
+BATTERY_GOOD = 75           # ≥ 此值 → 进阶判据
 
 # —— 静息心率 ——
-RHR_ELEVATED_BPM = 3        # 高于 28 天均值多少 bpm 算「升高」（P2 判据）
-RHR_FLAT_TOLERANCE_BPM = 1  # 「持平」容差：≤ 基线 + 1bpm（P3 判据，Q25）
+RHR_CRITICAL_DELTA_BPM = 5.0  # 静息心率显著升高且 HRV 过低 → 休息判据
+RHR_ELEVATED_BPM = 3        # 高于 28 天均值多少 bpm 算「升高」（降级判据）
+RHR_FLAT_TOLERANCE_BPM = 1  # 「持平」容差：≤ 基线 + 1bpm（进阶判据，Q25）
 
 # —— 基线窗口（Q5：全部改为近 28 天）——
 BASELINE_WINDOW_DAYS = 28
@@ -119,13 +124,13 @@ BASELINE_MIN_SAMPLES = 14   # 成熟所需最少样本（沿用旧口径）
 # 1.0 为**候选值**（约对应正态下 16% 尾部），需按 T1.4 校准流程验证。
 BASELINE_SIGMA_MULTIPLIER = 1.0
 
-# —— P2 叠加下限（Q20）：叠加后不低于恢复日模板 ——
-RECOVERY_TEMPLATE_MIN_SEC = 15 * 60   # 恢复日模板下限（15min Z1）
-RECOVERY_TEMPLATE_MAX_SEC = 20 * 60   # 恢复日模板上限（20min Z1）
+# —— 降级叠加下限（Q20）：叠加后不低于恢复日模板 ——
+RECOVERY_TEMPLATE_MIN_SEC = 15 * 60   # 恢复日模板下限（15min 热身恢复）
+RECOVERY_TEMPLATE_MAX_SEC = 20 * 60   # 恢复日模板上限（20min 热身恢复）
 
-# —— P1 恢复日模板（Q6）——
+# —— 休息/恢复日模板（Q6）——
 RECOVERY_TEMPLATE_ZONE = "Z1"
-RECOVERY_TEMPLATE_NOTE = "强制休息：15–20min Z1 主动恢复 + 拉伸，不进行任何强度训练。"
+RECOVERY_TEMPLATE_NOTE = "休息：15–20min 轻度主动恢复 + 拉伸，不进行任何高强度训练。"
 
 # —— P3 加量幅度（Q4/Q18）——
 PROGRESS_DURATION_PCT = (5, 10)      # 时长/距离 +5~10%
@@ -144,12 +149,12 @@ PRESCRIPTION_COOLDOWN_MIN_SEC = 120  # 放松下限 2min
 # 各运动类型的兜底处方文案（强度目标由 target_hr_zone 决定，不在此硬编码区间）
 PRESCRIPTION_WARMUP_NAMES = {
     "running": "慢跑与关节活动",
-    "indoorCardio": "低阻力骑行/椭圆机热身",
+    "indoorCardio": "原地踏步与关节动态激活",
     "strength": "关节活动与轻重量激活",
 }
 PRESCRIPTION_MAIN_NAMES = {
     "running": "主项有氧跑",
-    "indoorCardio": "主项有氧训练",
+    "indoorCardio": "居家无器械徒手有氧循环",
     "strength": "主项力量训练",
 }
 PRESCRIPTION_COOLDOWN_NAME = "拉伸与呼吸放松"
@@ -309,7 +314,7 @@ RULES: dict[str, RuleSpec] = {
         indicators=("acwr_ratio", "hrv_status"),
         trigger=f"acwr_ratio > {ACWR_HIGH} 且 hrv_status != {HRV_BALANCED_STATUS}",
         exceptions="acwr_ratio 缺失 → 不判定（走 C 态）；沿用值（acwr_stale）仍可触发（Q28-i）",
-        action="P1：不生成计划、不上传，输出 15–20min Z1 恢复日模板",
+        action="休息：不生成常规计划、不上传，输出 15–20min 轻度恢复日模板",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={"acwr_high": ACWR_HIGH, "balanced_status": HRV_BALANCED_STATUS},
@@ -331,7 +336,7 @@ RULES: dict[str, RuleSpec] = {
             f" 且 body_battery_morning < {BATTERY_CRITICAL}"
         ),
         exceptions="任一项缺失 → 该路径不可判定（B 态按可用维度判定，Q23）",
-        action="P1：不生成计划、不上传，输出 15–20min Z1 恢复日模板",
+        action="休息：不生成常规计划、不上传，输出 15–20min 轻度恢复日模板",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={
@@ -344,7 +349,7 @@ RULES: dict[str, RuleSpec] = {
         reason=_p1_sleep_battery_reason,
     ),
     # ========================================================
-    # P2 减量（按触发条件分流，Q19）
+    # 降级（P2，按触发条件分流，Q19）
     # ========================================================
     "P2-LOAD": RuleSpec(
         rule_id="P2-LOAD",
@@ -355,8 +360,8 @@ RULES: dict[str, RuleSpec] = {
         "降低容量以抑制负荷继续累积（**不减强度**，保留训练刺激）。",
         indicators=("acwr_ratio",),
         trigger=f"{ACWR_ELEVATED} ≤ acwr_ratio ≤ {ACWR_HIGH}",
-        exceptions="acwr_ratio > ACWR_HIGH 且 HRV 平衡 → 仍走本规则（P1 不成立，但负荷确实高）",
-        action="P2：容量减半（时长/距离 × 0.5），可生成但不上传",
+        exceptions="acwr_ratio > ACWR_HIGH 且 HRV 平衡 → 仍走本规则（休息不成立，但负荷确实高）",
+        action="降级：容量减半（时长/距离 × 0.5），可生成但不上传",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={"acwr_elevated": ACWR_ELEVATED, "acwr_high": ACWR_HIGH},
@@ -375,7 +380,7 @@ RULES: dict[str, RuleSpec] = {
         indicators=("hrv_last_night_avg", "hrv_baseline"),
         trigger=f"hrv_last_night_avg < hrv_baseline - {HRV_LOW_DELTA_MS}",
         exceptions="基线缺失或样本不足 → 不判定",
-        action="P2：强度减量，可生成但不上传",
+        action="降级：强度减量，可生成但不上传",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={"delta_ms": HRV_LOW_DELTA_MS, "window_days": BASELINE_WINDOW_DAYS},
@@ -394,7 +399,7 @@ RULES: dict[str, RuleSpec] = {
         indicators=("sleep_score",),
         trigger=f"sleep_score < {SLEEP_SCORE_LOW}",
         exceptions="睡眠得分缺失 → B 态，本规则不可判定",
-        action="P2：强度减量，可生成但不上传",
+        action="降级：强度减量，可生成但不上传",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={"sleep_low": SLEEP_SCORE_LOW},
@@ -413,7 +418,7 @@ RULES: dict[str, RuleSpec] = {
         indicators=("rhr_today", "rhr_baseline"),
         trigger=f"rhr_today ≥ rhr_baseline + {RHR_ELEVATED_BPM}",
         exceptions="RHR 或基线缺失 → 不判定",
-        action="P2：强度减量，可生成但不上传",
+        action="降级：强度减量，可生成但不上传",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={
@@ -426,7 +431,7 @@ RULES: dict[str, RuleSpec] = {
         reason=_p2_rhr_reason,
     ),
     # ========================================================
-    # P3 进阶加量（五项全满足，Q18）
+    # 进阶（P3，五项全满足，Q18）
     # ========================================================
     "P3-PROGRESS": RuleSpec(
         rule_id="P3-PROGRESS",
@@ -452,7 +457,7 @@ RULES: dict[str, RuleSpec] = {
             f" 且 rhr_today ≤ rhr_baseline + {RHR_FLAT_TOLERANCE_BPM}"
         ),
         exceptions="B 态（任一核心恢复维度缺失）→ 加量通道关闭（Q7）",
-        action="P3：时长/距离 +5~10%，力量 +2.5~5% 或 +1~2 reps",
+        action="进阶：时长/距离 +5~10%，力量 +2.5~5% 或 +1~2 reps",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={
@@ -472,19 +477,19 @@ RULES: dict[str, RuleSpec] = {
         },
     ),
     # ========================================================
-    # P4 维持（兜底）
+    # 维持（P4，兜底）
     # ========================================================
     "P4": RuleSpec(
         rule_id="P4",
         priority="P4",
         title="维持原计划",
         basis=Basis.BUSINESS,
-        basis_note="兜底规则：无任何 P1/P2/P3 命中时维持原计划。"
-        "**每天必写一条评估记录（含 P4）**，使「无记录」只代表任务未运行（Q15）。",
+        basis_note="兜底规则：无休息/降级/进阶命中时维持原计划。"
+        "**每天必写一条评估记录**，使「无记录」只代表任务未运行（Q15）。",
         indicators=(),
         trigger="以上规则均未命中",
         exceptions="—",
-        action="P4：照原计划执行",
+        action="维持：照原计划执行",
         ai_authority=AIAuthority.NONE,
         version=RULE_VERSION,
         thresholds={},

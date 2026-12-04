@@ -25,6 +25,7 @@ from app.adapters.llm import LlmAdapter
 from app.config import Settings
 from app.db.models import RiskAssessmentRow, TrainingSessionRow, WeeklyPlanRow
 from app.domain import equipment
+from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.plan12w_templates import build_week_days_template
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.plan_rules import valid_zone as _valid_zone
@@ -61,8 +62,9 @@ _SPORTS = {s.value: s for s in Sport}
 # ============================================================
 WEEK_SYSTEM = (
     "你是一名训练计划助手。请为给定的一周（周一至周日）安排训练，"
-    "遵守：夜班日只安排恢复/轻活动或不安排；高风险日不安排强度课；"
-    "每周至少 1 个完整休息日；同一天只安排一次主要训练。"
+    "遵守：夜班当日可正常训练（建议 19:30 前完成），下夜班次日禁止安排高强度间歇或大重量力量；"
+    "高风险日不安排强度课；每周至少 1 个完整休息日；同一天只安排一次主要训练。"
+    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
 

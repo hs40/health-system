@@ -204,8 +204,8 @@ export default function MonthlyPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="hs-label">关键结论</span>
                   <Chip tone="p4">有数据 {numOrNull(review['days_with_data']) ?? 0} 天</Chip>
-                  {numOrNull(review['rest_days']) ? <Chip tone="p1">P1 休息 {numText(review['rest_days'], 0)} 天</Chip> : null}
-                  {numOrNull(review['reduce_days']) ? <Chip tone="p2">P2 减量 {numText(review['reduce_days'], 0)} 天</Chip> : null}
+                  {numOrNull(review['rest_days']) ? <Chip tone="p1">休息 {numText(review['rest_days'], 0)} 天</Chip> : null}
+                  {numOrNull(review['reduce_days']) ? <Chip tone="p2">降级 {numText(review['reduce_days'], 0)} 天</Chip> : null}
                   {avgRhr != null && (
                     <Chip tone="p3">
                       静息心率均值 {avgRhr.toFixed(0)} bpm
@@ -278,8 +278,8 @@ export default function MonthlyPage() {
 
               <Section id="mo-exec" title="计划执行">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Metric label="P3 进阶日" value={numOrNull(review['progress_days']) ?? 0} unit="天" size="sm" />
-                  <Metric label="P4 维持日" value={numOrNull(review['maintain_days']) ?? 0} unit="天" size="sm" />
+                  <Metric label="进阶日" value={numOrNull(review['progress_days']) ?? 0} unit="天" size="sm" />
+                  <Metric label="维持日" value={numOrNull(review['maintain_days']) ?? 0} unit="天" size="sm" />
                   <Metric label="已评估" value={numOrNull(review['assessed_days']) ?? 0} unit="天" size="sm" />
                   <Metric label="依从率" value={r.adherence != null ? `${Math.round(r.adherence * 100)}%` : '—'} size="sm" />
                 </div>
@@ -320,7 +320,7 @@ export default function MonthlyPage() {
                 <Appendix title="计划执行偏差及原因">
                   {numOrNull(review['rest_days']) || numOrNull(review['reduce_days']) ? (
                     <p>
-                      P1 休息 {numOrNull(review['rest_days']) ?? 0} 天、P2 减量 {numOrNull(review['reduce_days']) ?? 0} 天，属规则触发的主动调整。
+                      休息 {numOrNull(review['rest_days']) ?? 0} 天、降级 {numOrNull(review['reduce_days']) ?? 0} 天，属规则触发的主动调整。
                     </p>
                   ) : (
                     <p>本月无规则触发的计划调整。</p>
