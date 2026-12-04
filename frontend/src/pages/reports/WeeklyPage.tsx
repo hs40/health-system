@@ -94,6 +94,7 @@ export default function WeeklyPage() {
   const recovery = (r?.recovery ?? {}) as Record<string, unknown>
   const planVs = (r?.plan_vs_actual ?? {}) as Record<string, unknown>
   const execution = (r?.execution ?? {}) as Record<string, unknown>
+  const lifestyle = (r?.lifestyle ?? null) as Record<string, unknown> | null
   const goals = goalsOf(r)
   const changes: StrategyChange[] = (r?.strategy_changes ?? []) as StrategyChange[]
   const deltaPrev = (recovery['delta_vs_prev_week'] ?? {}) as Record<string, number | null>
@@ -272,6 +273,124 @@ export default function WeeklyPage() {
                   本周均值见顶部总结卡片；系统无深浅睡分期数据。
                 </p>
               </Section>
+
+              {lifestyle && (
+                <Section
+                  id="wk-lifestyle"
+                  title="生活日志与夜间低氧风险"
+                  hint="统计本周饮酒（Day+1 暴跌观察）、艾司唑仑剂量（0.25 vs 0.5mg）、夜班与夜间最低血氧"
+                >
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <Metric
+                      label="饮酒天数"
+                      value={numOrNull(lifestyle['alcohol_days']) ?? 0}
+                      unit="晚"
+                      tone={(numOrNull(lifestyle['alcohol_days']) ?? 0) > 0 ? 'warn' : 'default'}
+                      hint={
+                        numOrNull(lifestyle['alcohol_day_plus_1_avg_sleep_score']) != null
+                          ? `Day+1 均睡分 ${numOrNull(lifestyle['alcohol_day_plus_1_avg_sleep_score'])}`
+                          : '无饮酒记录'
+                      }
+                      size="sm"
+                    />
+                    <Metric
+                      label="艾司唑仑 0.25mg"
+                      value={numOrNull(lifestyle['estazolam_025_days']) ?? 0}
+                      unit="晚"
+                      size="sm"
+                    />
+                    <Metric
+                      label="艾司唑仑 0.5mg"
+                      value={numOrNull(lifestyle['estazolam_050_days']) ?? 0}
+                      unit="晚"
+                      tone={(numOrNull(lifestyle['estazolam_050_days']) ?? 0) > 0 ? 'warn' : 'default'}
+                      size="sm"
+                    />
+                    <Metric
+                      label="夜班天数"
+                      value={numOrNull(lifestyle['night_shift_days_count']) ?? 0}
+                      unit="天"
+                      size="sm"
+                    />
+                    <Metric
+                      label="最低血氧 <80%"
+                      value={numOrNull(lifestyle['spo2_below_80_days']) ?? 0}
+                      unit="晚"
+                      tone={(numOrNull(lifestyle['spo2_below_80_days']) ?? 0) > 0 ? 'warn' : 'default'}
+                      hint={
+                        numOrNull(lifestyle['min_spo2']) != null
+                          ? `本周最低 ${numOrNull(lifestyle['min_spo2'])}%`
+                          : '无血氧数据'
+                      }
+                      size="sm"
+                    />
+                  </div>
+
+                  {Array.isArray(lifestyle['gentle_alerts']) &&
+                    (lifestyle['gentle_alerts'] as Array<Record<string, unknown>>).map((a, idx) => (
+                      <div
+                        key={String(a['code'] ?? idx)}
+                        role="status"
+                        className="rounded-[var(--hs-r-sm)] border px-3 py-2.5 text-[var(--hs-fs-small)] leading-relaxed"
+                        style={{
+                          borderColor: '#e2a93b',
+                          background: 'rgba(245, 180, 65, 0.12)',
+                          color: 'var(--hs-ink-2)',
+                        }}
+                      >
+                        <div className="font-semibold" style={{ color: '#9a6200' }}>
+                          {String(a['title'] ?? '温和警示')}
+                        </div>
+                        <p className="mt-0.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+                          {String(a['message'] ?? '')}
+                        </p>
+                      </div>
+                    ))}
+
+                  {Array.isArray(lifestyle['days']) && (
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-7">
+                      {(lifestyle['days'] as Array<Record<string, unknown>>).map((d) => {
+                        const dateStr = String(d['date'] ?? '')
+                        const alc = Boolean(d['alcohol_prev'])
+                        const est = String(d['estazolam_prev_tier'] ?? 'none')
+                        const nPrev = Boolean(d['night_shift_prev'])
+                        const nToday = Boolean(d['night_shift_today'])
+                        const sp = numOrNull(d['spo2_lowest'])
+                        const spLow = Boolean(d['spo2_below_80'])
+                        const combo = Boolean(d['alcohol_estazolam_05_combo'])
+                        return (
+                          <div
+                            key={dateStr}
+                            className="rounded-[var(--hs-r-sm)] border p-2 text-[var(--hs-fs-micro)]"
+                            style={{
+                              borderColor: combo ? '#e2a93b' : 'var(--hs-border)',
+                              background: combo ? 'rgba(245, 180, 65, 0.10)' : 'var(--hs-surface-2)',
+                              color: 'var(--hs-ink-2)',
+                            }}
+                          >
+                            <div className="font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                              {dateStr.slice(5)}
+                            </div>
+                            <div className="mt-1 space-y-0.5">
+                              {alc && <div style={{ color: 'var(--hs-p2)' }}>酒(D+1)</div>}
+                              {est !== 'none' && <div>艾司 {est}</div>}
+                              {(nPrev || nToday) && <div>{nToday ? '夜班' : '下夜班'}</div>}
+                              {sp != null && (
+                                <div style={{ color: spLow ? 'var(--hs-p2)' : 'var(--hs-ink-3)' }}>
+                                  SpO2 {sp}%
+                                </div>
+                              )}
+                              {!alc && est === 'none' && !nPrev && !nToday && sp == null && (
+                                <div style={{ color: 'var(--hs-ink-4)' }}>—</div>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </Section>
+              )}
 
               <Section id="wk-goals" title="四项长期目标进展" hint="基线取上一周">
                 {goals ? (

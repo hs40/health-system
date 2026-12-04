@@ -23,11 +23,16 @@ const DECISION_META: Record<
   { label: string; tone: 'p1' | 'p2' | 'p3' | 'p4' | 'accent' | 'neutral' }
 > = {
   rest: { label: '休息', tone: 'p1' },
+  REST: { label: '休息', tone: 'p1' },
   downgrade: { label: '降级', tone: 'p2' },
+  DOWNGRADE: { label: '降级', tone: 'p2' },
   maintain: { label: '维持', tone: 'p4' },
+  MAINTAIN: { label: '维持', tone: 'p4' },
   upgrade: { label: '进阶', tone: 'p3' },
   makeup: { label: '进阶补课', tone: 'accent' },
+  UPGRADE_MAKEUP: { label: '进阶补课', tone: 'accent' },
   indoor_swap: { label: '室内替代', tone: 'p2' },
+  WEATHER_SWAP: { label: '室内替代', tone: 'p2' },
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -152,6 +157,11 @@ function SessionPreview({
               ))}
             </ul>
           )}
+          {session.sport === 'strength' && (
+            <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p2)' }}>
+              防失眠提示：建议 19:30 前完成 · 组间休息 60–90s
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -167,9 +177,9 @@ function buildEvidenceTags(evidence?: Record<string, unknown>): string[] {
   if (sleepH != null) tags.push(`睡眠 ${sleepH.toFixed(1)}h`)
   const sleepS = num('sleep_score')
   if (sleepS != null) tags.push(`睡眠分 ${Math.round(sleepS)}`)
-  const hrvZ = num('hrv_z')
+  const hrvZ = num('hrv_z_score') ?? num('hrv_z')
   if (hrvZ != null) tags.push(`HRV 偏离 ${hrvZ >= 0 ? '+' : ''}${hrvZ.toFixed(2)}σ`)
-  const rhrD = num('rhr_delta')
+  const rhrD = num('rhr_delta_bpm') ?? num('rhr_delta')
   if (rhrD != null) tags.push(`RHR 变化 ${rhrD >= 0 ? '+' : ''}${rhrD.toFixed(1)} bpm`)
   const acwr = num('acwr')
   if (acwr != null) tags.push(`ACWR ${acwr.toFixed(2)}`)
@@ -177,8 +187,19 @@ function buildEvidenceTags(evidence?: Record<string, unknown>): string[] {
   if (tsb != null) tags.push(`TSB ${tsb.toFixed(1)}`)
   const missed = num('missed_days')
   if (missed != null && missed > 0) tags.push(`近日缺练 ${missed} 天`)
-  if (evidence['night_shift'] === true) tags.push('夜班保护日')
-  if (evidence['next_day_after_night_shift'] === true) tags.push('夜班后恢复日')
+  if (evidence['is_night_shift_today'] === true || evidence['night_shift'] === true) {
+    tags.push('今日夜班（19:30前完课）')
+  }
+  if (evidence['is_night_shift_yesterday'] === true || evidence['next_day_after_night_shift'] === true) {
+    tags.push('下夜班次日保护')
+  }
+  if (evidence['weather_force_indoor'] === true) tags.push('恶劣天气室内护栏')
+  if (evidence['strength_forbidden'] === true) tags.push('力量防失眠护栏触发')
+  if (evidence['alcohol_prev'] === true) tags.push('昨夜饮酒（Day+1）')
+  const estMg = num('estazolam_prev_mg')
+  if (estMg != null && estMg > 0) tags.push(`艾司唑仑 ${estMg}mg`)
+  const spo2Low = num('spo2_lowest')
+  if (spo2Low != null) tags.push(`最低血氧 ${Math.round(spo2Low)}%`)
   const weather = evidence['weather']
   if (typeof weather === 'string' && weather) tags.push(`天气 ${weather}`)
 
@@ -376,7 +397,7 @@ export function DailyCoachCard({
             <SessionPreview
               title="今日建议课表"
               session={proposal.proposed_session}
-              highlight={proposal.decision !== 'maintain'}
+              highlight={proposal.decision.toUpperCase() !== 'MAINTAIN'}
             />
           </div>
 
@@ -479,7 +500,7 @@ export function DailyCoachCard({
               </button>
             )}
 
-            {proposal.original_session && proposal.decision !== 'maintain' && (
+            {proposal.original_session && proposal.decision.toUpperCase() !== 'MAINTAIN' && (
               <button
                 className="hs-btn"
                 disabled={busy}

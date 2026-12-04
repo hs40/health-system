@@ -373,6 +373,8 @@ class DailyReport(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     # 面向用户的建议：P1 时给出恢复日提示，P3 时给出加量幅度（Q6 / Q22）
     advisory: list[str] = Field(default_factory=list)
+    # 2026-12-04：前晚生活日志摘要（饮酒 Day+1 / 艾司唑仑剂量 / 夜班 / 最低 SpO2 警示）
+    lifestyle: dict | None = None
     strategy: dict | None = None  # 报告与策略版本关联（阶段④ T4.1，§11.1）
     # G-16（2026-10-24）：本报告使用的口径版本（acwr/quality/aggregation）。
     # 旧 payload 无该键 → 空 dict，读作 legacy，不回溯补齐。

@@ -12,11 +12,13 @@
 
 规则口径（保守、可复现）：
 - ``RECOVERY_GAP``  连续高强度（Z3 及以上）无间隔 → 硬性阻断；
-                    连续两天 Z4/Z5 → 硬性阻断。
+                    连续两天 Z4/Z5 → 硬性阻断；
+                    跑步高强度（Z3+/间歇）→ 次日力量 → 硬性阻断（防失眠与恢复护栏）。
 - ``NIGHT_SHIFT``   夜班次日安排 Z4/Z5 → 硬性阻断；Z2/Z3 → 仅提示。
 - ``LOAD_SPIKE``    单日时长 ≥ 当日中位数 × 2.5 且 ≥ 120 分钟 → 硬性阻断；
                     ≥ 1.8 倍且 ≥ 90 分钟 → 警告。
-- ``SPORT_CONFLICT`` 连续两天同一运动（力量/跑步）→ 警告。
+- ``SPORT_CONFLICT`` 连续两天力量 → 硬性阻断（力量防失眠硬护栏）；
+                    连续两天跑步 → 警告。
 - ``GOAL_MISMATCH`` 一周内四项长期目标中某一项完全缺席 → 提示。
 
 阈值是**工程保守值**，不宣称医学效力；调整阈值只改本文件常量。
@@ -123,6 +125,16 @@ def _is_hard(s: TrainingSession) -> bool:
     if z is None:
         return False
     return z in _HARD_ZONES
+
+
+def _is_high_intensity_run(s: TrainingSession) -> bool:
+    """跑步中高强度（Z3/Z4/Z5 或含 repeat 间歇组），次日禁止接力量。"""
+    if s.sport is not Sport.RUNNING:
+        return False
+    z = _zone_of(s)
+    if z in _MODERATE_ZONES:
+        return True
+    return any(isinstance(step, dict) and step.get("repeat") for step in s.main)
 
 
 def _duration(s: TrainingSession) -> int:
@@ -278,30 +290,56 @@ def _load_spike_conflicts(days: list[WeekPlanDay]) -> list[PlanConflict]:
 
 
 def _sport_conflicts(days: list[WeekPlanDay]) -> list[PlanConflict]:
-    """连续两天同类型训练 → 提示。"""
+    """连续两天力量 / 高强度跑次日力量 → 硬性阻断；连续两天跑步 → 警告。"""
     out: list[PlanConflict] = []
     ordered = sorted(days, key=lambda d: d.date)
     for prev, cur in zip(ordered, ordered[1:], strict=False):
         if prev.session is None or cur.session is None:
             continue
         a, b = prev.session, cur.session
+        if _is_high_intensity_run(a) and b.sport is Sport.STRENGTH:
+            out.append(
+                PlanConflict(
+                    days=[_fmt(prev.date), _fmt(cur.date)],
+                    type=ConflictType.RECOVERY_GAP,
+                    severity=ConflictSeverity.BLOCK,
+                    hard_block=True,
+                    message=(
+                        f"{_weekday_cn(prev.date)}高强度跑步后，{_weekday_cn(cur.date)}禁止紧接力量训练"
+                        "（力量防失眠与下肢恢复护栏）。建议改为休息、柔韧拉伸或轻松有氧。"
+                    ),
+                )
+            )
+            continue
         if a.sport is not b.sport:
             continue
-        if a.sport not in (Sport.STRENGTH, Sport.RUNNING):
-            continue
-        label = "力量" if a.sport is Sport.STRENGTH else "跑步"
-        out.append(
-            PlanConflict(
-                days=[_fmt(prev.date), _fmt(cur.date)],
-                type=ConflictType.SPORT_CONFLICT,
-                severity=ConflictSeverity.WARN,
-                hard_block=False,
-                message=(
-                    f"{_weekday_cn(prev.date)}与{_weekday_cn(cur.date)}连续安排{label}训练，"
-                    "同部位/同动作模式恢复不足。建议中间插入不同类型或休息。"
-                ),
+        if a.sport is Sport.STRENGTH:
+            out.append(
+                PlanConflict(
+                    days=[_fmt(prev.date), _fmt(cur.date)],
+                    type=ConflictType.SPORT_CONFLICT,
+                    severity=ConflictSeverity.BLOCK,
+                    hard_block=True,
+                    message=(
+                        f"{_weekday_cn(prev.date)}与{_weekday_cn(cur.date)}禁止连续两天安排力量训练"
+                        "（力量防失眠硬护栏：连续练易引发交感持续兴奋）。"
+                        "请至少间隔 1 天并建议 19:30 前完成。"
+                    ),
+                )
             )
-        )
+        elif a.sport is Sport.RUNNING:
+            out.append(
+                PlanConflict(
+                    days=[_fmt(prev.date), _fmt(cur.date)],
+                    type=ConflictType.SPORT_CONFLICT,
+                    severity=ConflictSeverity.WARN,
+                    hard_block=False,
+                    message=(
+                        f"{_weekday_cn(prev.date)}与{_weekday_cn(cur.date)}连续安排跑步训练，"
+                        "同部位/同动作模式恢复不足。建议中间插入不同类型或休息。"
+                    ),
+                )
+            )
     return out
 
 

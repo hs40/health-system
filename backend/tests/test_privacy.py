@@ -43,6 +43,7 @@ ALLOWED_KEYS = {
     "acwr",
     "load_combined",
     "limitations",
+    "lifestyle",
 }
 
 # 原始明细类字段：一旦出现即视为隐私违规

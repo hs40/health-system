@@ -35,6 +35,7 @@ from app.schemas.enums import (
 )
 from app.services.report_link import build_strategy_link, strategy_changes_in_window
 from app.services.reports.goal_progress import load_goal_progress
+from app.services.reports.lifestyle_context import load_weekly_lifestyle
 from app.services.reports.report_store import _persist_monthly, _persist_weekly
 from app.storage.audit_store import record as audit
 from app.storage.derived_store import (
@@ -154,6 +155,15 @@ def generate_weekly(
     planned_days = (plan_row.payload or {}).get("days", []) if plan_row else []
     planned_sessions = [d for d in planned_days if d.get("session")]
     night_shifts = [d["date"] for d in planned_days if d.get("is_night_shift")]
+    planned_night_dates = {
+        dt.date.fromisoformat(ds) for ds in night_shifts if isinstance(ds, str)
+    }
+    lifestyle = load_weekly_lifestyle(
+        session, week_start, week_end, settings, planned_night_shifts=planned_night_dates
+    )
+    merged_night_shifts = sorted(
+        set(night_shifts) | set(lifestyle.get("night_shift_dates") or [])
+    )
     session_rows = session.exec(
         select(TrainingSessionRow).where(
             TrainingSessionRow.date >= week_start, TrainingSessionRow.date <= week_end
@@ -169,7 +179,7 @@ def generate_weekly(
         "uploaded_sessions": by_status.get("uploaded", 0),
         "confirmed_sessions": by_status.get("confirmed", 0),
         "status_breakdown": by_status,
-        "night_shift_days": night_shifts,
+        "night_shift_days": merged_night_shifts,
     }
 
     loads = load_range(session, week_start, week_end)
@@ -220,6 +230,7 @@ def generate_weekly(
             # 四项长期目标（结构化，日报页/周报页共用同一口径）
             "goals": load_goal_progress(session, week_start, week_end),
         },
+        lifestyle=lifestyle,
         deviation_reason=None,
         # G-16：记录本周聚合使用的口径版本（旧 payload 无该键 = legacy）
         algo_versions=algo_versions(),

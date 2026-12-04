@@ -12,6 +12,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from app.domain import equipment
+from app.domain import rule_registry as rr
 from app.domain.prescription import complete_steps
 from app.domain.season_policy import build_season_policy
 from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, TrainingProfile, zone_bounds
@@ -42,37 +44,43 @@ def phase_of_week(index: int) -> str:
 def build_macro_weeks(
     start_monday: dt.date,
     *,
-    sessions_per_week: int = 6,
+    sessions_per_week: int = 5,
     night_shift_days: set[str] | None = None,
     adherence_note: str = "",
 ) -> list[dict[str, Any]]:
-    """生成 12 周宏观周期大纲（严格围绕 5 大目标与 3跑+3力+1柔韧结构）。"""
-    night_set = {dt.date.fromisoformat(s) for s in (night_shift_days or set())}
+    """生成 12 周宏观周期大纲（默认每周 4–5 练：2–3 跑 + 2 力，留足 2–3 天恢复）。"""
+    _ = night_shift_days
     weeks: list[dict[str, Any]] = []
     for i in range(12):
         ws = start_monday + dt.timedelta(days=7 * i)
         phase = phase_of_week(i)
         policy = build_season_policy(ws)
-        nights_in_week = sum(1 for k in range(7) if (ws + dt.timedelta(days=k)) in night_set)
 
         if phase == "deload":
-            run_n, str_n, mob_n = 2, 2, 1
-            key_wo = "轻松跑 40min ×2 + 轻负荷力量 ×2 + 40min 深度全身柔韧拉伸"
+            run_n, str_n, mob_n = 2, 1, 1
+            key_wo = "轻松跑 40min ×2 + 轻负荷力量 ×1 + 40min 深度全身柔韧拉伸"
         else:
-            if sessions_per_week >= 6:
-                run_n, str_n, mob_n = 3, 3, (1 if nights_in_week == 0 else 0)
+            avail = min(5, max(4, sessions_per_week))
+            if avail >= 5:
+                run_n, str_n, mob_n = 3, 2, 0
             else:
-                avail = max(4, sessions_per_week)
-                run_n = min(3, max(2, (avail + 1) // 2))
-                str_n = max(1, min(2, avail - run_n))
-                mob_n = 0
+                run_n, str_n, mob_n = 2, 2, 0
 
             if phase == "base":
-                key_wo = "4×3min 有氧节奏间歇 + 轻松有氧跑 ×2 + 复合增肌 ×3（含课后拉伸）"
+                key_wo = (
+                    f"4×3min 有氧节奏间歇 + 轻松有氧跑 ×{run_n - 1}"
+                    f" + 居家力量 ×{str_n}（19:30 前完课含拉伸）"
+                )
             elif phase == "build":
-                key_wo = "5×4min 有氧间歇 + 轻松耐力跑 + 哑铃超级组 ×3（含课后拉伸）"
+                key_wo = (
+                    f"5×4min 有氧间歇 + 轻松耐力跑 ×{run_n - 1}"
+                    f" + 复合力量 ×{str_n}（19:30 前完课含拉伸）"
+                )
             else:
-                key_wo = "5×5min 阈值间歇 + 轻松耐力跑 + 大重量低次数复合力量（含课后拉伸）"
+                key_wo = (
+                    f"5×5min 阈值间歇 + 轻松耐力跑 ×{run_n - 1}"
+                    f" + 复合力量 ×{str_n}（19:30 前完课含拉伸）"
+                )
 
         weeks.append(
             {
@@ -83,7 +91,8 @@ def build_macro_weeks(
                 "focus": _PHASE_FOCUS[phase],
                 "season": policy.season,
                 "season_focus": (
-                    f"心肺优先（{policy.season}期）· 3跑+3力+1休息日柔韧（夜班动态保护）"
+                    f"心肺优先（{policy.season}期）· 每周 {run_n + str_n + mob_n} 练"
+                    f"（{run_n}跑+{str_n}力{'+1柔韧' if mob_n else ''}，夜班与防失眠护栏）"
                 ),
                 "long_term_priority": list(DEFAULT_GOAL_PRIORITIES),
                 "target_load_factor": _LOAD_FACTORS[i],
@@ -181,22 +190,26 @@ def _session_strength(
     day: dt.date, phase: str, prof: TrainingProfile, *, focus_max: bool = False
 ) -> TrainingSession:
     weights = sorted(prof.dumbbell_weights_kg)
-    w_mid = weights[min(len(weights) - 1, 3)] if weights else 5.5
+    w_light = equipment.snap_load_kg(4.0, weights) if weights else 4.0
+    w_upper = equipment.snap_load_kg(8.0, weights) if weights else 8.0
     w_heavy = weights[-1] if weights else 9.5
     if focus_max or phase == "peak":
-        # 兼顾第5优先级最大力量：高档位、较低次数
-        w_used = w_heavy
+        # 兼顾第5优先级最大力量：实测高档位、较低次数、充分组间休息
+        w_lower = equipment.snap_load_kg(8.0, weights) if weights else 8.0
+        w_push = w_heavy
         sets_n, reps_n, rest_s = 4, 8, 90
         title = "居家哑铃复合力量与核心 48min"
         dur = 48
     elif phase == "deload":
-        w_used = weights[min(len(weights) - 1, 1)] if weights else 3.0
+        w_lower = w_light
+        w_push = w_light
         sets_n, reps_n, rest_s = 2, 10, 60
         title = "居家轻负荷恢复力量与拉伸 40min"
         dur = 40
     else:
-        w_used = w_mid
-        sets_n, reps_n, rest_s = 3, 12, 60
+        w_lower = w_light
+        w_push = w_upper
+        sets_n, reps_n, rest_s = 3, 12, 75
         title = "居家哑铃减脂增肌与肌耐力循环 45min"
         dur = 45
 
@@ -205,28 +218,28 @@ def _session_strength(
             exercise="双哑铃高脚杯/箱式深蹲",
             sets=sets_n,
             reps=reps_n,
-            load_kg=w_used,
+            load_kg=w_lower,
             rest_sec=rest_s,
         ),
         StrengthSet(
             exercise="双哑铃罗马尼亚硬拉",
             sets=sets_n,
             reps=reps_n,
-            load_kg=w_used,
+            load_kg=w_lower,
             rest_sec=rest_s,
         ),
         StrengthSet(
-            exercise="哑铃地板卧推/俯卧撑",
+            exercise="哑铃地板卧推/上斜俯卧撑",
             sets=sets_n,
             reps=reps_n,
-            load_kg=w_used,
+            load_kg=w_push,
             rest_sec=rest_s,
         ),
         StrengthSet(
             exercise="双哑铃俯身划船",
             sets=sets_n,
             reps=reps_n,
-            load_kg=w_used,
+            load_kg=w_push,
             rest_sec=rest_s,
         ),
         StrengthSet(
@@ -234,7 +247,7 @@ def _session_strength(
             sets=sets_n,
             reps=12,
             load_kg=None,
-            rest_sec=45,
+            rest_sec=60,
         ),
     ]
     return complete_steps(
@@ -249,6 +262,7 @@ def _session_strength(
             main=[],
             cooldown=[{"name": "力量课后全身柔韧静态拉伸（胸背髋腿）", "duration_sec": 600}],
             strength=strength,
+            rationale=rr.STRENGTH_ANTI_INSOMNIA_NOTE,
             status=SessionStatus.DRAFT,
         )
     )
@@ -277,15 +291,16 @@ def build_week_days_template(
     *,
     phase: str = "base",
     night_shift_days: set[str] | None = None,
-    sessions_target: int = 6,
+    sessions_target: int = 5,
     profile: TrainingProfile | None = None,
 ) -> list[WeekPlanDay]:
-    """按周阶段 + 下夜班保护生成安全、符合 5 大优先级的 7 天精细课表。
+    """按周阶段 + 下夜班保护 + 力量防失眠硬护栏生成 7 天精细课表。
 
-    配比口径：
-    - 常规周（``sessions_target>=6``）：3 跑 + 3 力量 + 1 休息日柔韧（隔天交替）；
-    - 夜班当日（Day 0）不强设休息或降级，仅在下夜班次日（Day+1）禁排高强度间歇/大重量力量；
-    - 第 4/8/12 减量周：2 轻松跑 + 2 轻力量 + 1 深度全身柔韧 + 2 休息。
+    配比口径（默认每周 4–5 练，留足 2–3 天休息）：
+    - 5 练（默认）：3 跑 + 2 力 + 2 休（一力、二跑、三休、四间歇、五休、六力、日长跑）；
+    - 4 练：2 跑 + 2 力量 + 3 休（周一力、周二跑、周三休、周四力、周五休、周六长跑、周日休）；
+    - 减量周：2 轻松跑 + 1 轻力量 + 1 深度全身柔韧 + 3 休；
+    - 硬护栏：绝不连续两天力量，绝不在高强度跑次日排力量；高强度课自动避开下夜班次日。
     """
     prof = profile or TrainingProfile()
     nights = night_shift_days or set()
@@ -293,58 +308,47 @@ def build_week_days_template(
 
     night_set = {dt.date.fromisoformat(s) for s in nights}
     post_night_set = {d + dt.timedelta(days=1) for d in night_set}
-    all_days = list(range(7))
 
     chosen: dict[int, tuple[str, int]] = {}
     if phase == "deload":
-        deload_slots = [
-            ("run_easy", 40),
-            ("strength", 40),
-            ("mobility", 40),
-            ("run_easy", 40),
-            ("strength", 40),
-        ]
-        # 优先在非下夜班次日安排跑步/力量，但不因 Day0 夜班强行停练
-        for idx, slot in zip([0, 1, 2, 4, 5], deload_slots, strict=False):
-            chosen[idx] = slot
-    elif sessions_target >= 6:
-        # 3跑 + 3力 + 1休息日柔韧，严格隔天交替；高强度避开下夜班次日（post_night_set）
-        run_slots = [0, 2, 4]
-        interval_idx = next((idx for idx in run_slots if dates[idx] not in post_night_set), 0)
+        chosen = {
+            0: ("run_easy", 40),
+            1: ("strength", 40),
+            3: ("mobility", 40),
+            4: ("run_easy", 40),
+        }
+    elif sessions_target >= 5:
+        # 5 练（3 跑 + 2 力 + 2 休）：
+        # 力量固定周六(5)与周一(0)，周日(6)为轻松长跑(Z2)确保周一可承接力量；
+        # 间歇跑优先放周四(3)（次日周五休息），若周四恰好下夜班次日则放到周二(1)（次日周三休息）。
+        run_slots = [1, 3, 6]
+        interval_candidates = [idx for idx in (3, 1) if dates[idx] not in post_night_set]
+        interval_idx = interval_candidates[0] if interval_candidates else None
         for idx in run_slots:
             if idx == interval_idx:
                 chosen[idx] = ("run_interval", 46)
-            elif idx == 4:
+            elif idx == 6:
                 chosen[idx] = ("run_long", 52)
             else:
                 chosen[idx] = ("run_easy", 45)
-        str_slots = [1, 3, 5]
+
+        str_slots = [0, 5]
+        max_str_idx = next((idx for idx in str_slots if dates[idx] not in post_night_set), 5)
+        for idx in str_slots:
+            chosen[idx] = ("strength_max", 48) if idx == max_str_idx else ("strength", 45)
+    else:
+        # 4 练（2 跑 + 2 力 + 3 休）：
+        # 周一(0)力、周二(1)跑、周三(2)休、周四(3)力、周五(4)休、周六(5)长跑、周日(6)休
+        chosen[1] = (
+            ("run_interval", 46)
+            if dates[1] not in post_night_set
+            else ("run_easy", 45)
+        )
+        chosen[5] = ("run_long", 52)
+        str_slots = [0, 3]
         max_str_idx = next((idx for idx in str_slots if dates[idx] not in post_night_set), 3)
         for idx in str_slots:
-            chosen[idx] = ("strength_max", 48) if idx == max_str_idx else ("strength", 46)
-        chosen[6] = ("mobility", 40)
-    else:
-        # 平稳过渡周：隔天交替排 跑 / 力，保第 1 优先级心肺，高强度避开下夜班次日
-        cap = min(7, max(3, sessions_target))
-        picked = all_days[:cap]
-        run_days = [picked[k] for k in range(0, len(picked), 2)][:3]
-        str_days = [picked[k] for k in range(1, len(picked), 2)][:3]
-        for idx in picked:
-            if len(run_days) < 3 and idx not in run_days and idx not in str_days:
-                run_days.append(idx)
-
-        interval_idx = next((idx for idx in run_days if dates[idx] not in post_night_set), None)
-        for pos, idx in enumerate(run_days):
-            if idx == interval_idx:
-                chosen[idx] = ("run_interval", 46)
-            elif pos == len(run_days) - 1:
-                chosen[idx] = ("run_long", 52)
-            else:
-                chosen[idx] = ("run_easy", 45)
-
-        max_str_idx = next((idx for idx in str_days if dates[idx] not in post_night_set), None)
-        for idx in str_days:
-            chosen[idx] = ("strength_max", 48) if idx == max_str_idx else ("strength", 46)
+            chosen[idx] = ("strength_max", 48) if idx == max_str_idx else ("strength", 45)
 
     days: list[WeekPlanDay] = []
     for i, d in enumerate(dates):
@@ -368,6 +372,8 @@ def build_week_days_template(
             note = "夜班日：白天可正常训练，建议 19:30 前完成；下夜班次日已自动避开高强度"
         elif d in post_night_set:
             note = "下夜班次日：已避开高强度间歇与大重量，按恢复状态执行轻松有氧或拉伸"
+        elif ts is not None and ts.sport is Sport.STRENGTH:
+            note = "力量日：建议 19:30 前完成，组间休 60–90s（防失眠护栏）"
         elif ts is None:
             note = "恢复日：可自由做 15–20min 轻度拉伸"
 

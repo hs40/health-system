@@ -406,6 +406,7 @@ def update_runtime_config(
     from app.schemas.enums import ErrorCode
     from app.storage.config_store import (
         effective_training_profile,
+        save_dumbbell_config,
         save_hr_calibration,
         save_llm_config,
         set_tredict_sync_enabled,
@@ -434,6 +435,25 @@ def update_runtime_config(
                 f"最大心率 ({nxt_max}) 必须比静息心率 ({nxt_rest}) 至少高 20 bpm",
             )
         save_hr_calibration(session, hr_max_bpm=nxt_max, hr_rest_bpm=nxt_rest)
+    if req.dumbbell_weights_kg is not None or req.dumbbell_is_pair is not None:
+        cur = effective_training_profile(session, settings)
+        raw_weights = (
+            req.dumbbell_weights_kg
+            if req.dumbbell_weights_kg is not None
+            else list(cur.dumbbell_weights_kg)
+        )
+        cleaned = sorted({round(float(w), 2) for w in raw_weights})
+        if not cleaned or any(w < 0.5 or w > 100.0 for w in cleaned):
+            raise AppError(
+                ErrorCode.VALIDATION,
+                "哑铃档位不能为空，且每档单只重量须在 0.5–100 kg 之间",
+            )
+        nxt_pair = (
+            bool(req.dumbbell_is_pair)
+            if req.dumbbell_is_pair is not None
+            else cur.dumbbell_is_pair
+        )
+        save_dumbbell_config(session, weights_kg=cleaned, is_pair=nxt_pair)
     return _build_config_response(session)
 
 

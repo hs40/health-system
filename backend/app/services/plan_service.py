@@ -62,8 +62,11 @@ _SPORTS = {s.value: s for s in Sport}
 # ============================================================
 WEEK_SYSTEM = (
     "你是一名训练计划助手。请为给定的一周（周一至周日）安排训练，"
-    "遵守：夜班当日可正常训练（建议 19:30 前完成），下夜班次日禁止安排高强度间歇或大重量力量；"
-    "高风险日不安排强度课；每周至少 1 个完整休息日；同一天只安排一次主要训练。"
+    "遵守：默认每周 4–5 练（2–3 跑 + 2 力量，留足 2–3 天休息）；"
+    "夜班当日可正常训练（建议 19:30 前完成），下夜班次日禁止安排高强度间歇或大重量力量；"
+    "力量防失眠硬护栏：禁止连续两天安排力量，禁止高强度跑步（Z3+/间歇）次日紧接力量；"
+    "力量日默认建议 19:30 前完成且组间休息 60–90 秒；"
+    "高风险日不安排强度课；同一天只安排一次主要训练。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
@@ -186,8 +189,9 @@ def generate_weekly_plan(
 
     llm_cfg = effective_llm_config(session, settings)
     llm = LlmAdapter(settings, runtime=llm_cfg)
+    prof = effective_training_profile(session, settings)
     base_desc = baseline_desc(baselines)
-    equip = equipment.describe(settings.dumbbell_weights_kg, is_pair=settings.dumbbell_is_pair)
+    equip = equipment.describe(prof.dumbbell_weights_kg, is_pair=prof.dumbbell_is_pair)
     # 季节策略 + 环境硬约束（T2.7 / T2.4）：作为生成上下文注入；
     # 硬性约束（雨雪/<5°C → 室内）**不得被季节策略覆盖**。
     env_ctx = environment_context(session, week_start, settings)
@@ -241,7 +245,6 @@ def generate_weekly_plan(
         data = {}
 
     if used_fallback:
-        prof = effective_training_profile(session, settings)
         phase = "base"
         if p12 is not None:
             hit = next((w for w in p12.weeks if w.week_start == week_start), None)
@@ -251,7 +254,7 @@ def generate_weekly_plan(
             week_start,
             phase=phase,
             night_shift_days=nights,
-            sessions_target=5,
+            sessions_target=min(5, max(4, prof.weekly_days_max)),
             profile=prof,
         )
     else:

@@ -185,7 +185,7 @@ def test_coach_rules_thresholds_match_rule_registry():
     assert DECISION_LABELS_ZH[CoachDecision.DOWNGRADE] == "降级"
     assert DECISION_LABELS_ZH[CoachDecision.MAINTAIN] == "维持"
     assert DECISION_LABELS_ZH[CoachDecision.UPGRADE_MAKEUP] == "进阶"
-    assert rr.RULE_VERSION == "0.4.0"
+    assert rr.RULE_VERSION == "0.5.0"
 
 
 def test_night_shift_blocks_upgrade_and_downgrades_high_intensity():
@@ -364,3 +364,128 @@ def test_validate_session_rejects_out_of_bound_llm_output():
     )
     assert ok2 is False
     assert any("12.0kg" in e for e in errs2)
+
+
+def test_running_never_overwritten_with_strength_and_strength_anti_insomnia_guardrails():
+    """验证原定跑步不覆盖为力量；昨日力量/高强跑次日禁排力量；组间休息 <60s 被拦截。"""
+    prof = TrainingProfile()
+    # 1) 维持原定跑步 → allowed_sports 锁定 running，绝不允许模型改力量
+    v_maintain = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=_easy_run(),
+        ),
+        prof,
+    )
+    assert v_maintain.decision is CoachDecision.MAINTAIN
+    assert v_maintain.allowed_sports == (Sport.RUNNING.value,)
+
+    # 2) 天气转室内 / 降级原定跑步 → 允许 indoorCardio/mobility（或 running/mobility），
+    #    绝不允许覆盖为 strength
+    v_weather = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=_easy_run(),
+            weather_force_indoor=True,
+            weather_reason="低温 2℃",
+        ),
+        prof,
+    )
+    assert Sport.STRENGTH.value not in v_weather.allowed_sports
+
+    v_down = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=5.2,
+            sleep_score=55,
+            hrv_status="LOW",
+            body_battery_morning=50,
+            acwr=1.05,
+            planned_session=_interval_run(),
+        ),
+        prof,
+    )
+    assert Sport.STRENGTH.value not in v_down.allowed_sports
+
+    # 3) 昨日力量或高强度跑 → 今日原定力量强制降级且禁止 strength，rest_sec < 60 也被拦截
+    planned_str = TrainingSession(
+        id="s-str",
+        date=D,
+        sport=Sport.STRENGTH,
+        name="居家哑铃力量",
+        target_hr_zone="Z2",
+        duration_min=45,
+        strength=[StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=75)],
+    )
+    v_consec = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=planned_str,
+            yesterday_sport=Sport.STRENGTH.value,
+        ),
+        prof,
+    )
+    assert v_consec.decision is CoachDecision.DOWNGRADE
+    assert v_consec.strength_forbidden is True
+    assert Sport.STRENGTH.value not in v_consec.allowed_sports
+
+    v_after_hi_run = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=planned_str,
+            yesterday_sport=Sport.RUNNING.value,
+            yesterday_high_intensity_run=True,
+        ),
+        prof,
+    )
+    assert v_after_hi_run.strength_forbidden is True
+    ok_forbid, _ = validate_session_against_verdict(
+        planned_str, v_after_hi_run, prof.dumbbell_weights_kg
+    )
+    assert ok_forbid is False
+
+    # 组间休息 < 60s 必须拦截
+    v_str_ok = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=planned_str,
+        ),
+        prof,
+    )
+    short_rest = planned_str.model_copy(
+        update={
+            "strength": [
+                StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=30)
+            ]
+        }
+    )
+    ok_rest, errs_rest = validate_session_against_verdict(
+        short_rest, v_str_ok, prof.dumbbell_weights_kg
+    )
+    assert ok_rest is False
+    assert any("60–90s" in e for e in errs_rest)

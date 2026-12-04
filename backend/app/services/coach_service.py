@@ -42,7 +42,7 @@ from app.schemas.enums import (
     Sport,
 )
 from app.storage.audit_store import record as audit
-from app.storage.config_store import effective_llm_config
+from app.storage.config_store import effective_llm_config, effective_training_profile
 
 logger = logging.getLogger("hs.services.coach")
 
@@ -57,10 +57,11 @@ def _planned_zone(report: DailyReport, day: dt.date) -> str | None:
     return None
 
 
-def _equipment_line(settings: Settings) -> str:
-    """力量器材说明（REQ-PLAN-003），供计划提示使用。"""
+def _equipment_line(session: Session, settings: Settings) -> str:
+    """力量器材说明（REQ-PLAN-003），优先读取运行时配置的实测哑铃档位。"""
+    prof = effective_training_profile(session, settings)
     return equipment.describe(
-        settings.dumbbell_weights_kg, is_pair=settings.dumbbell_is_pair
+        prof.dumbbell_weights_kg, is_pair=prof.dumbbell_is_pair
     )
 
 
@@ -80,14 +81,18 @@ def _parse_strength(raw: object) -> list[StrengthSet] | None:
 
 
 ANALYSIS_SYSTEM = (
-    "你是一名严谨的运动与恢复分析助手。你只依据给定的聚合指标做解释与建议，"
-    "不诊断疾病、不给出用药建议。若数据不足或存在风险标记，必须明确指出并建议保守处理。"
-    "输出必须是 JSON 对象。"
+    "你是一名严谨的运动与恢复分析助手。你只依据给定的聚合指标与生活日志摘要做解释与建议，"
+    "不诊断疾病、不给出用药或自行停药建议。当出现饮酒 Day+1 恢复下降、"
+    "艾司唑仑剂量（0.25 vs 0.5mg）、"
+    "夜班或夜间最低血氧 <80%（尤其饮酒+0.5mg 叠加）时，必须给予温和且明确的风险提醒并建议保守训练；"
+    "若数据不足或存在风险标记，必须明确指出并建议保守处理。输出必须是 JSON 对象。"
 )
 
 PLAN_SYSTEM = (
-    "你是一名训练处方助手。基于给定的恢复指标、基线与风险等级，生成**当天一次**训练处方。"
+    "你是一名训练处方助手。基于给定的恢复指标、基线、昨日运动与风险等级，生成**当天一次**训练处方。"
     "若风险为高风险或数据不足，请把 sport 设为 null 并在 rationale 说明原因。"
+    "严禁连续两天安排力量训练，严禁高强度跑步次日安排力量训练；"
+    "若生成力量训练，默认建议 19:30 前完成，且所有力量组 rest_sec 必须在 60–90 秒之间。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
@@ -129,6 +134,25 @@ def _report_payload(report: DailyReport) -> dict:
     改为发送 ``priority`` / ``data_state`` / ``missing_inputs``。
     """
     risk = report.risk
+    ls = report.lifestyle or {}
+    lifestyle_compact = (
+        {
+            "alcohol_prev": bool(ls.get("alcohol_prev")),
+            "alcohol_prev_label": ls.get("alcohol_prev_label"),
+            "estazolam_prev_mg": ls.get("estazolam_prev_mg"),
+            "estazolam_prev_tier": ls.get("estazolam_prev_tier"),
+            "night_shift_prev": bool(ls.get("night_shift_prev")),
+            "night_shift_today": bool(ls.get("night_shift_today")),
+            "spo2_lowest": ls.get("spo2_lowest"),
+            "spo2_below_80": bool(ls.get("spo2_below_80")),
+            "alcohol_estazolam_05_combo": bool(ls.get("alcohol_estazolam_05_combo")),
+            "gentle_alert_titles": [
+                a.get("title") for a in (ls.get("gentle_alerts") or []) if isinstance(a, dict)
+            ],
+        }
+        if ls
+        else None
+    )
     return {
         "date": report.date.isoformat(),
         "priority": risk.priority.value if risk else None,
@@ -147,6 +171,7 @@ def _report_payload(report: DailyReport) -> dict:
         "acwr": report.acwr.model_dump(mode="json") if report.acwr else None,
         "load_combined": report.load.combined if report.load else None,
         "limitations": report.limitations,
+        "lifestyle": lifestyle_compact,
     }
 
 
@@ -314,6 +339,20 @@ def build_today_plan(
             _upsert_session(session, ts)
         return ts
 
+    from app.services.daily_coach_service import _yesterday_training_context
+
+    prof = effective_training_profile(session, settings)
+    yest_sport, yest_high_run = _yesterday_training_context(session, day, settings, prof)
+    strength_forbidden = (yest_sport == Sport.STRENGTH.value) or yest_high_run
+    guard_hint = (
+        f"昨日运动类型：{yest_sport or '休息'}（高强度跑={yest_high_run}）；"
+        + (
+            "今日严禁安排 strength，请优先跑步/无器械室内有氧或柔韧拉伸。"
+            if strength_forbidden
+            else "若安排力量课，须建议 19:30 前完成、组间 rest_sec=60–90。"
+        )
+    )
+
     llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     messages = [
         {"role": "system", "content": PLAN_SYSTEM},
@@ -322,8 +361,10 @@ def build_today_plan(
             "content": (
                 "当日聚合指标（JSON）：\n"
                 + json.dumps(_report_payload(report), ensure_ascii=False)
-                + f"\n可用器材：{_equipment_line(settings)}\n"
-                "力量课只使用上述器材，负重必须取自上述单只档位（双臂动作可双手各持同重一只）。\n"
+                + f"\n可用器材：{_equipment_line(session, settings)}\n"
+                + f"{guard_hint}\n"
+                "力量课只使用上述器材，负重必须取自上述单只档位"
+                "（双臂动作可双手各持同重一只），组间休息 rest_sec 须在 60–90 秒。\n"
                 "请输出 JSON，字段：sport(running|indoorCardio|strength|mobility|null)、"
                 "name(string)、"
                 "duration_min(int)、warmup([{name,duration_sec}])、"
@@ -376,6 +417,38 @@ def build_today_plan(
         )
         return None
 
+    # 护栏：禁止连续两天力量或高强度跑次日力量；越界时回退规则引擎
+    if _SPORTS[sport_raw] is Sport.STRENGTH and strength_forbidden:
+        logger.warning("build_today_plan LLM 违反力量防失眠护栏，回退本地规则建议")
+        from app.services.daily_coach_service import generate_daily_proposal
+
+        prop = generate_daily_proposal(session, day, settings, use_llm=False)
+        if prop.proposed_session is None:
+            return None
+        ts = prop.proposed_session
+        if risk is not None and blocks_upload(risk):
+            ts = ts.model_copy(update={"upload_allowed": False})
+            _upsert_session(session, ts)
+        return ts
+
+    parsed_strength = _parse_strength(data.get("strength"))
+    if parsed_strength:
+        parsed_strength = [
+            st.model_copy(
+                update={
+                    "rest_sec": max(
+                        rr.STRENGTH_REST_MIN_SEC,
+                        min(rr.STRENGTH_REST_MAX_SEC, st.rest_sec),
+                    )
+                }
+            )
+            for st in parsed_strength
+        ]
+
+    rationale_txt = str(data.get("rationale") or "")
+    if _SPORTS[sport_raw] is Sport.STRENGTH and rr.STRENGTH_LATEST_END_TIME not in rationale_txt:
+        rationale_txt = f"{rationale_txt} {rr.STRENGTH_ANTI_INSOMNIA_NOTE}".strip()
+
     ts = TrainingSession(
         id=f"session-{day.isoformat()}",
         date=day,
@@ -388,9 +461,10 @@ def build_today_plan(
         # （否则调整日的完成度判定没有强度基准，只能降级为仅时长）。
         target_hr_zone=_valid_zone(data.get("target_hr_zone"))
         or _planned_zone(report, day),
-        strength=_parse_strength(data.get("strength")),
+        strength=parsed_strength,
         duration_min=int(data.get("duration_min") or 0) or None,
         status=SessionStatus.DRAFT,
+        rationale=rationale_txt or None,
         # Q26：P2 只拦上传 —— 计划可生成，但必须标记为不可上传，
         # 否则 `upload_session` 的 upload_allowed 守卫拿不到 P2 的拦截语义。
         upload_allowed=not (risk is not None and blocks_upload(risk)),
@@ -535,6 +609,8 @@ def _upsert_session(session: Session, ts: TrainingSession) -> None:
             )
         )
     else:
+        existing.sport = ts.sport.value
+        existing.name = ts.name
         existing.payload = ts.model_dump(mode="json")
         existing.status = ts.status.value
         session.add(existing)

@@ -232,8 +232,8 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
                 assert 40 <= (d.session.duration_min or 0) <= 60
 
 
-def test_plan12w_3_run_3_strength_1_mobility_and_shift_variants(tmp_path):
-    """验证常规周/夜班周（Day0 不强休）3跑+3力+1休息日柔韧、减量周 2跑+2力+1柔韧。"""
+def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
+    """验证默认每周 4–5 练（5练=3跑+2力，4练=2跑+2力），减量周 2跑+1力+1柔韧。"""
     from app.domain.plan12w_templates import build_week_days_template
     from app.domain.training_profile import DEFAULT_GOAL_WEIGHTS
 
@@ -245,31 +245,46 @@ def test_plan12w_3_run_3_strength_1_mobility_and_shift_variants(tmp_path):
         m = sum(1 for d in days if d.session and d.session.sport == Sport.MOBILITY)
         return r, s, m
 
-    # 0 夜班常规周
-    d0 = build_week_days_template(monday, phase="base", night_shift_days=set(), sessions_target=6)
-    assert _counts(d0) == (3, 3, 1)
-    assert not has_hard_block(check_plan(d0, goal_weights=DEFAULT_GOAL_WEIGHTS))
+    def _check_strength_guardrails(days):
+        for d in days:
+            if d.session and d.session.sport == Sport.STRENGTH:
+                assert d.session.rationale and "19:30" in d.session.rationale
+                for st in d.session.strength or []:
+                    assert 60 <= st.rest_sec <= 90
 
-    # 1 夜班周：Day 0 不强休，仍保持 3跑+3力+1柔韧，下夜班次日避开高强度，无硬阻断
+    # 0 夜班 5 练常规周（3跑+2力+2休）
+    d0 = build_week_days_template(monday, phase="base", night_shift_days=set(), sessions_target=5)
+    assert _counts(d0) == (3, 2, 0)
+    assert not has_hard_block(check_plan(d0, goal_weights=DEFAULT_GOAL_WEIGHTS))
+    _check_strength_guardrails(d0)
+
+    # 4 练起步周（2跑+2力+3休）
+    d4 = build_week_days_template(monday, phase="base", night_shift_days=set(), sessions_target=4)
+    assert _counts(d4) == (2, 2, 0)
+    assert not has_hard_block(check_plan(d4, goal_weights=DEFAULT_GOAL_WEIGHTS))
+    _check_strength_guardrails(d4)
+
+    # 1 夜班周：Day 0 不强休，保持 3跑+2力，下夜班次日避开高强度，无硬阻断
     d1 = build_week_days_template(
-        monday, phase="build", night_shift_days={"2026-12-02"}, sessions_target=6
+        monday, phase="build", night_shift_days={"2026-12-02"}, sessions_target=5
     )
-    assert _counts(d1) == (3, 3, 1)
+    assert _counts(d1) == (3, 2, 0)
     assert not has_hard_block(check_plan(d1, goal_weights=DEFAULT_GOAL_WEIGHTS))
 
-    # 2 夜班周：Day 0 不强休，同样保持 3跑+3力+1柔韧，且两个下夜班次日均无 Z3+ 课
+    # 2 夜班周：Day 0 不强休，同样保持 3跑+2力，两个下夜班次日均无 Z3+ 课，无硬阻断
     d2 = build_week_days_template(
-        monday, phase="peak", night_shift_days={"2026-12-01", "2026-12-04"}, sessions_target=6
+        monday, phase="peak", night_shift_days={"2026-12-01", "2026-12-04"}, sessions_target=5
     )
-    assert _counts(d2) == (3, 3, 1)
+    assert _counts(d2) == (3, 2, 0)
     assert not has_hard_block(check_plan(d2, goal_weights=DEFAULT_GOAL_WEIGHTS))
 
-    # 减量评估周：2跑+2力+1柔韧
+    # 减量评估周：2跑+1力+1柔韧（4练，3天休息）
     d_deload = build_week_days_template(
-        monday, phase="deload", night_shift_days=set(), sessions_target=6
+        monday, phase="deload", night_shift_days=set(), sessions_target=5
     )
-    assert _counts(d_deload) == (2, 2, 1)
+    assert _counts(d_deload) == (2, 1, 1)
     assert not has_hard_block(check_plan(d_deload, goal_weights=DEFAULT_GOAL_WEIGHTS))
+    _check_strength_guardrails(d_deload)
 
 
 def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):

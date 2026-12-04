@@ -23,6 +23,7 @@ from sqlmodel import Session, select
 from app.adapters.llm import DEFAULT_SCOPE, LlmAdapter
 from app.config import Settings
 from app.db.models import DailyPlanProposalRow, DailyReportRow, TrainingSessionRow, WeeklyPlanRow
+from app.domain import rule_registry as rr
 from app.domain.adjustment import apply_adjustment_name
 from app.domain.coach_rules import (
     CoachDecision,
@@ -50,6 +51,8 @@ from app.schemas.api import (
 from app.schemas.domain import DailyReport, StrengthSet, TrainingSession
 from app.schemas.enums import AuditCategory, ErrorCode, SessionStatus, Sport
 from app.services.plan_upload import upload_session
+from app.services.reports.lifestyle_context import load_daily_lifestyle
+from app.storage import raw_store
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_llm_config, effective_training_profile
 from app.storage.derived_store import all_latest_baselines, load_range
@@ -62,8 +65,11 @@ _SPORTS = {s.value: s for s in Sport}
 
 _DAILY_COACH_SYSTEM = (
     "你是严谨且耐心的个人耐力与力量运动教练。必须严格遵守规则引擎给出的"
-    "调课结论与安全护栏（allowed_sports / max_hr_zone / max_duration_min），"
-    f"绝不超越安全上限。{NO_EQUIPMENT_CARDIO_PROMPT_HINT} 输出必须是合法 JSON 对象。"
+    "调课结论与安全护栏（allowed_sports / max_hr_zone / max_duration_min / strength_forbidden），"
+    "绝不超越安全上限；原定跑步除非天气强制室内或降级护栏，不得擅自替换成力量训练；"
+    "力量训练必须安排在 19:30 前完成，组间休息 rest_sec 控制在 60–90 秒，"
+    "严禁连续两天力量或高强度跑次日力量。"
+    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT} 输出必须是合法 JSON 对象。"
 )
 
 
@@ -148,6 +154,68 @@ def _week_day_context(
     return planned, night_today, night_yest, missed
 
 
+def _yesterday_training_context(
+    session: Session,
+    day: dt.date,
+    settings: Settings,
+    prof,
+) -> tuple[str | None, bool]:
+    """判定昨日实际运动类型（若无活动记录则回退昨日课表），以及昨日是否为高强度跑。"""
+    yest = day - dt.timedelta(days=1)
+    garmin_root = settings.raw_data_dir / "garmin"
+    acts = raw_store.read_raw_json(garmin_root, "activities", yest) or []
+    z3_bounds = next((z for z in hr_zones_for(prof) if z.name == "Z3"), None)
+    z3_low = z3_bounds.low_bpm if z3_bounds else 142
+
+    if isinstance(acts, list) and acts:
+        has_run = False
+        has_strength = False
+        high_run = False
+        for a in acts:
+            if not isinstance(a, dict):
+                continue
+            tk = str((a.get("activityType") or {}).get("typeKey") or "").lower()
+            name = str(a.get("activityName") or "")
+            avg_hr = a.get("averageHR")
+            if "strength" in tk:
+                has_strength = True
+            elif "run" in tk:
+                has_run = True
+                if (avg_hr is not None and float(avg_hr) >= z3_low) or any(
+                    kw in name for kw in ("间歇", "节奏", "阈值", "Z3", "Z4", "Z5", "strides")
+                ):
+                    high_run = True
+        if has_strength:
+            return Sport.STRENGTH.value, high_run
+        if has_run:
+            return Sport.RUNNING.value, high_run
+
+    # 回退昨日周计划或已确认的当日训练记录
+    yest_session = session.get(TrainingSessionRow, f"session-{yest.isoformat()}")
+    if yest_session is not None:
+        sp = yest_session.sport
+        z_str = str((yest_session.payload or {}).get("target_hr_zone") or "").upper()
+        high_run = sp == Sport.RUNNING.value and z_str in ("Z3", "Z4", "Z5")
+        return sp, high_run
+
+    ws_yest = _week_start_of(yest)
+    wp_row = session.exec(
+        select(WeeklyPlanRow)
+        .where(WeeklyPlanRow.week_start == ws_yest)
+        .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
+    ).first()
+    if wp_row is not None:
+        wp = WeeklyPlan(**wp_row.payload)
+        entry = next((d for d in wp.days if d.date == yest), None)
+        if entry is not None and entry.session is not None:
+            sp = entry.session.sport.value
+            z_str = str(entry.session.target_hr_zone or "").upper()
+            high_run = sp == Sport.RUNNING.value and (
+                z_str in ("Z3", "Z4", "Z5")
+                or any(isinstance(s, dict) and s.get("repeat") for s in entry.session.main)
+            )
+            return sp, high_run
+    return None, False
 def _is_deload_week(session: Session, day: dt.date) -> bool:
     from app.db.models import Plan12WeekRow
 
@@ -252,6 +320,8 @@ def _call_daily_coach_llm(
             "min_duration_min": verdict.min_duration_min,
             "max_duration_min": verdict.max_duration_min,
             "allowed_sports": list(verdict.allowed_sports),
+            "strength_forbidden": verdict.strength_forbidden,
+            "strength_forbidden_reason": verdict.strength_forbidden_reason,
             "reasons": verdict.reasons,
             "evidence": verdict.evidence,
             "makeup_candidate": verdict.makeup_candidate,
@@ -266,7 +336,8 @@ def _call_daily_coach_llm(
         '"main":[{"name":"...","duration_sec":int,"hr_zone":1,"hr_low":int,"hr_high":int}],'
         '"cooldown":[{"name":"...","duration_sec":int}],'
         '"strength":[{"exercise":"...","sets":int,"reps":int,"load_kg":float|null,"rest_sec":int}],'
-        '"coach_rationale":"结合具体生理与负荷数据的通俗教练解读"}。'
+        '"coach_rationale":"结合具体生理与负荷数据的通俗教练解读'
+        '（若为力量课请明确提示 19:30 前完成与组间休 60-90s）"}。'
     )
     try:
         data = adapter.chat_json(
@@ -322,7 +393,12 @@ def _call_daily_coach_llm(
         },
         audit_dir=settings.audit_dir,
     )
-    return ts, str(data.get("coach_rationale") or "")
+    rationale_txt = str(data.get("coach_rationale") or "")
+    if ts.sport is Sport.STRENGTH and rr.STRENGTH_LATEST_END_TIME not in rationale_txt:
+        rationale_txt = (
+            f"{rationale_txt} {rr.STRENGTH_ANTI_INSOMNIA_NOTE}".strip()
+        )
+    return ts, rationale_txt
 
 
 def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> CoachRuleInput:
@@ -342,6 +418,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
     lm = load_metrics_on(loads, day)
 
+    prof = effective_training_profile(session, settings)
     env = get_environment(session, day)
     if env is not None:
         env_dec = evaluate_environment(
@@ -350,13 +427,17 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
             is_snow=env.is_snow,
             weather_available=env.available,
         )
-        weather_indoor = env_dec.force_indoor
+        weather_indoor = env_dec.indoor_required
         weather_reason = "；".join(env_dec.hard_reasons) or None
     else:
         weather_indoor = False
         weather_reason = None
 
     planned, night_today, night_yest, missed = _week_day_context(session, day)
+    yest_sport, yest_high_run = _yesterday_training_context(session, day, settings, prof)
+    lifestyle = load_daily_lifestyle(session, day, settings, sd=sd)
+    night_today = night_today or bool(lifestyle.get("night_shift_today"))
+    night_yest = night_yest or bool(lifestyle.get("night_shift_prev"))
     sleep_h = (
         round(sd.sleep_duration_sec / 3600.0, 2)
         if (sd is not None and sd.sleep_duration_sec)
@@ -383,12 +464,17 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         tsb=float(lm["tsb"] or 0.0),
         rest_days_streak=int(lm["rest_days_streak"] or 0),
         planned_session=planned,
+        yesterday_sport=yest_sport,
+        yesterday_high_intensity_run=yest_high_run,
         is_night_shift_today=night_today,
         is_night_shift_yesterday=night_yest,
         is_deload_week=_is_deload_week(session, day),
         weather_force_indoor=weather_indoor,
         weather_reason=weather_reason,
         missed_sessions=missed,
+        alcohol_prev=bool(lifestyle.get("alcohol_prev")),
+        estazolam_prev_mg=float(lifestyle.get("estazolam_prev_mg") or 0.0),
+        spo2_lowest=lifestyle.get("spo2_lowest"),
     )
 
 
@@ -408,7 +494,11 @@ def generate_daily_proposal(
     rationale = ""
     source = "fallback_rule"
 
-    if verdict.decision is CoachDecision.REST or not use_llm:
+    if (
+        verdict.decision is CoachDecision.REST
+        or (verdict.decision is CoachDecision.MAINTAIN and inp.planned_session is None)
+        or not use_llm
+    ):
         proposed = transform_session_fallback(day, inp.planned_session, verdict, prof)
         rationale = build_fallback_rationale(verdict, inp.planned_session, proposed)
     else:

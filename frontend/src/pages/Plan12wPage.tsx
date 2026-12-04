@@ -381,7 +381,7 @@ export default function Plan12wPage() {
               </Chip>
             ))}
             <span className="ml-auto text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              常规周 3跑 + 3力量 + 1休息日柔韧（力量课后附带拉伸） · 每次 40–60 min
+              每周 4–5 练（2–3跑 + 2力量，留足恢复 · 力量建议 19:30 前完成） · 每次 40–60 min
             </span>
           </div>
 

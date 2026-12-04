@@ -76,8 +76,9 @@ class RuleSpec:
 # ============================================================
 # 规则版本
 # ============================================================
-RULE_VERSION = "0.4.0"  # 2026-12-04：统一阈值源、取消夜班 Day0 强休、全面中文化
-"""四级优先级规则族版本（2026-10-22 重设计，2026-12-04 统一阈值源与中文表述）。"""
+# 2026-12-04：力量防失眠硬护栏、生活日志风险提示、周频次下调至 4–5 练、实测哑铃档位同步
+RULE_VERSION = "0.5.0"
+"""四级优先级规则族版本（2026-10-22 重设计，2026-12-04 升级防失眠护栏与生活日志风控）。"""
 
 
 # ============================================================
@@ -161,7 +162,17 @@ PRESCRIPTION_COOLDOWN_NAME = "拉伸与呼吸放松"
 # 力量日兜底组数：组×次固定，负荷留空（由用户在设备上按能力选择，系统不编造重量）
 PRESCRIPTION_STRENGTH_SETS = 3
 PRESCRIPTION_STRENGTH_REPS = 12
-PRESCRIPTION_STRENGTH_REST_SEC = 60
+PRESCRIPTION_STRENGTH_REST_SEC = 75
+STRENGTH_LATEST_END_TIME = "19:30"
+STRENGTH_REST_MIN_SEC = 60
+STRENGTH_REST_MAX_SEC = 90
+STRENGTH_ANTI_INSOMNIA_NOTE = (
+    "力量防失眠提示：建议 19:30 前完成（预留 3–4h 让交感神经与核心体温回落），"
+    "组间休息 60–90s，控制均心率 <110 bpm。"
+)
+SPO2_LOW_THRESHOLD = 80
+ESTAZOLAM_UNIT_MG = 0.25
+ESTAZOLAM_HIGH_DOSE_MG = 0.5
 PRESCRIPTION_STRENGTH_EXERCISES = (
     "深蹲",
     "硬拉",

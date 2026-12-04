@@ -45,10 +45,10 @@ class TrainingProfile:
 
     max_hr: int = hr_mod.MAX_HR
     rest_hr: int = hr_mod.REST_HR_BASELINE
-    dumbbell_weights_kg: tuple[float, ...] = (2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 9.5)
+    dumbbell_weights_kg: tuple[float, ...] = (2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 8.0, 9.5)
     dumbbell_is_pair: bool = True
     weekly_days_min: int = 4
-    weekly_days_max: int = 7
+    weekly_days_max: int = 5
     session_min_minutes: int = 40
     session_max_minutes: int = 60
     injury_history: str = "无旧伤"

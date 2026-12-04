@@ -38,6 +38,7 @@ import {
 } from '../../components/reports/shared'
 import { DailyHeadlineSection } from '../../components/reports/daily/DailyHeadlineSection'
 import { DailyCoachCard } from '../../components/reports/daily/DailyCoachCard'
+import { DailyLifestyleCard } from '../../components/reports/daily/DailyLifestyleCard'
 import { DailyAppendixSection } from '../../components/reports/daily/DailyAppendixSection'
 import { DailyTrainingTable } from '../../components/reports/daily/DailyTrainingTable'
 import { DailySkeletonBlock } from '../../components/reports/daily/DailySkeleton'
@@ -329,6 +330,8 @@ export default function DailyPage() {
                 }}
               />
 
+              <DailyLifestyleCard report={data} />
+
               <DailyCoachCard day={day} onConfirmed={invalidate} />
 
               {/* ============ 中部：训练 / 睡眠 / 恢复 / 目标 ============ */}
@@ -400,8 +403,8 @@ export default function DailyPage() {
                 )}
               </Section>
 
-              <Section id="sec-sleep" title="睡眠报告" hint="时长与规律性；系统无睡眠分期数据">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Section id="sec-sleep" title="睡眠报告" hint="时长、最低血氧与规律性；系统无睡眠分期数据">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <Metric label="睡眠时长" value={hhmm(sleep['duration_sec'])} size="sm" />
                   <Metric
                     label="入睡"
@@ -417,6 +420,18 @@ export default function DailyPage() {
                     label="睡眠评分"
                     value={numOrNull(recovery['sleep_score']) ?? '—'}
                     hint="来自设备；与分期无关"
+                    size="sm"
+                  />
+                  <Metric
+                    label="最低血氧"
+                    value={numOrNull(sleep['lowest_spo2']) != null ? `${numOrNull(sleep['lowest_spo2'])}%` : '—'}
+                    tone={
+                      numOrNull(sleep['lowest_spo2']) != null &&
+                      (numOrNull(sleep['lowest_spo2']) as number) < 80
+                        ? 'warn'
+                        : 'default'
+                    }
+                    hint="夜间 SpO2 最低值"
                     size="sm"
                   />
                 </div>

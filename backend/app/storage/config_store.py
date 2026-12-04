@@ -118,17 +118,27 @@ def set_tredict_sync_enabled(session: Session, enabled: bool) -> bool:
 
 
 def effective_training_profile(session: Session | None, settings: Settings) -> TrainingProfile:
-    """读取用户运动画像与校准后心率靶区参数。"""
+    """读取用户运动画像与校准后心率靶区及哑铃档位参数。"""
     saved = (get_config(session, KEY_TRAINING_PROFILE) if session is not None else None) or {}
     max_hr = int(saved.get("hr_max_bpm") or getattr(settings, "hr_max_bpm", 180))
     rest_hr = int(saved.get("hr_rest_bpm") or getattr(settings, "hr_rest_bpm", 52))
     if max_hr <= rest_hr + 20:
         max_hr, rest_hr = 180, 52
+    raw_weights = saved.get("dumbbell_weights_kg")
+    if isinstance(raw_weights, list) and raw_weights:
+        weights = tuple(sorted({round(float(w), 2) for w in raw_weights if float(w) > 0}))
+    else:
+        weights = tuple(settings.dumbbell_weights_kg)
+    is_pair = (
+        bool(saved["dumbbell_is_pair"])
+        if "dumbbell_is_pair" in saved and saved["dumbbell_is_pair"] is not None
+        else bool(settings.dumbbell_is_pair)
+    )
     return TrainingProfile(
         max_hr=max_hr,
         rest_hr=rest_hr,
-        dumbbell_weights_kg=tuple(settings.dumbbell_weights_kg),
-        dumbbell_is_pair=bool(settings.dumbbell_is_pair),
+        dumbbell_weights_kg=weights or tuple(settings.dumbbell_weights_kg),
+        dumbbell_is_pair=is_pair,
         weekly_days_min=int(saved.get("weekly_days_min") or 4),
         weekly_days_max=int(saved.get("weekly_days_max") or 5),
         session_min_minutes=int(saved.get("session_min_minutes") or 40),
@@ -143,3 +153,14 @@ def save_hr_calibration(session: Session, *, hr_max_bpm: int, hr_rest_bpm: int) 
     prev["hr_rest_bpm"] = int(hr_rest_bpm)
     set_config(session, KEY_TRAINING_PROFILE, prev)
     return {"hr_max_bpm": int(hr_max_bpm), "hr_rest_bpm": int(hr_rest_bpm)}
+
+
+def save_dumbbell_config(
+    session: Session, *, weights_kg: list[float], is_pair: bool
+) -> dict[str, Any]:
+    prev = get_config(session, KEY_TRAINING_PROFILE) or {}
+    clean = sorted({round(float(w), 2) for w in weights_kg})
+    prev["dumbbell_weights_kg"] = clean
+    prev["dumbbell_is_pair"] = bool(is_pair)
+    set_config(session, KEY_TRAINING_PROFILE, prev)
+    return {"dumbbell_weights_kg": clean, "dumbbell_is_pair": bool(is_pair)}

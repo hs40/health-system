@@ -54,6 +54,7 @@ class WeeklyReport(BaseModel):
     load: dict = Field(default_factory=dict)
     recovery: dict = Field(default_factory=dict)
     goal_progress: dict = Field(default_factory=dict)
+    lifestyle: dict | None = None
     deviation_reason: str | None = None
     strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.3）
     strategy_changes: list[dict] = Field(default_factory=list)  # 本周策略变化（§11.3）
@@ -645,6 +646,8 @@ class SystemConfigUpdateRequest(BaseModel):
     tredict_sync_enabled: bool | None = None
     hr_max_bpm: int | None = Field(default=None, ge=120, le=220)
     hr_rest_bpm: int | None = Field(default=None, ge=30, le=100)
+    dumbbell_weights_kg: list[float] | None = None
+    dumbbell_is_pair: bool | None = None
 
 
 class LlmTestRequest(BaseModel):

@@ -45,8 +45,10 @@ PLAN12W_WEEKS = 12
 _PLAN12W_SYSTEM = (
     "你是严谨的个人耐力与力量运动教练。请严格根据用户5项排序训练目标"
     "（1.心肺功能 35% > 2.减脂增肌 25% > 3.柔韧度 18% > 4.肌肉耐力 12% > 5.最大力量 10%）、"
-    "常规周 3跑+3力量+1休息日柔韧（力量课后附带拉伸，每次40-60分钟）及夜班轮班约束，"
-    "结合个人能力基线与近期负荷微调未来12周周期重点和适应说明。只输出合法 JSON 对象。"
+    "可持续的每周 4–5 练（2–3跑+2力量，留足2–3天恢复；"
+    "力量课后附带拉伸且建议 19:30 前完成、组间休 60–90s）"
+    "及夜班轮班约束，结合个人能力基线与近期负荷微调未来12周周期重点和适应说明。"
+    "只输出合法 JSON 对象。"
 )
 
 
@@ -223,18 +225,23 @@ def generate_plan12w(
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
     load_state = load_metrics_on(loads, start)
 
-    sessions_target = 6
+    recent_freq = float(
+        ((cap.metrics_summary or {}).get("recent") or {}).get("weekly_avg_sessions") or 0.0
+    )
+    sessions_target = 5 if (recent_freq >= 4.0 or profile.weekly_days_max >= 5) else 4
+    sessions_target = min(5, max(4, sessions_target))
 
     missed = int((adherence.get("counts") or {}).get("missed") or 0)
     comp_rate = adherence.get("completion_rate")
     adherence_note = ""
     if roll_from_previous and missed >= 2:
-        sessions_target = 5
+        sessions_target = 4
         adherence_note = (
-            f"近两周有 {missed} 次缺练，本周顺延平稳起步（先保 3 跑 + 2 力），避免负荷骤增"
+            f"近两周有 {missed} 次缺练，本周顺延平稳起步（先保 2 跑 + 2 力），避免负荷骤增"
         )
     elif comp_rate is not None:
-        adherence_note = f"近两周计划执行率 {int(round(comp_rate * 100))}%，按 3:1 周期推进"
+        pct = int(round(comp_rate * 100))
+        adherence_note = f"近两周计划执行率 {pct}%，按每周 {sessions_target} 练（3:1 周期）推进"
 
     # 3) 生成 12 周宏观大纲（可由推理模型润色）
     weeks = build_macro_weeks(

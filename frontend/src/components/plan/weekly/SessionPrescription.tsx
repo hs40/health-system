@@ -81,6 +81,12 @@ export function SessionPrescription({ s }: { s: FullSession }) {
         </div>
       )}
 
+      {s.sport === 'strength' && (
+        <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p2)' }}>
+          防失眠护栏：默认建议 19:30 前完成，组间休息 60–90s；禁止连续两天力量或高强度跑次日力量。
+        </p>
+      )}
+
       {s.rationale && (
         <p className="leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
           <span className="font-bold">依据：</span>

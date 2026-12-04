@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from app.domain import equipment
+from app.domain import rule_registry as rr
 from app.domain.adjustment import apply_adjustment_name
 from app.domain.coach_rules import CoachDecision, CoachRuleVerdict
 from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
@@ -150,23 +152,39 @@ def _build_indoor_strength(
     adjusted: bool,
 ) -> TrainingSession:
     weights = sorted(profile.dumbbell_weights_kg)
-    moderate_w = weights[min(len(weights) - 1, 2)] if weights else 4.0
-    light_w = weights[0] if weights else 2.5
-    used_w = light_w if light else moderate_w
+    w_light = equipment.snap_load_kg(4.0, weights) if weights else 4.0
+    w_upper = equipment.snap_load_kg(8.0, weights) if (weights and not light) else w_light
     sets_n = 2 if light else 3
     reps_n = 10 if light else 12
+    rest_main = 60 if light else 75
     strength = [
         StrengthSet(
-            exercise="哑铃高脚杯深蹲", sets=sets_n, reps=reps_n, load_kg=used_w, rest_sec=60
+            exercise="哑铃高脚杯深蹲",
+            sets=sets_n,
+            reps=reps_n,
+            load_kg=w_light,
+            rest_sec=rest_main,
         ),
         StrengthSet(
-            exercise="俯卧撑/哑铃推举", sets=sets_n, reps=reps_n, load_kg=used_w, rest_sec=60
+            exercise="哑铃地板卧推/上斜俯卧撑",
+            sets=sets_n,
+            reps=reps_n,
+            load_kg=w_upper,
+            rest_sec=rest_main,
         ),
         StrengthSet(
-            exercise="双哑铃俯身划船", sets=sets_n, reps=reps_n, load_kg=used_w, rest_sec=60
+            exercise="双哑铃俯身划船",
+            sets=sets_n,
+            reps=reps_n,
+            load_kg=w_upper,
+            rest_sec=rest_main,
         ),
         StrengthSet(
-            exercise="自重弓箭步/核心平板", sets=sets_n, reps=reps_n, load_kg=None, rest_sec=45
+            exercise="保加利亚分腿蹲/核心平板",
+            sets=sets_n,
+            reps=reps_n,
+            load_kg=None,
+            rest_sec=60,
         ),
     ]
     title = (
@@ -186,6 +204,7 @@ def _build_indoor_strength(
             main=[],
             cooldown=[{"name": "全身静力柔韧拉伸", "duration_sec": 420}],
             strength=strength,
+            rationale=rr.STRENGTH_ANTI_INSOMNIA_NOTE,
             status=SessionStatus.DRAFT,
             upload_allowed=True,
         )
@@ -225,6 +244,8 @@ def transform_session_fallback(
                 day, duration_min=25, profile=prof, target_zone="Z2", easy_only=True, adjusted=True
             )
         if planned.sport == Sport.STRENGTH:
+            if verdict.strength_forbidden:
+                return _build_mobility_session(day, 25, adjusted=True)
             return _build_indoor_strength(day, 30, prof, light=True, adjusted=True)
         return _build_mobility_session(day, 25, adjusted=True)
 
@@ -249,7 +270,7 @@ def transform_session_fallback(
         if verdict.makeup_candidate and not verdict.weather_swap:
             cand = verdict.makeup_candidate
             sport_val = str(cand.get("sport") or Sport.RUNNING.value)
-            if sport_val == Sport.STRENGTH.value:
+            if sport_val == Sport.STRENGTH.value and not verdict.strength_forbidden:
                 return _build_indoor_strength(day, 45, prof, light=False, adjusted=True)
             dur = max(45, min(60, int(cand.get("duration_min") or 45)))
             is_iv = (cand.get("target_hr_zone") or "") in ("Z3", "Z4", "Z5")
@@ -258,7 +279,8 @@ def transform_session_fallback(
             )
         if verdict.weather_swap:
             cand = verdict.makeup_candidate or {}
-            if str(cand.get("sport") or "") == Sport.STRENGTH.value:
+            cand_sport = str(cand.get("sport") or "")
+            if cand_sport == Sport.STRENGTH.value and not verdict.strength_forbidden:
                 return _build_indoor_strength(day, 45, prof, light=False, adjusted=True)
             target_z = (
                 "Z3" if str(cand.get("target_hr_zone") or "") in ("Z3", "Z4", "Z5") else "Z2"

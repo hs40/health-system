@@ -59,6 +59,7 @@ from app.services.load_service import standardize_day_activities
 from app.services.report_link import build_strategy_link
 from app.services.reports.daily_load import latest_weight, loads_and_acwr
 from app.services.reports.goal_progress import load_goal_progress
+from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.services.reports.report_store import _persist
 from app.storage import raw_store
 from app.storage.derived_store import (
@@ -558,6 +559,16 @@ def generate_daily(
         )
 
     yesterday_completion = _yesterday_completion(session, day, settings)
+    week_days = _week_plan(session, day)
+    lifestyle = load_daily_lifestyle(
+        session, day, settings, sd=sd, week_plan=week_days
+    )
+    for alert in lifestyle.get("gentle_alerts") or []:
+        if str(alert.get("code") or "").startswith("alcohol_estazolam_05"):
+            msg = str(alert.get("message") or "").strip()
+            if msg and msg not in advisory:
+                advisory.append(msg)
+
     report = DailyReport(
         date=day,
         yesterday_training=_yesterday_training(
@@ -572,6 +583,7 @@ def generate_daily(
             "duration_sec": sd.sleep_duration_sec,
             "start_ts": sd.sleep_start_ts.isoformat() if sd.sleep_start_ts else None,
             "end_ts": sd.sleep_end_ts.isoformat() if sd.sleep_end_ts else None,
+            "lowest_spo2": lifestyle.get("spo2_lowest"),
         },
         recovery={
             "resting_heart_rate": sd.resting_heart_rate,
@@ -595,7 +607,7 @@ def generate_daily(
         # 前一日训练完成度（§12.4；周报据此提取聚合，免重算）
         yesterday_completion=yesterday_completion,
         week_start=_week_start_of(day),
-        week_plan=_week_plan(session, day),
+        week_plan=week_days,
         # 四项长期目标进展（日报中部图表）：近 7 天滚动窗口，基线为前一个 7 天区间。
         # 与周报/月报共用同一口径函数，避免两处实现漂移。
         goal_progress={
@@ -609,6 +621,7 @@ def generate_daily(
         risk=risk,
         limitations=limitations,
         advisory=advisory,
+        lifestyle=lifestyle,
         # G-16：记录本报告使用的口径版本（旧 payload 无该键 = legacy）
         algo_versions=algo_versions(),
         version=1,

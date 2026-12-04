@@ -174,9 +174,9 @@ def test_balanced_week_has_no_hard_block():
 # ============================================================
 # 训练类型冲突
 # ============================================================
-def test_same_type_consecutive_strength_warned():
-    """连续两天力量训练 → 提示（同肌群恢复不足），不阻断。"""
-    sets = [StrengthSet(exercise="深蹲", sets=5, reps=5, load_kg=80, rest_sec=180)]
+def test_same_type_consecutive_strength_blocked():
+    """连续两天力量训练 → 硬性阻断（防失眠硬护栏）。"""
+    sets = [StrengthSet(exercise="深蹲", sets=5, reps=5, load_kg=8.0, rest_sec=75)]
     days = _week(
         {
             0: _session(MON, sport=Sport.STRENGTH, zone=None, strength=sets, name="力量A"),
@@ -191,7 +191,41 @@ def test_same_type_consecutive_strength_warned():
     )
     conflicts = [c for c in check_plan(days) if c.type is ConflictType.SPORT_CONFLICT]
     assert len(conflicts) == 1
-    assert conflicts[0].hard_block is False
+    assert conflicts[0].severity is ConflictSeverity.BLOCK
+    assert conflicts[0].hard_block is True
+
+
+def test_high_intensity_run_followed_by_strength_blocked():
+    """跑步高强度（Z3+/间歇）→ 次日力量 → 硬性阻断；Z2 轻松跑次日力量放行。"""
+    sets = [StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=75)]
+    blocked_days = _week(
+        {
+            0: _session(MON, sport=Sport.RUNNING, zone="Z3", name="间歇跑"),
+            1: _session(
+                MON + dt.timedelta(days=1),
+                sport=Sport.STRENGTH,
+                zone="Z2",
+                strength=sets,
+                name="力量A",
+            ),
+        }
+    )
+    conflicts = [c for c in check_plan(blocked_days) if c.hard_block]
+    assert any("禁止紧接力量" in c.message for c in conflicts)
+
+    ok_days = _week(
+        {
+            0: _session(MON, sport=Sport.RUNNING, zone="Z2", name="轻松跑"),
+            1: _session(
+                MON + dt.timedelta(days=1),
+                sport=Sport.STRENGTH,
+                zone="Z2",
+                strength=sets,
+                name="力量A",
+            ),
+        }
+    )
+    assert [c for c in check_plan(ok_days) if c.hard_block] == []
 
 
 # ============================================================

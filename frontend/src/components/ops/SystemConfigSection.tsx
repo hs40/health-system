@@ -66,6 +66,8 @@ export function SystemConfigSection() {
   const [tredictEnabled, setTredictEnabled] = useState(false)
   const [hrMax, setHrMax] = useState(180)
   const [hrRest, setHrRest] = useState(52)
+  const [dumbbellInput, setDumbbellInput] = useState('2.5 / 3 / 4 / 5.5 / 6.5 / 7 / 8 / 9.5')
+  const [dumbbellPair, setDumbbellPair] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const [testNotice, setTestNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -79,12 +81,20 @@ export function SystemConfigSection() {
     setTredictEnabled(d.tredict_sync_enabled)
     setHrMax(d.hr_max_bpm)
     setHrRest(d.hr_rest_bpm)
+    if (d.dumbbell_weights_kg && d.dumbbell_weights_kg.length > 0) {
+      setDumbbellInput(d.dumbbell_weights_kg.join(' / '))
+    }
+    setDumbbellPair(Boolean(d.dumbbell_is_pair))
     setApiKeyInput('')
     setClearKey(false)
   }, [cfg.data])
 
   const save = useMutation<SystemConfigResponse, ApiError>({
     mutationFn: () => {
+      const parsedWeights = dumbbellInput
+        .split(/[,，/\s]+/)
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n) && n >= 0.5 && n <= 100)
       const payload: SystemConfigUpdateRequest = {
         llm: {
           provider,
@@ -97,6 +107,8 @@ export function SystemConfigSection() {
         tredict_sync_enabled: tredictEnabled,
         hr_max_bpm: Number(hrMax) || 180,
         hr_rest_bpm: Number(hrRest) || 52,
+        dumbbell_weights_kg: parsedWeights.length > 0 ? parsedWeights : undefined,
+        dumbbell_is_pair: dumbbellPair,
       }
       return api.put<SystemConfigResponse>('/api/ops/config', payload)
     },
@@ -283,12 +295,31 @@ export function SystemConfigSection() {
             </div>
           )}
 
-          {d.dumbbell_weights_kg && d.dumbbell_weights_kg.length > 0 && (
-            <div className="text-xs hs-text-3">
-              已配置家用可调哑铃档位（{d.dumbbell_is_pair ? '对/双只' : '单只'}）：
-              {d.dumbbell_weights_kg.join(' / ')} kg
+          <div className="rounded-lg border hs-bd hs-bg-2 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block flex-1 min-w-[220px] text-xs hs-text-3">
+                家用可调哑铃单只档位（kg，用 / 或逗号分隔）
+                <input
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2.5 py-1.5 text-sm hs-text"
+                  value={dumbbellInput}
+                  onChange={(e) => setDumbbellInput(e.target.value)}
+                  placeholder="2.5 / 3 / 4 / 5.5 / 6.5 / 7 / 8 / 9.5"
+                />
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs hs-text-2 pt-4">
+                <input
+                  type="checkbox"
+                  checked={dumbbellPair}
+                  onChange={(e) => setDumbbellPair(e.target.checked)}
+                />
+                成对可调（双只）
+              </label>
             </div>
-          )}
+            <p className="text-[11px] hs-text-3">
+              当前生效档位（{d.dumbbell_is_pair ? '成对·单只' : '单只'}）：
+              {(d.dumbbell_weights_kg ?? []).join(' / ')} kg
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button

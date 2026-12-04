@@ -122,7 +122,8 @@ def assess_athlete_capability(
                 f"户外跑步 + 居家徒手 + 成对可调哑铃单只 {list(profile.dumbbell_weights_kg)} kg"
             ),
             "schedule_constraint": (
-                "常规周 3 跑 + 3 力量 + 1 休息日柔韧（力量课后附带拉伸），"
+                "可持续每周 4–5 练（2–3 跑 + 2 力量，留足 2–3 天恢复；"
+                "力量课后附带拉伸且建议 19:30 前完成、组间休 60–90s），"
                 f"每次 {profile.session_min_minutes}-{profile.session_max_minutes} 分钟，"
                 "夜班轮班自适应"
             ),

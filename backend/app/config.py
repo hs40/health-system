@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     # 规则版本号：仅用于报告关联与 /health 展示；**不再作为闸门**约束规则集
     # （E26：2026-10-17 去除版本闸门对规则集的限制）。
     # 2026-10-22 风险引擎重设计：与 ``domain/rule_registry.RULE_VERSION`` 保持一致。
-    risk_rule_version: str = "0.4.0"
+    risk_rule_version: str = "0.5.0"
 
     # —— 和风天气（E3/E20/E21/E22，阶段②使用）——
     qweather_api_host: str = "mh5eggpt58.re.qweatherapi.com"
@@ -92,10 +92,10 @@ class Settings(BaseSettings):
     strategy_policy_version: str = "season-0.1.0"
     strategy_type: str = "season"
 
-    # —— 力量器材（REQ-PLAN-003，2026-10-15 用户确认）——
+    # —— 力量器材（REQ-PLAN-003，2026-12-04 同步实测 8 档）——
     # 实有：徒手 + 成对可调哑铃。以下为**单只**档位（kg）；成对时双臂动作＝单只×2。
-    # 换器材只需改这里（或用环境变量覆盖，JSON 数组格式）。
-    dumbbell_weights_kg: list[float] = [2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 9.5]
+    # 换器材只需改这里（或运维设置页 / 环境变量覆盖，JSON 数组格式）。
+    dumbbell_weights_kg: list[float] = [2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 8.0, 9.5]
     dumbbell_is_pair: bool = True
 
     # —— 调度 ——

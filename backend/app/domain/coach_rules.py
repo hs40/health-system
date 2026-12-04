@@ -74,14 +74,19 @@ class CoachRuleInput:
     ctl: float = 0.0
     tsb: float = 0.0
     rest_days_streak: int = 0
-    # —— 计划与轮班、天气约束 ——
+    # —— 计划与轮班、天气、昨日运动与生活日志约束 ——
     planned_session: TrainingSession | None = None
+    yesterday_sport: str | None = None
+    yesterday_high_intensity_run: bool = False
     is_night_shift_today: bool = False
     is_night_shift_yesterday: bool = False
     is_deload_week: bool = False
     weather_force_indoor: bool = False
     weather_reason: str | None = None
     missed_sessions: list[dict[str, Any]] = field(default_factory=list)
+    alcohol_prev: bool = False
+    estazolam_prev_mg: float = 0.0
+    spo2_lowest: int | None = None
 
 
 @dataclass(slots=True)
@@ -100,6 +105,8 @@ class CoachRuleVerdict:
     makeup_candidate: dict[str, Any] | None = None
     weather_swap: bool = False
     night_shift_protected: bool = False
+    strength_forbidden: bool = False
+    strength_forbidden_reason: str | None = None
 
 
 def compute_readiness_score(inp: CoachRuleInput) -> tuple[int | None, str]:
@@ -172,9 +179,16 @@ def _is_high_intensity_session(ts: TrainingSession | None) -> bool:
     return any(isinstance(s, dict) and s.get("repeat") for s in ts.main)
 
 
-def _pick_makeup(missed: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _pick_makeup(
+    missed: list[dict[str, Any]], *, allow_strength: bool = True
+) -> dict[str, Any] | None:
     """优先从近期缺练中选最重要的一节（跑步间歇/长跑 > 力量 > 其他）。"""
-    if not missed:
+    pool = [
+        item
+        for item in missed
+        if allow_strength or str(item.get("sport") or "") != Sport.STRENGTH.value
+    ]
+    if not pool:
         return None
 
     def _rank(item: dict[str, Any]) -> tuple[int, str]:
@@ -189,7 +203,25 @@ def _pick_makeup(missed: list[dict[str, Any]]) -> dict[str, Any] | None:
             return (2, str(item.get("date") or ""))
         return (3, str(item.get("date") or ""))
 
-    return sorted(missed, key=_rank)[0]
+    return sorted(pool, key=_rank)[0]
+
+
+def _strength_guardrail(inp: CoachRuleInput) -> tuple[bool, str | None]:
+    """力量防失眠硬护栏：禁止连续两天力量，禁止高强度跑步次日安排力量。"""
+    if inp.yesterday_sport == Sport.STRENGTH.value:
+        return True, "力量防失眠护栏：昨日已进行力量训练，今日禁止连续安排力量"
+    if inp.yesterday_high_intensity_run:
+        return True, "力量防失眠护栏：昨日为高强度跑步，今日禁止安排力量训练"
+    return False, None
+
+
+def _filter_allowed(
+    sports: tuple[str, ...], *, strength_forbidden: bool
+) -> tuple[str, ...]:
+    if not strength_forbidden:
+        return sports
+    filtered = tuple(s for s in sports if s != Sport.STRENGTH.value)
+    return filtered or (Sport.MOBILITY.value,)
 
 
 def evaluate_daily_adjustment(
@@ -226,6 +258,7 @@ def evaluate_daily_adjustment(
         and inp.hrv_baseline_mean is not None
         else None
     )
+    strength_forbidden, strength_reason = _strength_guardrail(inp)
     evidence: dict[str, Any] = {
         "sleep_hours": inp.sleep_hours,
         "sleep_score": inp.sleep_score,
@@ -250,6 +283,12 @@ def evaluate_daily_adjustment(
         "is_night_shift_today": inp.is_night_shift_today,
         "is_night_shift_yesterday": inp.is_night_shift_yesterday,
         "weather_force_indoor": inp.weather_force_indoor,
+        "yesterday_sport": inp.yesterday_sport,
+        "yesterday_high_intensity_run": inp.yesterday_high_intensity_run,
+        "strength_forbidden": strength_forbidden,
+        "alcohol_prev": inp.alcohol_prev,
+        "estazolam_prev_mg": inp.estazolam_prev_mg,
+        "spo2_lowest": inp.spo2_lowest,
     }
 
     # 1) 休息红线（统一引用 rule_registry 单一阈值源）
@@ -304,6 +343,8 @@ def evaluate_daily_adjustment(
             reasons=rest_reasons,
             evidence=evidence,
             night_shift_protected=inp.is_night_shift_yesterday,
+            strength_forbidden=True,
+            strength_forbidden_reason="休息日禁止力量训练",
         )
 
     # 2) 降级护栏：恢复不足 / 负荷偏高 / 下夜班次日保护（夜班 Day0 不设休不降级）
@@ -347,11 +388,27 @@ def evaluate_daily_adjustment(
         night_protected = True
 
     if down_reasons:
-        allowed = (
-            (Sport.INDOOR_CARDIO.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
-            if inp.weather_force_indoor
-            else (Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
-        )
+        planned_sp = inp.planned_session.sport if inp.planned_session else None
+        if planned_sp is Sport.RUNNING:
+            raw_allowed = (
+                (Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value)
+                if inp.weather_force_indoor
+                else (Sport.RUNNING.value, Sport.MOBILITY.value)
+            )
+        elif planned_sp is Sport.INDOOR_CARDIO:
+            raw_allowed = (Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value)
+        elif planned_sp is Sport.STRENGTH:
+            raw_allowed = (
+                (Sport.MOBILITY.value, Sport.INDOOR_CARDIO.value)
+                if strength_forbidden
+                else (Sport.STRENGTH.value, Sport.MOBILITY.value)
+            )
+            if strength_forbidden and strength_reason:
+                down_reasons.append(strength_reason)
+        else:
+            raw_allowed = (Sport.MOBILITY.value,)
+
+        allowed = _filter_allowed(raw_allowed, strength_forbidden=strength_forbidden)
         if inp.weather_force_indoor and inp.weather_reason:
             down_reasons.append(f"叠加天气约束（{inp.weather_reason}）：转室内执行")
         return CoachRuleVerdict(
@@ -366,6 +423,8 @@ def evaluate_daily_adjustment(
             evidence=evidence,
             weather_swap=inp.weather_force_indoor,
             night_shift_protected=night_protected,
+            strength_forbidden=strength_forbidden,
+            strength_forbidden_reason=strength_reason,
         )
 
     # 3) 状态极佳 + 负荷偏低/近期缺练 → 进阶或补课（夜班 Day0 不阻断，仅下夜班次日禁进阶）
@@ -400,7 +459,7 @@ def evaluate_daily_adjustment(
     )
 
     if can_upgrade:
-        makeup = _pick_makeup(inp.missed_sessions)
+        makeup = _pick_makeup(inp.missed_sessions, allow_strength=not strength_forbidden)
         planned_dur = inp.planned_session.duration_min if inp.planned_session else None
         planned_is_easy_or_rest = (
             inp.planned_session is None
@@ -422,11 +481,14 @@ def evaluate_daily_adjustment(
             ]
             if inp.weather_force_indoor and inp.weather_reason:
                 up_reasons.append(f"天气提示（{inp.weather_reason}）：若为户外跑则改室内等负荷训练")
-            allowed = (
-                (Sport.INDOOR_CARDIO.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
-                if inp.weather_force_indoor
-                else (Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value)
-            )
+            makeup_sport = str(makeup.get("sport") or Sport.RUNNING.value)
+            if makeup_sport == Sport.STRENGTH.value and not strength_forbidden:
+                raw_allowed: tuple[str, ...] = (Sport.STRENGTH.value, Sport.MOBILITY.value)
+            elif inp.weather_force_indoor:
+                raw_allowed = (Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value)
+            else:
+                raw_allowed = (Sport.RUNNING.value, Sport.MOBILITY.value)
+            allowed = _filter_allowed(raw_allowed, strength_forbidden=strength_forbidden)
             return CoachRuleVerdict(
                 decision=CoachDecision.UPGRADE_MAKEUP,
                 readiness_score=score,
@@ -439,6 +501,8 @@ def evaluate_daily_adjustment(
                 evidence=evidence,
                 makeup_candidate=makeup,
                 weather_swap=inp.weather_force_indoor,
+                strength_forbidden=strength_forbidden,
+                strength_forbidden_reason=strength_reason,
             )
 
         if planned_is_easy_or_rest and not inp.weather_force_indoor:
@@ -458,12 +522,14 @@ def evaluate_daily_adjustment(
                 max_hr_zone="Z3",
                 max_duration_min=prof.session_max_minutes,
                 min_duration_min=prof.session_min_minutes,
-                allowed_sports=(Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value),
+                allowed_sports=(Sport.RUNNING.value, Sport.MOBILITY.value),
                 reasons=up_reasons,
                 evidence=evidence,
+                strength_forbidden=strength_forbidden,
+                strength_forbidden_reason=strength_reason,
             )
 
-    # 4) 天气强制切室内（仅当原定户外跑）
+    # 4) 天气强制切室内（仅当原定户外跑：严禁把跑步覆盖成力量）
     if (
         inp.weather_force_indoor
         and inp.planned_session is not None
@@ -476,23 +542,55 @@ def evaluate_daily_adjustment(
             max_hr_zone=inp.planned_session.target_hr_zone or "Z3",
             max_duration_min=prof.session_max_minutes,
             min_duration_min=30,
-            allowed_sports=(
-                Sport.INDOOR_CARDIO.value,
-                Sport.STRENGTH.value,
-                Sport.MOBILITY.value,
-            ),
+            allowed_sports=(Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value),
             reasons=[
                 f"天气触发室内护栏（{inp.weather_reason or '低温/雨雪'}），"
-                "将原定户外跑步平滑切换为居家无器械室内有氧（可选居家力量/柔韧）"
+                "将原定户外跑步平滑切换为居家无器械室内有氧"
             ],
             evidence=evidence,
             weather_swap=True,
+            strength_forbidden=strength_forbidden,
+            strength_forbidden_reason=strength_reason,
         )
 
-    # 5) 维持原计划
+    # 5) 若原定为力量但触碰力量防失眠硬护栏 → 强制降级切换为柔韧拉伸或轻松有氧
+    if (
+        inp.planned_session is not None
+        and inp.planned_session.sport == Sport.STRENGTH
+        and strength_forbidden
+    ):
+        safe_sports = (
+            (Sport.MOBILITY.value, Sport.INDOOR_CARDIO.value)
+            if inp.weather_force_indoor
+            else (Sport.MOBILITY.value, Sport.RUNNING.value)
+        )
+        return CoachRuleVerdict(
+            decision=CoachDecision.DOWNGRADE,
+            readiness_score=score,
+            readiness_grade=grade,
+            max_hr_zone="Z2",
+            max_duration_min=35,
+            min_duration_min=20,
+            allowed_sports=safe_sports,
+            reasons=[strength_reason or "力量防失眠护栏：今日不宜再安排力量训练"],
+            evidence=evidence,
+            weather_swap=inp.weather_force_indoor,
+            night_shift_protected=inp.is_night_shift_yesterday,
+            strength_forbidden=True,
+            strength_forbidden_reason=strength_reason,
+        )
+
+    # 6) 维持原计划：锁定原计划运动类型，避免跑步被覆盖成力量；无计划则保持休息/柔韧
     maintain_reasons = ["生理恢复与负荷指标均在适宜区间，建议按原计划稳步推进"]
     if score is not None:
         maintain_reasons[0] = f"恢复准备度 {score} 分，负荷平稳，按原定计划执行"
+    if inp.planned_session is not None:
+        allowed_maintain = _filter_allowed(
+            (inp.planned_session.sport.value,),
+            strength_forbidden=strength_forbidden,
+        )
+    else:
+        allowed_maintain = (Sport.MOBILITY.value,)
     return CoachRuleVerdict(
         decision=CoachDecision.MAINTAIN,
         readiness_score=score,
@@ -500,15 +598,12 @@ def evaluate_daily_adjustment(
         max_hr_zone="Z5",
         max_duration_min=prof.session_max_minutes,
         min_duration_min=20,
-        allowed_sports=(
-            Sport.RUNNING.value,
-            Sport.STRENGTH.value,
-            Sport.MOBILITY.value,
-            Sport.INDOOR_CARDIO.value,
-        ),
+        allowed_sports=allowed_maintain,
         reasons=maintain_reasons,
         evidence=evidence,
         night_shift_protected=inp.is_night_shift_yesterday,
+        strength_forbidden=strength_forbidden,
+        strength_forbidden_reason=strength_reason,
     )
 
 
@@ -562,9 +657,20 @@ def validate_session_against_verdict(
             sz_lbl = ZONE_LABELS_ZH.get(f"Z{sz}", f"Z{sz}")
             errors.append(f"主项步骤强度（{sz_lbl}）超出护栏上限（{max_z_lbl}）")
 
+    if ts.sport is Sport.STRENGTH and verdict.strength_forbidden:
+        errors.append(
+            verdict.strength_forbidden_reason
+            or "力量防失眠护栏：昨日已完成力量或高强度跑，今日禁止再安排力量训练"
+        )
+
     if ts.strength:
         valid_set = {round(float(w), 2) for w in allowed_weights}
         for item in ts.strength:
+            if item.rest_sec < rr.STRENGTH_REST_MIN_SEC:
+                errors.append(
+                    f"力量组间休息 {item.rest_sec}s 过短"
+                    f"（防失眠护栏要求 {rr.STRENGTH_REST_MIN_SEC}–{rr.STRENGTH_REST_MAX_SEC}s）"
+                )
             if (
                 item.load_kg is not None
                 and item.load_kg > 0

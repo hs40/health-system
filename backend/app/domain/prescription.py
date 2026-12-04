@@ -321,7 +321,17 @@ def complete_steps(ts: TrainingSession) -> TrainingSession:
         strength = fallback_strength(ts)
 
     if not missing and strength == ts.strength:
+        if ts.sport == Sport.STRENGTH and not ts.rationale:
+            return ts.model_copy(update={"rationale": rr.STRENGTH_ANTI_INSOMNIA_NOTE})
         return ts
+
+    base_rationale = ts.rationale or (
+        rr.PRESCRIPTION_FALLBACK_RATIONALE
+        if missing
+        else rr.PRESCRIPTION_LLM_RATIONALE
+    )
+    if ts.sport == Sport.STRENGTH and rr.STRENGTH_LATEST_END_TIME not in base_rationale:
+        base_rationale = f"{base_rationale} {rr.STRENGTH_ANTI_INSOMNIA_NOTE}"
 
     return ts.model_copy(
         update={
@@ -329,11 +339,6 @@ def complete_steps(ts: TrainingSession) -> TrainingSession:
             "main": ts.main or main,
             "cooldown": ts.cooldown or cooldown,
             "strength": strength,
-            "rationale": ts.rationale
-            or (
-                rr.PRESCRIPTION_FALLBACK_RATIONALE
-                if missing
-                else rr.PRESCRIPTION_LLM_RATIONALE
-            ),
+            "rationale": base_rationale,
         }
     )

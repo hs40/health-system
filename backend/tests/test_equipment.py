@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.config import Settings
 from app.domain import equipment
 
-W = [2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 9.5]
+W = [2.5, 3.0, 4.0, 5.5, 6.5, 7.0, 8.0, 9.5]
 
 
 def test_default_settings_match_verified_equipment():
@@ -17,7 +17,7 @@ def test_default_settings_match_verified_equipment():
 def test_describe_pair_mentions_tiers_and_doubling():
     text = equipment.describe(W, is_pair=True)
     assert "成对" in text
-    assert "2.5/3/4/5.5/6.5/7/9.5" in text
+    assert "2.5/3/4/5.5/6.5/7/8/9.5" in text
     assert "×2" in text
 
 

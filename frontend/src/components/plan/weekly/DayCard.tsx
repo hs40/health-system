@@ -99,6 +99,7 @@ export function DayCard({
             <div className="mt-1 flex flex-wrap gap-1 [&>span]:min-w-0">
               <Chip tone="accent">{sportLabel(session.sport) ?? session.sport}</Chip>
               {session.target_hr_zone && <Chip tone="neutral">{session.target_hr_zone}</Chip>}
+              {session.sport === 'strength' && <Chip tone="neutral">19:30前 · 休60–90s</Chip>}
             </div>
             <div
               className="mt-1 break-words text-[var(--hs-fs-micro)] leading-snug"
