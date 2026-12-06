@@ -64,10 +64,7 @@ from app.domain.verify import (  # noqa: E402
     STATE_OK,
     CheckResult,
     check_standard_daily,
-    check_tredict_activity,
     compare_online_garmin,
-    compare_online_health,
-    compare_online_tredict,
     exit_code,
     summarize,
 )
@@ -75,7 +72,6 @@ from app.services.verify_service import code_fingerprint  # noqa: E402
 
 RAW = ROOT / "data" / "raw"
 GARMIN_RAW = RAW / "garmin"
-TREDICT_RAW = RAW / "tredict"
 FIT_DIR = GARMIN_RAW / "fit"
 JSONL_DIR = GARMIN_RAW / "fit_jsonl"
 ACTIVITY_DIR = GARMIN_RAW / "activities"
@@ -86,7 +82,6 @@ TZ_OFFSET = dt.timedelta(hours=8)
 DIRECTION_BY_ENTITY = {
     "garmin_activity": "garmin2local",
     "garmin_activity_record": "garmin2local",
-    "tredict_activity": "tredict2local",
     "standard_daily": "garmin2local",
 }
 
@@ -193,76 +188,7 @@ def verify_garmin(*, fast: bool) -> list[CheckResult]:
 
 
 # ============================================================
-# 2. Tredict 链路
-# ============================================================
-def verify_tredict() -> list[CheckResult]:
-    from sqlmodel import select
-
-    from app.db.models import TredictActivityRow
-    from app.db.session import session_scope
-    from app.storage.activity_source import load_activities
-
-    t0 = time.perf_counter()
-    results: list[CheckResult] = []
-
-    with session_scope() as s:
-        snapshot = [
-            {
-                "tredict_id": r.tredict_id,
-                "utc_datetime": r.utc_datetime,
-                "local_date": r.local_date,
-                "matched_garmin_id": r.matched_garmin_id,
-                "match_confidence": r.match_confidence,
-                "payload_sha256": r.payload_sha256,
-            }
-            for r in s.exec(select(TredictActivityRow)).all()
-        ]
-    garmin_ids = set(load_activities(Path(get_settings().raw_data_dir) / "garmin"))
-
-    for item in snapshot:
-        aid = item["tredict_id"]
-        path = TREDICT_RAW / "activities" / f"{aid}.json"
-        if not path.exists():
-            results.append(
-                CheckResult(
-                    "tredict_activity",
-                    aid,
-                    STATE_MISSING_REMOTE,
-                    "",
-                    {"problems": {"raw": "missing"}},
-                )
-            )
-            continue
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        results.append(
-            check_tredict_activity(
-                aid,
-                payload,
-                item["payload_sha256"],
-                utc_datetime=item["utc_datetime"],
-                local_date=item["local_date"],
-                matched_garmin_id=item["matched_garmin_id"],
-                match_confidence=item["match_confidence"],
-                garmin_ids=garmin_ids,
-                tz_offset=TZ_OFFSET,
-            )
-        )
-
-    raw_ids = {p.stem for p in (TREDICT_RAW / "activities").glob("*.json")}
-    known = {i["tredict_id"] for i in snapshot}
-    for aid in sorted(raw_ids - known):
-        results.append(
-            CheckResult(
-                "tredict_activity", aid, STATE_MISSING_LOCAL, "", {"problems": {"row": "missing"}}
-            )
-        )
-
-    print(f"[tredict] 校验 {len(results)} 条实体  {time.perf_counter() - t0:.1f}s")
-    return results
-
-
-# ============================================================
-# 3. 健康链路
+# 2. 健康链路
 # ============================================================
 def verify_health() -> list[CheckResult]:
     from sqlmodel import select
@@ -339,103 +265,6 @@ def verify_online_garmin() -> tuple[dict[str, Any], bool]:
         f"仅远端 {len(out['only_remote'])}  仅本地 {len(out['only_local'])}  "
         f"字段不符 {len(out['field_mismatch'])}  不可验证字段 {len(out['unverifiable_fields'])}"
     )
-    return out, False
-
-
-def verify_online_tredict() -> tuple[dict[str, Any], bool]:
-    from sqlmodel import select
-
-    from app.adapters.tredict import TredictAdapter, parse_utc_iso
-    from app.config import get_settings
-    from app.db.models import TredictActivityRow
-    from app.db.session import session_scope
-
-    try:
-        remote = TredictAdapter(get_settings()).fetch_activity_list()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[online:tredict] 失败 {type(exc).__name__}: {exc}")
-        return {"error": f"{type(exc).__name__}: {exc}"}, True
-
-    with session_scope() as s:
-        local = {
-            r.tredict_id: {
-                "utc_datetime": r.utc_datetime,
-                "sport_type": r.sport_type,
-                "sub_sport_type": r.sub_sport_type,
-            }
-            for r in s.exec(select(TredictActivityRow)).all()
-        }
-
-    out = compare_online_tredict(remote, local, parse_utc=parse_utc_iso)
-    print(
-        f"[online:tredict] 远端 {out['remote']} / 本地 {out['local']}  "
-        f"仅远端 {len(out['only_remote'])}  仅本地 {len(out['only_local'])}  "
-        f"字段不符 {len(out['field_mismatch'])}"
-    )
-    return out, False
-
-
-def verify_online_health() -> tuple[dict[str, Any], bool]:
-    """本地健康 raw ↔ Tredict 云端健康（键集合级）。
-
-    这是 P7 原先的盲区：离线校验只比「本地库 ↔ 本地 raw」，在线校验只比活动清单，
-    于是「本地有、云端没有」这类滞后在 1,375 个校验实体里**一条都发现不了**
-    —— 2026-10-15~17 缺 RMSSD 正是从这条缝里漏过去的。
-
-    本地侧用与 ``sync_tredict.py`` **完全相同**的构建函数（``build_*_records``）
-    算出「应该有哪些键」，否则差异会来自口径而不是数据。
-    """
-    from app.adapters.garmin import load_raw_dataset, load_raw_weight_list
-    from app.adapters.tredict import (
-        TredictAdapter,
-        build_bodyvalue_records,
-        build_hrv_records,
-        build_sleep_records,
-        norm_ts,
-        ymd,
-    )
-    from app.config import get_settings
-
-    settings = get_settings()
-    try:
-        cloud = TredictAdapter(settings).fetch_health()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[online:health] 失败 {type(exc).__name__}: {exc}")
-        return {"error": f"{type(exc).__name__}: {exc}"}, True
-
-    raw_root = Path(settings.raw_data_dir) / "garmin"
-    hrv_records, _, _ = build_hrv_records(load_raw_dataset(raw_root, "hrv"))
-    sleep_records, _, _ = build_sleep_records(load_raw_dataset(raw_root, "sleep"))
-    bv_records, _ = build_bodyvalue_records(
-        load_raw_dataset(raw_root, "daily_summary"), load_raw_weight_list(raw_root)
-    )
-
-    local = {
-        "hrv": {ymd(r["timestamp"]) for r in hrv_records},
-        # 云端按 endTimestamp 的 GMT 日期键控（见 sync_tredict.py 文件头「差集口径」）
-        "sleep": {ymd(r["endTimestamp"]) for r in sleep_records},
-        "bodyvalues": {norm_ts(r["timestamp"]) for r in bv_records},
-    }
-    remote = {
-        "hrv": set(cloud.get("hrv") or {}),
-        "sleep": set(cloud.get("sleep") or {}),
-        "bodyvalues": {
-            norm_ts(r.get("timestamp", ""))
-            for r in (cloud.get("bodyvalues") or [])
-            if isinstance(r, dict)
-        },
-    }
-
-    out = compare_online_health(local, remote)
-    for kind, info in out["kinds"].items():
-        print(
-            f"[online:health:{kind}] 本地 {info['local']} / 云端 {info['remote']}  "
-            f"仅本地 {len(info['only_local'])}  仅云端 {len(info['only_remote'])}"
-        )
-        if info["only_local"]:
-            print(f"  [WARN] 仅本地（滞后未上传）：{info['only_local'][:5]}")
-        if info["only_remote"]:
-            print(f"  [WARN] 仅云端（本地 raw 缺失）：{info['only_remote'][:5]}")
     return out, False
 
 
@@ -586,10 +415,6 @@ def main() -> int:
     timings["garmin"] = time.perf_counter() - t
 
     t = time.perf_counter()
-    results += verify_tredict()
-    timings["tredict"] = time.perf_counter() - t
-
-    t = time.perf_counter()
     results += verify_health()
     timings["health"] = time.perf_counter() - t
 
@@ -599,11 +424,9 @@ def main() -> int:
     if args.online:
         t = time.perf_counter()
         garmin_online, g_failed = verify_online_garmin()
-        tredict_online, t_failed = verify_online_tredict()
-        health_online, h_failed = verify_online_health()
         timings["online"] = time.perf_counter() - t
-        online_failed = g_failed or t_failed or h_failed
-        online = {"garmin": garmin_online, "tredict": tredict_online, "health": health_online}
+        online_failed = g_failed
+        online = {"garmin": garmin_online}
         online_diff = _online_diff(online)
         print(f"[online] 差异合计 {online_diff}")
 

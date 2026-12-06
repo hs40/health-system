@@ -28,7 +28,6 @@ import argparse
 import datetime as dt
 import json
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +37,6 @@ sys.path.insert(0, str(BACKEND))
 
 RAW = ROOT / "data" / "raw"
 GARMIN_RAW = RAW / "garmin"
-TREDICT_RAW = RAW / "tredict"
 LOG_DIR = ROOT / "data" / "logs"
 DOC = ROOT / "数据同步状态.md"   # 根目录：此文件入库（docs/ 为本地文档，不入库）
 
@@ -104,72 +102,6 @@ def garmin_section() -> dict[str, Any]:
         "standard_last": days[-1].isoformat() if days else "-",
         "gaps": gaps,
         "recent": summary_days[-RECENT_DAYS:],
-    }
-
-
-def tredict_local_section() -> dict[str, Any]:
-    """本地 Tredict 数据：活动表、自生成数据、缺口。"""
-    from sqlmodel import select
-
-    from app.db.models import TredictActivityRow
-    from app.db.session import session_scope
-    from app.storage import tredict_store as gen
-
-    with session_scope() as s:
-        acts = s.exec(select(TredictActivityRow)).all()
-        snapshot = gen.snapshot(s)
-        act_rows = [
-            {
-                "id": r.tredict_id,
-                "date": r.local_date,
-                "sport": r.sport_type,
-                "sub": r.sub_sport_type,
-                "matched": r.matched_garmin_id,
-                "confidence": r.match_confidence,
-            }
-            for r in acts
-        ]
-
-    unmatched = [r for r in act_rows if not r["matched"]]
-    by_conf = Counter(r["confidence"] for r in act_rows)
-    raw_n = len(list((TREDICT_RAW / "activities").glob("*.json")))
-
-    return {
-        "activities": len(act_rows),
-        "raw_details": raw_n,
-        "confidence": dict(by_conf),
-        "unmatched": unmatched,
-        "generated": snapshot,
-        "recent": sorted(act_rows, key=lambda r: r["date"], reverse=True)[:RECENT_DAYS],
-    }
-
-
-def upload_section() -> dict[str, Any]:
-    """上传到 Tredict 的数据：健康三类 + 活动 + 待传缺口。"""
-    from app.adapters.garmin import load_raw_dataset, load_raw_weight_list
-    from app.adapters.tredict import (
-        build_bodyvalue_records,
-        build_hrv_records,
-        build_sleep_records,
-    )
-    from app.config import get_settings
-
-    raw_root = Path(get_settings().raw_data_dir) / "garmin"
-    hrv, hrv_null, hrv_notime = build_hrv_records(load_raw_dataset(raw_root, "hrv"))
-    sleep, slp_skip, slp_future = build_sleep_records(load_raw_dataset(raw_root, "sleep"))
-    bv, meta = build_bodyvalue_records(
-        load_raw_dataset(raw_root, "daily_summary"), load_raw_weight_list(raw_root)
-    )
-
-    return {
-        "hrv": {"records": len(hrv), "skipped_null": hrv_null, "skipped_no_time": hrv_notime,
-                "first": hrv[0]["timestamp"][:10] if hrv else "-",
-                "last": hrv[-1]["timestamp"][:10] if hrv else "-"},
-        "sleep": {"records": len(sleep), "skipped": slp_skip, "skipped_future": slp_future,
-                  "first": sleep[0]["endTimestamp"][:10] if sleep else "-",
-                  "last": sleep[-1]["endTimestamp"][:10] if sleep else "-"},
-        "bodyvalues": {"records": len(bv), "with_weight": meta.get("weightCount", 0),
-                       "first": meta.get("earliest") or "-", "last": meta.get("latest") or "-"},
     }
 
 
@@ -240,7 +172,7 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(out)
 
 
-def render(garmin: dict, tredict: dict, upload: dict, sync: dict) -> str:
+def render(garmin: dict, sync: dict) -> str:
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     L: list[str] = []
     L.append("# 数据同步状态")
@@ -283,96 +215,8 @@ def render(garmin: dict, tredict: dict, upload: dict, sync: dict) -> str:
     L.append("- " + "、".join(str(d) for d in garmin["recent"]))
     L.append("")
 
-    # ---------------- 2. 本地 Tredict ----------------
-    L.append("## 2. 本地 Tredict 数据")
-    L.append("")
-    conf = tredict["confidence"]
-    L.append(
-        f"- `tredict_activity`：**{tredict['activities']} 条**；"
-        f"本地详情快照 **{tredict['raw_details']} 份**"
-    )
-    L.append(
-        f"- 匹配：high {conf.get('high', 0)} / medium {conf.get('medium', 0)} / "
-        f"ambiguous {conf.get('ambiguous', 0)} / 未匹配 {len(tredict['unmatched'])}"
-    )
-    L.append("")
-    gen = tredict["generated"]
-    from app.storage.tredict_store import PULLED_ENTITIES
-
-    L.append("**Tredict 自生成数据**（`tredict_generated`）")
-    L.append("")
-    g_rows = [
-        [f"`{k}`", gen[k]["keys"], gen[k]["versions"], gen[k]["latest_fetched_at"] or "-"]
-        for k in PULLED_ENTITIES
-        if k in gen
-    ]
-    L.append(_table(["类别", "键数", "版本数", "最近拉取"], g_rows))
-    L.append("")
-    L.append(
-        "> `plannedTrainingList` / `equipmentList` 按 2026-10-21 决策**不再拉取**"
-        "（端点存在、账号实测为空）；`sleep-list`/`hrv-list` 次元素（Tredict 自算"
-        "基线）按 10-17 决策不拉。"
-    )
-    L.append("")
-    if tredict["unmatched"]:
-        L.append("**缺口**")
-        L.append("")
-        for r in tredict["unmatched"][:10]:
-            L.append(f"- {r['id']}（{r['date']} {r['sport']}/{r['sub']}）未能匹配 Garmin 活动")
-        L.append("")
-    L.append("近 7 条：")
-    L.append("")
-    t_rows = [
-        [
-            r["date"].isoformat() if hasattr(r["date"], "isoformat") else str(r["date"]),
-            r["sport"] + "/" + (r["sub"] or "-"),
-            r["matched"] or "—",
-            r["confidence"],
-        ]
-        for r in tredict["recent"]
-    ]
-    L.append(_table(["日期", "类型", "Garmin id", "置信度"], t_rows))
-    L.append("")
-
-    # ---------------- 3. 上传 Tredict ----------------
-    L.append("## 3. 上传到 Tredict 的数据")
-    L.append("")
-    h, sl, bv = upload["hrv"], upload["sleep"], upload["bodyvalues"]
-    L.append("**健康三类**（差集上传，`/hrv` 与 `/bodyvalues` 为纯追加端点）")
-    L.append("")
-    L.append(
-        _table(
-            ["类别", "条数", "起", "止", "跳过"],
-            [
-                ["HRV", h["records"], h["first"], h["last"],
-                 f"空值 {h['skipped_null']} / 无时间 {h['skipped_no_time']}"],
-                ["睡眠", sl["records"], sl["first"], sl["last"],
-                 f"不完整 {sl['skipped']} / 未来 {sl['skipped_future']}"],
-                ["身体", bv["records"], bv["first"], bv["last"],
-                 f"含体重 {bv['with_weight']}"],
-            ],
-        )
-    )
-    L.append("")
-    L.append("**活动**：以 FIT 原始文件上传（`POST /activity/upload`），Tredict 自行解析；"
-             "标题/力量 notes 走 `POST /activity/update`。")
-    L.append("")
-    cloud = sync.get("cloud") or {}
-    if cloud.get("activity"):
-        a = cloud["activity"]
-        L.append(
-            f"- 云端校验：A 路仅远端 {len(a['a_local_garmin']['only_remote'])} / "
-            f"仅本地 {len(a['a_local_garmin']['only_local'])}；"
-            f"B 路仅本地 {len(a['b_local_tredict']['only_local'])} / "
-            f"仅云端 {len(a['b_local_tredict']['only_remote'])}；"
-            f"C 路字段不符 {a['c_garmin_tredict']['mismatch']}"
-        )
-        L.append("")
-    L.append("**待传缺口**：见下方第 4 章「本次同步」的云端校验结果。")
-    L.append("")
-
-    # ---------------- 4. 本次同步 ----------------
-    L.append("## 4. 本次同步")
+    # ---------------- 2. 本次同步 ----------------
+    L.append("## 2. 本次同步")
     L.append("")
     last = sync.get("last_run") or {}
     if last:
@@ -414,81 +258,6 @@ def render(garmin: dict, tredict: dict, upload: dict, sync: dict) -> str:
         )
         L.append("")
 
-    if cloud:
-        L.append(f"**云端三路校验**（差异合计 {cloud.get('diff')}）")
-        L.append("")
-        if cloud.get("activity"):
-            L.append(f"- 活动：`{cloud['activity'].get('file')}`")
-        if cloud.get("health"):
-            L.append(f"- 健康：`{cloud['health'].get('file')}`")
-        L.append("")
-        c_rows = []
-        act = cloud.get("activity") or {}
-        hea = cloud.get("health") or {}
-        if act:
-            c_rows.append(
-                ["活动 A（本地↔Garmin）",
-                 len(act["a_local_garmin"]["only_remote"]),
-                 len(act["a_local_garmin"]["only_local"]),
-                 len(act["a_local_garmin"]["field_mismatch"])]
-            )
-            c_rows.append(
-                ["活动 B（本地↔Tredict id）",
-                 len(act["b_local_tredict"]["only_local"]),
-                 len(act["b_local_tredict"]["only_remote"]),
-                 0]
-            )
-            c_rows.append(
-                ["活动 C（Garmin↔Tredict）", 0, 0, act["c_garmin_tredict"]["mismatch"]]
-            )
-        if hea:
-            c_rows.append(
-                ["健康 A（本地↔Garmin）", 0, 0, hea["a_local_garmin"]["count"]]
-            )
-            b = hea["b_local_tredict"]
-            c_rows.append(
-                ["健康 B（本地↔Tredict）",
-                 b.get("lagging", 0), b.get("extra", 0), b.get("mismatch", 0)]
-            )
-            c_rows.append(
-                ["健康 C（Garmin↔Tredict）", 0, 0, hea["c_garmin_tredict"]["count"]]
-            )
-        L.append(_table(["校验", "未上传", "本地缺", "值不符"], c_rows))
-        L.append("")
-
-        # 差异明细（只列前若干条）
-        details: list[str] = []
-        for item in ((act.get("a_local_garmin") or {}).get("only_remote") or [])[:5]:
-            details.append(f"- Garmin 云端有、本地无的活动：`{item}`")
-        for item in ((act.get("b_local_tredict") or {}).get("only_local") or [])[:5]:
-            details.append(f"- 本地有、Tredict 云端无的活动：`{item}`")
-        for item in (act.get("c_garmin_tredict") or {}).get("field_mismatch") or []:
-            fields = "、".join(f["field"] for f in item["fields"])
-            details.append(
-                f"- 活动 `{item['garmin_id']}` ↔ `{item['tredict_id']}` 字段不符：{fields}"
-            )
-        for issue in (hea.get("a_local_garmin") or {}).get("problems") or []:
-            details.append(
-                f"- 健康 `{issue.get('date')}`/`{issue.get('dataset')}` "
-                f"`{issue.get('field', '')}` 本地 {issue.get('local')} → 云端 {issue.get('remote')}"
-            )
-        for problem in (hea.get("c_garmin_tredict") or {}).get("problems") or []:
-            details.append(
-                f"- Garmin↔Tredict `{problem.get('kind')}` `{problem.get('date')}`："
-                f"Garmin {problem.get('garmin')} vs Tredict {problem.get('tredict')}"
-            )
-        if details:
-            L.append("**差异明细**（最多 20 条）")
-            L.append("")
-            L.extend(details[:20])
-            L.append("")
-        else:
-            L.append("**差异明细**：无")
-            L.append("")
-    else:
-        L.append("- 尚无云端校验报告（`data/audit/cloud-verify-*.json` 不存在）")
-        L.append("")
-
     return "\n".join(L).rstrip() + "\n"
 
 
@@ -503,11 +272,9 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
 
     garmin = garmin_section()
-    tredict = tredict_local_section()
-    upload = upload_section()
     sync = sync_section(args.profile)
 
-    text = render(garmin, tredict, upload, sync)
+    text = render(garmin, sync)
     if args.dry_run:
         print(text)
         return 0
