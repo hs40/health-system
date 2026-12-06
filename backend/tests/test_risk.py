@@ -167,9 +167,9 @@ def test_risk_carries_human_readable_reasons():
     assert any("ACWR 1.60" in r and "1.5" in r for r in p1.reasons)
     assert p1.evidence["reasons"] == p1.reasons
 
-    p2 = evaluate(_base(sleep_score=45))
+    p2 = evaluate(_base(sleep_score=55))
     assert p2.priority is PriorityLevel.REDUCE
-    assert any("睡眠" in r and "45" in r for r in p2.reasons)
+    assert any("睡眠" in r and "55" in r for r in p2.reasons)
 
 
 def test_stale_acwr_can_still_trigger_p1():
@@ -192,4 +192,5 @@ def test_abnormal_values_are_taken_at_face_value():
     a = evaluate(_base(resting_heart_rate=200, rhr_baseline=50.0))
     assert a.data_state is DataState.FULL
     assert "rhr" not in a.missing_inputs
-    assert "P2-RHR" in a.triggered_rules
+    assert a.priority is PriorityLevel.REST
+    assert "P1-RHR-CRITICAL" in a.triggered_rules

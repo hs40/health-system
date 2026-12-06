@@ -278,9 +278,9 @@ export default function WeeklyPage() {
                 <Section
                   id="wk-lifestyle"
                   title="生活日志与夜间低氧风险"
-                  hint="统计本周饮酒（Day+1 暴跌观察）、艾司唑仑剂量（0.25 vs 0.5mg）、夜班与夜间最低血氧"
+                  hint="统计本周饮酒（Day+1 观察）、周均体重波动、夜班与夜间最低血氧"
                 >
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Metric
                       label="饮酒天数"
                       value={numOrNull(lifestyle['alcohol_days']) ?? 0}
@@ -294,16 +294,21 @@ export default function WeeklyPage() {
                       size="sm"
                     />
                     <Metric
-                      label="艾司唑仑 0.25mg"
-                      value={numOrNull(lifestyle['estazolam_025_days']) ?? 0}
-                      unit="晚"
-                      size="sm"
-                    />
-                    <Metric
-                      label="艾司唑仑 0.5mg"
-                      value={numOrNull(lifestyle['estazolam_050_days']) ?? 0}
-                      unit="晚"
-                      tone={(numOrNull(lifestyle['estazolam_050_days']) ?? 0) > 0 ? 'warn' : 'default'}
+                      label="周体重波动"
+                      value={
+                        numOrNull((lifestyle['weight_weekly'] as Record<string, unknown> | undefined)?.['delta_kg']) ?? '—'
+                      }
+                      unit="kg"
+                      tone={
+                        String((lifestyle['weight_weekly'] as Record<string, unknown> | undefined)?.['tier'] ?? 'none').includes('warn')
+                          ? 'warn'
+                          : 'default'
+                      }
+                      hint={
+                        numOrNull((lifestyle['weight_weekly'] as Record<string, unknown> | undefined)?.['cur_mean_kg']) != null
+                          ? `本周均重 ${numOrNull((lifestyle['weight_weekly'] as Record<string, unknown> | undefined)?.['cur_mean_kg'])} kg`
+                          : '本周体重样本不足 3 天'
+                      }
                       size="sm"
                     />
                     <Metric
@@ -352,19 +357,17 @@ export default function WeeklyPage() {
                       {(lifestyle['days'] as Array<Record<string, unknown>>).map((d) => {
                         const dateStr = String(d['date'] ?? '')
                         const alc = Boolean(d['alcohol_prev'])
-                        const est = String(d['estazolam_prev_tier'] ?? 'none')
                         const nPrev = Boolean(d['night_shift_prev'])
                         const nToday = Boolean(d['night_shift_today'])
                         const sp = numOrNull(d['spo2_lowest'])
                         const spLow = Boolean(d['spo2_below_80'])
-                        const combo = Boolean(d['alcohol_estazolam_05_combo'])
                         return (
                           <div
                             key={dateStr}
                             className="rounded-[var(--hs-r-sm)] border p-2 text-[var(--hs-fs-micro)]"
                             style={{
-                              borderColor: combo ? '#e2a93b' : 'var(--hs-border)',
-                              background: combo ? 'rgba(245, 180, 65, 0.10)' : 'var(--hs-surface-2)',
+                              borderColor: spLow || alc ? '#e2a93b' : 'var(--hs-border)',
+                              background: spLow || alc ? 'rgba(245, 180, 65, 0.10)' : 'var(--hs-surface-2)',
                               color: 'var(--hs-ink-2)',
                             }}
                           >
@@ -373,14 +376,13 @@ export default function WeeklyPage() {
                             </div>
                             <div className="mt-1 space-y-0.5">
                               {alc && <div style={{ color: 'var(--hs-p2)' }}>酒(D+1)</div>}
-                              {est !== 'none' && <div>艾司 {est}</div>}
                               {(nPrev || nToday) && <div>{nToday ? '夜班' : '下夜班'}</div>}
                               {sp != null && (
                                 <div style={{ color: spLow ? 'var(--hs-p2)' : 'var(--hs-ink-3)' }}>
                                   SpO2 {sp}%
                                 </div>
                               )}
-                              {!alc && est === 'none' && !nPrev && !nToday && sp == null && (
+                              {!alc && !nPrev && !nToday && sp == null && (
                                 <div style={{ color: 'var(--hs-ink-4)' }}>—</div>
                               )}
                             </div>
@@ -392,7 +394,7 @@ export default function WeeklyPage() {
                 </Section>
               )}
 
-              <Section id="wk-goals" title="四项长期目标进展" hint="基线取上一周">
+              <Section id="wk-goals" title="五项长期目标进展" hint="基线取上一周 · 含四季动态权重">
                 {goals ? (
                   <GoalProgressGrid goals={goals} compact />
                 ) : (

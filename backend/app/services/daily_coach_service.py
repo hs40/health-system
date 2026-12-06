@@ -67,9 +67,16 @@ _DAILY_COACH_SYSTEM = (
     "你是严谨且耐心的个人耐力与力量运动教练。必须严格遵守规则引擎给出的"
     "调课结论与安全护栏（allowed_sports / max_hr_zone / max_duration_min / strength_forbidden），"
     "绝不超越安全上限；原定跑步除非天气强制室内或降级护栏，不得擅自替换成力量训练；"
-    "力量训练必须安排在 19:30 前完成，组间休息 rest_sec 控制在 60–90 秒，"
+    "力量训练必须安排在 19:30 前完成，组间休息按目标分层控制"
+    "（最大力量 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s），"
     "严禁连续两天力量或高强度跑次日力量。"
-    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT} 输出必须是合法 JSON 对象。"
+    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
+    "营养与补水决策树（写入 coach_rationale）："
+    "1) 短/中低强度且减脂期：仅充分补水与电解质，严禁额外喝含糖运动饮料抵消赤字；"
+    "2) 高强间歇/大汗长跑：按体重丢失 150% 补含钠（~500 mg/L）液体，"
+    "30min–2h 窗配 1.0–1.2 g/kg 碳水 + 10–20g 蛋白；"
+    "3) 力量课后 2h 内保证 15–25g 优质蛋白，全天蛋白 1.6–2.0 g/kg/d 保瘦体重。"
+    "输出必须是合法 JSON 对象。"
 )
 
 
@@ -336,8 +343,8 @@ def _call_daily_coach_llm(
         '"main":[{"name":"...","duration_sec":int,"hr_zone":1,"hr_low":int,"hr_high":int}],'
         '"cooldown":[{"name":"...","duration_sec":int}],'
         '"strength":[{"exercise":"...","sets":int,"reps":int,"load_kg":float|null,"rest_sec":int}],'
-        '"coach_rationale":"结合具体生理与负荷数据的通俗教练解读'
-        '（若为力量课请明确提示 19:30 前完成与组间休 60-90s）"}。'
+        '"coach_rationale":"结合具体生理、负荷与营养补水情景的通俗教练解读'
+        '（若为力量课请明确提示 19:30 前完成、按目标组休及练后蛋白补给）"}。'
     )
     try:
         data = adapter.chat_json(
@@ -473,7 +480,6 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         weather_reason=weather_reason,
         missed_sessions=missed,
         alcohol_prev=bool(lifestyle.get("alcohol_prev")),
-        estazolam_prev_mg=float(lifestyle.get("estazolam_prev_mg") or 0.0),
         spo2_lowest=lifestyle.get("spo2_lowest"),
     )
 

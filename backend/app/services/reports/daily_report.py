@@ -148,6 +148,11 @@ def _risk_input(
         hrv_low_upper=sd.hrv_low_upper,
         hrv_balanced_high=sd.hrv_balanced_high,
         conflicts=list(conflicts or []),
+        sleep_hours=round(sd.sleep_duration_sec / 3600.0, 2) if sd.sleep_duration_sec else None,
+        tsb=round(acwr_snap.chronic - acwr_snap.acute, 2) if acwr_snap is not None else None,
+        hrv_baseline_std=hrv_b.std if hrv_b is not None else None,
+        hrv_baseline_mature=bool(hrv_b and hrv_b.mature),
+        rhr_baseline_mature=bool(rhr_b and rhr_b.mature),
     )
 
 
@@ -402,6 +407,8 @@ def _yesterday_training(
         sd,
         body_weight_kg=latest_weight(session, y) or sd.weight_kg,
         raw_activities=raw,
+        session=session,
+        settings=settings,
     )
     score_by_id = {str(c.activity_id): c.score for c in daily.contributions}
     status = (completion or {}).get("status")
@@ -484,19 +491,18 @@ def generate_daily(
 
     # 负荷与 ACWR 必须在风险判定**之前**算好：P1/P2/P3 全部依赖 ACWR。
     load, acwr_snap = loads_and_acwr(session, day, sd, settings)
-
-    risk = evaluate(
-        _risk_input(
-            day,
-            sd,
-            baselines,
-            session=session,
-            acwr_snap=acwr_snap,
-            dailies=dailies,
-            missing_critical=missing_critical,
-            conflicts=[c.metric for c in conflicts],
-        )
+    week_days = _week_plan(session, day)
+    lifestyle = load_daily_lifestyle(session, day, settings, sd=sd, week_plan=week_days)
+    r_inp = _risk_input(
+        day, sd, baselines, session=session, acwr_snap=acwr_snap,
+        dailies=dailies, missing_critical=missing_critical,
+        conflicts=[c.metric for c in conflicts],
     )
+    r_inp.alcohol_prev = bool(lifestyle.get("alcohol_prev"))
+    r_inp.spo2_lowest = lifestyle.get("spo2_lowest")
+    r_inp.is_night_shift_today = bool(lifestyle.get("night_shift_today"))
+    r_inp.is_night_shift_yesterday = bool(lifestyle.get("night_shift_prev"))
+    risk = evaluate(r_inp)
 
     limitations: list[str] = []
     if quality.grade.value != "ok":
@@ -559,12 +565,9 @@ def generate_daily(
         )
 
     yesterday_completion = _yesterday_completion(session, day, settings)
-    week_days = _week_plan(session, day)
-    lifestyle = load_daily_lifestyle(
-        session, day, settings, sd=sd, week_plan=week_days
-    )
     for alert in lifestyle.get("gentle_alerts") or []:
-        if str(alert.get("code") or "").startswith("alcohol_estazolam_05"):
+        code = str(alert.get("code") or "")
+        if code == "spo2_below_80" or code.startswith("weight_weekly_"):
             msg = str(alert.get("message") or "").strip()
             if msg and msg not in advisory:
                 advisory.append(msg)

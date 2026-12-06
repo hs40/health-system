@@ -1,46 +1,213 @@
-"""训练负荷域 —— 有氧类原始负荷（Banister TRIMP）。
-
-适用范围（用户 2026-10-20 确认）：**跑步、游泳、HIIT、室内有氧、徒步** 全部用同一公式，
-不乘任何运动专属系数。依据：
-
-- 需求 4.2 对 HIIT 明确「不额外乘以未经验证的 HIIT 系数」；
-- 游泳仅 4 条历史样本，不足以验证 sTSS 等复杂公式；
-- 与跑步同源，跨类型可比性天然成立。
-
-公式（Banister 1991）：
-
-    TRIMP = t(min) × HRR_ratio × 0.64 × e^(1.92 × HRR_ratio)
-
-``HRR_ratio = (HR_avg - HR_rest) / (HR_max - HR_rest)``，由 ``hr.py`` 统一计算。
-
-**为什么不用心率区间时长**（需求 5.4 / 7.1）：
-Garmin 各心率区间的训练时长**不得作为跨运动类型验证的共同指标**。
-若用它计算负荷、再拿它做验证，属于循环论证。本公式只用 ``duration`` +
-``averageHR`` 两个原始字段，验证时可与 Tredict ``trainingEfforts`` 独立对照。
-"""
+"""训练负荷域 —— 有氧类原始负荷（v4.0：逐秒 TRIMP -> HRSS 60min@LTHR=100 标尺 + 可选 rTSS）。"""
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import Any
 
 from app.domain.load import hr as hr_mod
+from app.domain.load.running_metrics import minetti_ngp_factor, parse_record_points
 from app.domain.load.types import RawLoad
 
-FORMULA = "banister_trimp"
-UNIT = "hrr_min"
+FORMULA = "running_trimp_sec_v2"
+UNIT = "hrss"
 SPORTS: frozenset[str] = frozenset(
     {"running", "lap_swimming", "hiit", "indoor_cardio", "hiking"}
 )
 
-# Banister 常数
 _COEF = 0.64
-_EXP = 1.92
+_EXP_MALE = 1.92
+_EXP_FEMALE = 1.67
 
 
-def trimp(minutes: float, ratio: float) -> float:
-    """Banister TRIMP。``ratio`` 已截断到 [0,1]，结果天然在合理区间内。"""
-    return float(minutes) * ratio * _COEF * math.exp(_EXP * ratio)
+def _k_sex(sex: str = "male") -> float:
+    return _EXP_FEMALE if str(sex or "").lower() == "female" else _EXP_MALE
+
+
+def trimp(minutes: float, ratio: float, *, sex: str = "male") -> float:
+    """Banister TRIMP（支持性别系数 1.92/1.67）。"""
+    return float(minutes) * ratio * _COEF * math.exp(_k_sex(sex) * ratio)
+
+
+def hrss_from_trimp(
+    trimp_val: float,
+    *,
+    max_hr: int = hr_mod.MAX_HR,
+    rest_hr: int = hr_mod.REST_HR_BASELINE,
+    lthr_bpm: int | None = None,
+    sex: str = "male",
+) -> float:
+    """把任意 Banister TRIMP 换算为个体 ``60 min @ LTHR = 100`` 物理锚定 HRSS。"""
+    eff_lthr = (
+        int(lthr_bpm)
+        if (lthr_bpm is not None and lthr_bpm > rest_hr + 10)
+        else hr_mod.cold_start_lthr(max_hr, rest_hr)
+    )
+    r_lt = max(0.3, min(1.0, (eff_lthr - rest_hr) / max(1, max_hr - rest_hr)))
+    trimp_60_lthr = max(1.0, trimp(60.0, r_lt, sex=sex))
+    return round(100.0 * float(trimp_val) / trimp_60_lthr, 3)
+
+
+def compute_second_trimp(
+    records: Sequence[dict[str, Any]] | None,
+    *,
+    max_hr: int = hr_mod.MAX_HR,
+    rest_hr: int = hr_mod.REST_HR_BASELINE,
+    sex: str = "male",
+) -> tuple[float, float, float] | None:
+    """逐秒精算 Banister TRIMP，返回 ``(trimp_sec, valid_sec, coverage_ratio)``。"""
+    pts = parse_record_points(records)
+    if len(pts) < 10:
+        return None
+    span_hr = max_hr - rest_hr
+    if span_hr <= 0:
+        return None
+
+    k_sex = _k_sex(sex)
+    total_trimp = 0.0
+    valid_sec = 0.0
+    total_elapsed = max(1.0, float(int(pts[-1]["t"] or 0) - int(pts[0]["t"] or 0)))
+
+    for i in range(1, len(pts)):
+        dt_sec = float(int(pts[i]["t"] or 0) - int(pts[i - 1]["t"] or 0))
+        if not (1.0 <= dt_sec <= 10.0):
+            continue
+        hr = pts[i]["hr"]
+        if hr is None or hr <= 40:
+            continue
+        r = max(0.0, min(1.05, (float(hr) - rest_hr) / span_hr))
+        total_trimp += (dt_sec / 60.0) * r * _COEF * math.exp(k_sex * r)
+        valid_sec += dt_sec
+
+    coverage = valid_sec / total_elapsed if total_elapsed > 0 else 0.0
+    if valid_sec <= 0 or coverage < 0.80:
+        return None
+    return total_trimp, valid_sec, coverage
+
+
+def _compute_rtss(
+    records: Sequence[dict[str, Any]] | None,
+    *,
+    lt_pace_sec_per_km: float | None,
+) -> float | None:
+    """当拥有室外有效速度序列与校准阈配速时，计算 30s 滚动四次方坡度校正 rTSS。"""
+    if not records or lt_pace_sec_per_km is None or lt_pace_sec_per_km <= 0:
+        return None
+    v_lt = 1000.0 / float(lt_pace_sec_per_km)  # m/s
+    pts = parse_record_points(records)
+    ngp_speeds: list[tuple[float, float]] = []
+    for idx in range(1, len(pts)):
+        dt_sec = float(int(pts[idx]["t"] or 0) - int(pts[idx - 1]["t"] or 0))
+        sp = pts[idx]["speed"]
+        if not (1.0 <= dt_sec <= 10.0) or sp is None or sp <= 0.8:
+            continue
+        ngp = float(sp)
+        if idx >= 10 and pts[idx]["altitude"] is not None and pts[idx]["distance"] is not None:
+            prev_p = pts[idx - 10]
+            if prev_p["altitude"] is not None and prev_p["distance"] is not None:
+                dd = float(pts[idx]["distance"]) - float(prev_p["distance"])
+                if dd >= 5.0:
+                    grade = (
+                        float(pts[idx]["altitude"]) - float(prev_p["altitude"])
+                    ) / dd
+                    ngp *= minetti_ngp_factor(grade)
+        ngp_speeds.append((dt_sec, ngp))
+
+    if len(ngp_speeds) < 60:
+        return None
+    # 30 点平滑近似 30s 滚动窗口
+    rolling: list[tuple[float, float]] = []
+    win: list[float] = []
+    for dt_s, v in ngp_speeds:
+        win.append(v)
+        if len(win) > 30:
+            win.pop(0)
+        rolling.append((dt_s, (sum(win) / len(win)) / v_lt))
+    total_t = sum(dt_s for dt_s, _ in rolling)
+    if total_t <= 0:
+        return None
+    if_np = (sum(dt_s * (r**4) for dt_s, r in rolling) / total_t) ** 0.25
+    return round(100.0 * (total_t / 3600.0) * (if_np**2), 2)
+
+
+def compute_hrss_rtss(
+    records: Sequence[dict[str, Any]] | None,
+    *,
+    max_hr: int = hr_mod.MAX_HR,
+    rest_hr: int = hr_mod.REST_HR_BASELINE,
+    lthr_bpm: int | None = None,
+    lt_pace_sec_per_km: float | None = None,
+    sex: str = "male",
+    sport: str = "running",
+    duration_sec: float = 0.0,
+    avg_hr: float | None = None,
+    laps: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """统一算得逐秒/分圈/整次 TRIMP 与个体 ``60 min @ LTHR = 100`` 物理锚定 HRSS。"""
+    eff_lthr = (
+        int(lthr_bpm)
+        if (lthr_bpm is not None and lthr_bpm > rest_hr + 10)
+        else hr_mod.cold_start_lthr(max_hr, rest_hr)
+    )
+
+    sec_res = compute_second_trimp(records, max_hr=max_hr, rest_hr=rest_hr, sex=sex)
+    trimp_val: float | None = None
+    data_quality = "missing"
+    effective_dur = float(duration_sec or 0.0)
+    extra: dict[str, Any] = {}
+
+    if sec_res is not None:
+        trimp_val, valid_sec, cov = sec_res
+        data_quality = "per_second"
+        effective_dur = valid_sec
+        extra["coverage_ratio"] = round(cov, 3)
+    else:
+        seg = _lap_trimp(laps, max_hr=max_hr, rest_hr=rest_hr, sex=sex)
+        if seg is not None:
+            trimp_val, ratios, mins = seg
+            data_quality = "fallback_lap"
+            effective_dur = mins * 60.0
+            extra.update({"segments": len(ratios), "segment_hrr": ratios, "segmented": True})
+        elif effective_dur > 0:
+            ratio = hr_mod.hrr_ratio(avg_hr, max_hr, rest_hr)
+            if ratio is not None:
+                trimp_val = trimp(effective_dur / 60.0, ratio, sex=sex)
+                data_quality = "fallback_summary"
+                extra["hrr_ratio"] = round(ratio, 4)
+
+    if trimp_val is None:
+        return {
+            "hrss": None,
+            "trimp_sec": None,
+            "rtss": None,
+            "data_quality": "missing",
+            "lthr_bpm": eff_lthr,
+            "duration_sec": round(effective_dur, 1),
+            **extra,
+        }
+
+    hrss = hrss_from_trimp(
+        trimp_val,
+        max_hr=max_hr,
+        rest_hr=rest_hr,
+        lthr_bpm=eff_lthr,
+        sex=sex,
+    )
+    rtss = (
+        _compute_rtss(records, lt_pace_sec_per_km=lt_pace_sec_per_km)
+        if sport == "running"
+        else None
+    )
+    return {
+        "hrss": hrss,
+        "trimp_sec": round(trimp_val, 3),
+        "rtss": rtss,
+        "data_quality": data_quality,
+        "lthr_bpm": eff_lthr,
+        "duration_sec": round(effective_dur, 1),
+        **extra,
+    }
 
 
 def compute(
@@ -49,56 +216,51 @@ def compute(
     max_hr: int = hr_mod.MAX_HR,
     rest_hr: int = hr_mod.REST_HR_BASELINE,
     laps: list[dict[str, Any]] | None = None,
+    records: Sequence[dict[str, Any]] | None = None,
+    lthr_bpm: int | None = None,
+    lt_pace_sec_per_km: float | None = None,
+    sex: str = "male",
 ) -> RawLoad:
-    """由一条活动 payload 计算原始负荷。
-
-    ``laps``（FIT 圈，2026-10-25 U-8）：≥2 圈且每圈都有计时长与均心时按圈求和
-    ——TRIMP 对心率比是指数凸函数，分段求和 ≥ 整次（Jensen），修掉间歇课被
-    整次均值稀释的系统性低估。任一圈不可算 → 回退整次口径。
-
-    必需字段（整次口径）：``duration``（秒）与 ``averageHR``。任一缺失或为 0 →
-    返回 ``value=0.0`` 且 ``inputs["not_computable"]`` 给出原因，
-    调用方据此标记不可计算（**不得**当作 0 分计入）。
-    """
+    """由活动 payload + 逐秒记录/FIT 圈计算有氧 HRSS（60 min @ LTHR = 100）。"""
     activity_id = str(activity.get("activityId") or "")
     type_key = str((activity.get("activityType") or {}).get("typeKey") or "other")
-
-    dur_sec = activity.get("durationSeconds") or activity.get("duration") or 0
-    dur_sec = float(dur_sec or 0)
+    dur_sec = float(activity.get("durationSeconds") or activity.get("duration") or 0.0)
     avg_hr = activity.get("averageHR")
 
+    res = compute_hrss_rtss(
+        records,
+        max_hr=max_hr,
+        rest_hr=rest_hr,
+        lthr_bpm=lthr_bpm,
+        lt_pace_sec_per_km=lt_pace_sec_per_km,
+        sex=sex,
+        sport=type_key,
+        duration_sec=dur_sec,
+        avg_hr=avg_hr,
+        laps=laps,
+    )
     inputs: dict[str, Any] = {
-        "duration_sec": round(dur_sec, 1),
+        "duration_sec": res["duration_sec"],
         "average_hr": avg_hr,
         "max_hr": max_hr,
         "rest_hr": rest_hr,
+        "lthr_bpm": res["lthr_bpm"],
+        "trimp_sec": res["trimp_sec"],
+        "hrss": res["hrss"],
+        "rtss": res["rtss"],
+        "data_quality": res["data_quality"],
     }
+    for k in ("coverage_ratio", "segments", "segment_hrr", "segmented", "hrr_ratio"):
+        if k in res:
+            inputs[k] = res[k]
 
-    segmented = _lap_trimp(laps, max_hr=max_hr, rest_hr=rest_hr)
-    if segmented is not None:
-        value, ratios, minutes = segmented
-        inputs.update(
-            {
-                "duration_sec": round(minutes * 60.0, 1),
-                "segments": len(ratios),
-                "segment_hrr": ratios,
-                "segmented": True,
-            }
+    if res["hrss"] is None:
+        inputs["not_computable"] = (
+            "缺少有效时长（duration）" if dur_sec <= 0 else "缺少平均心率（averageHR）"
         )
-        return RawLoad(activity_id, type_key, value, UNIT, FORMULA, inputs)
-
-    if dur_sec <= 0:
-        inputs["not_computable"] = "缺少有效时长（duration）"
         return RawLoad(activity_id, type_key, 0.0, UNIT, FORMULA, inputs)
 
-    ratio = hr_mod.hrr_ratio(avg_hr, max_hr, rest_hr)
-    if ratio is None:
-        inputs["not_computable"] = "缺少平均心率（averageHR）"
-        return RawLoad(activity_id, type_key, 0.0, UNIT, FORMULA, inputs)
-
-    value = trimp(dur_sec / 60.0, ratio)
-    inputs["hrr_ratio"] = round(ratio, 4)
-    return RawLoad(activity_id, type_key, value, UNIT, FORMULA, inputs)
+    return RawLoad(activity_id, type_key, float(res["hrss"]), UNIT, FORMULA, inputs)
 
 
 def _lap_trimp(
@@ -106,15 +268,8 @@ def _lap_trimp(
     *,
     max_hr: int,
     rest_hr: int,
+    sex: str = "male",
 ) -> tuple[float, list[float], float] | None:
-    """FIT 圈 → ``(TRIMP 合计, 各段 HRR, 总分钟)``；不可用返回 ``None``。
-
-    要求 ≥2 圈，且**每一圈**都有正的计时长与可算的平均心率——任一段不可算就
-    整体回退整次口径：少算时间比少算精度更糟（漏掉的段等于没训练）。
-
-    圈计时长之和与活动 ``duration`` 实测比值 1.0000（102 个计数类活动，
-    0.9997~1.0009），故不做缩放。
-    """
     if not laps or len(laps) < 2:
         return None
     total = 0.0
@@ -129,7 +284,7 @@ def _lap_trimp(
         ratio = hr_mod.hrr_ratio(lap.get("avg_heart_rate"), max_hr, rest_hr)
         if sec <= 0 or ratio is None:
             return None
-        total += trimp(sec / 60.0, ratio)
+        total += trimp(sec / 60.0, ratio, sex=sex)
         minutes += sec / 60.0
         ratios.append(round(ratio, 4))
     return total, ratios, minutes

@@ -64,6 +64,9 @@ STAGE6_TABLES = {"garmin_activity_record"}
 # 阶段⑦新增表（2026-12 教练 v2）：运行时配置、运动能力档案、每日动态调课建议单
 STAGE7_TABLES = {"system_config", "athlete_profile", "daily_plan_proposal"}
 
+# v4.0 新增表：客观体能基准测试 + 复合力量 e1RM 轨迹
+V4_TABLES = {"fitness_benchmark", "exercise_e1rm_history"}
+
 # 阶段⑨删除表（G-17，2026-10-24）：data_quality 零写入点、接口恒 404、前端零调用
 # 阶段⑪删除表（2026-10-25）：rule_version 零生产读写、实测 0 行（唯一事实源是常量）
 # → 由迁移 b3f7c1d8e6a2 / d4e6f8a1b3c5 删除。PHASE1_TABLES 保留 initial 迁移的
@@ -77,6 +80,7 @@ HEAD_TABLES = (
     | STAGE5_TABLES
     | STAGE6_TABLES
     | STAGE7_TABLES
+    | V4_TABLES
 )
 
 # initial 迁移的版本号（供分阶段断言引用）

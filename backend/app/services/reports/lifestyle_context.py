@@ -55,6 +55,14 @@ def load_daily_lifestyle(
             week_night_today = True
 
     std = sd if sd is not None else get_standard(session, day)
+    weight_rows = load_standard_range(session, day - dt.timedelta(days=13), day)
+    cur_start = day - dt.timedelta(days=6)
+    cur_weights = [
+        r.weight_kg for r in weight_rows if r.date >= cur_start and r.weight_kg is not None
+    ]
+    prev_weights = [
+        r.weight_kg for r in weight_rows if r.date < cur_start and r.weight_kg is not None
+    ]
     return build_daily_lifestyle_summary(
         day=day,
         prev_log=prev_log,
@@ -65,6 +73,8 @@ def load_daily_lifestyle(
         sleep_score=std.sleep_score if std else None,
         hrv_last_night_avg=std.hrv_last_night_avg if std else None,
         body_battery_morning=std.body_battery_morning if std else None,
+        cur_week_weights=cur_weights,
+        prev_week_weights=prev_weights,
     )
 
 
@@ -76,11 +86,17 @@ def load_weekly_lifestyle(
     *,
     planned_night_shifts: set[dt.date] | None = None,
 ) -> dict[str, Any]:
-    """加载 ``[week_start, week_end]`` 7 天生活日志汇总与温和血氧警示。"""
+    """加载 ``[week_start, week_end]`` 7 天生活日志汇总、血氧警示与周均体重预警。"""
     garmin_root = settings.raw_data_dir / "garmin"
-    dailies = {
-        d.date: d for d in load_standard_range(session, week_start, week_end)
-    }
+    prev_week_start = week_start - dt.timedelta(days=7)
+    all_dailies = load_standard_range(session, prev_week_start, week_end)
+    dailies = {d.date: d for d in all_dailies if d.date >= week_start}
+    cur_weights = [
+        d.weight_kg for d in all_dailies if d.date >= week_start and d.weight_kg is not None
+    ]
+    prev_weights = [
+        d.weight_kg for d in all_dailies if d.date < week_start and d.weight_kg is not None
+    ]
     nights = planned_night_shifts or set()
 
     summaries: list[dict[str, Any]] = []
@@ -111,4 +127,8 @@ def load_weekly_lifestyle(
         )
         cur += dt.timedelta(days=1)
 
-    return aggregate_weekly_lifestyle(summaries)
+    return aggregate_weekly_lifestyle(
+        summaries,
+        cur_week_weights=cur_weights,
+        prev_week_weights=prev_weights,
+    )

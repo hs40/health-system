@@ -27,6 +27,7 @@ from app.domain.load import hr as hr_mod
 from app.domain.load import sports
 from app.domain.load import standardize as std_mod
 from app.domain.load.acwr import ACUTE_DAYS, CHRONIC_DAYS
+from app.domain.load.running_metrics import analyze_running_dynamics
 from app.domain.load.types import (
     TIER_COUNTED,
     TIER_EXCLUDED,
@@ -52,9 +53,8 @@ SPORT_TIERS: dict[str, str] = {
 }
 DEFAULT_TIER = TIER_RECORD_ONLY
 
-# 每日负荷的方法标记：各类型公式不同，故不是单一算法名，而是「混合」。
-# v2（2026-10-25 U-8）：有氧类改为按 FIT 圈分段算 TRIMP（v1 用整次均心）。
-METHOD_MIXED = "mixed_banister_strength_v2"
+# v3（2026-12-06 v4.0）：有氧 HRSS（逐秒 TRIMP -> 60min@LTHR=100）+ 力量 IWVL v3
+METHOD_MIXED = "mixed_hrss_iwvl_v3"
 
 
 def sport_tier(type_key: str | None) -> str:
@@ -69,21 +69,30 @@ def compute_day(
     rest_hr: int = hr_mod.REST_HR_BASELINE,
     body_weight_kg: float | None = None,
     laps_by_activity: dict[str, list[dict[str, Any]]] | None = None,
+    records_by_activity: dict[str, list[dict[str, Any]]] | None = None,
+    lthr_bpm: int | None = None,
+    lt_pace_sec_per_km: float | None = None,
+    sex: str = "male",
+    e1rm_map: dict[str, float] | None = None,
 ) -> DailyLoad:
-    """计算某日负荷：逐活动算原始负荷 → 标准化 → 按类型汇总。
-
-    ``laps_by_activity``（2026-10-25 U-8）：``{activityId: FIT 圈}``。有氧类按圈
-    分段算 TRIMP（修间歇课低估），缺圈/圈不完整时由公式层回退整次。
-    """
+    """计算某日负荷（v4.0）：逐活动算 HRSS / IWVL v3 → 标准化 → 聚合与动力学指标。"""
     scores: list[StandardScore] = []
+    hrss_sum = 0.0
+    has_hrss = False
+    iwvl_sum = 0.0
+    has_iwvl = False
+    hard_sets: dict[str, float] = {}
+    ef_vals: list[float] = []
+    dec_vals: list[float] = []
+
     for act in activities:
+        aid = str(act.get("activityId") or "")
         type_key = str((act.get("activityType") or {}).get("typeKey") or "other")
         tier = sport_tier(type_key)
         if tier != TIER_COUNTED:
-            # 仅记录 / 不纳入：不算负荷，但仍登记为「不计入」以便报告
             scores.append(
                 StandardScore(
-                    activity_id=str(act.get("activityId") or ""),
+                    activity_id=aid,
                     sport=type_key,
                     raw=0.0,
                     score=0.0,
@@ -95,15 +104,51 @@ def compute_day(
                 )
             )
             continue
+        recs = (records_by_activity or {}).get(aid)
         raw = sports.compute(
             act,
             max_hr=max_hr,
             rest_hr=rest_hr,
             body_weight_kg=body_weight_kg,
-            laps=(laps_by_activity or {}).get(str(act.get("activityId") or "")),
+            laps=(laps_by_activity or {}).get(aid),
+            records=recs,
+            lthr_bpm=lthr_bpm,
+            lt_pace_sec_per_km=lt_pace_sec_per_km,
+            sex=sex,
+            e1rm_map=e1rm_map,
         )
-        scores.append(std_mod.standardize(raw))
-    return agg_mod.aggregate(scores, date)
+        std_score = std_mod.standardize(raw)
+        scores.append(std_score)
+
+        if std_score.computed:
+            if raw.unit == "hrss":
+                hrss_sum += raw.value
+                has_hrss = True
+            elif raw.unit == "iwvl":
+                iwvl_sum += raw.value
+                has_iwvl = True
+                for m, cnt in (raw.inputs.get("effective_hard_sets") or {}).items():
+                    hard_sets[m] = round(hard_sets.get(m, 0.0) + float(cnt), 1)
+
+        if type_key == "running" and recs:
+            dyn = analyze_running_dynamics(
+                recs, sport=type_key, body_weight_kg=body_weight_kg, sex=sex
+            )
+            if dyn:
+                if dyn.get("ef") is not None:
+                    ef_vals.append(float(dyn["ef"]))
+                if dyn.get("decoupling_pct") is not None:
+                    dec_vals.append(float(dyn["decoupling_pct"]))
+
+    return agg_mod.aggregate(
+        scores,
+        date,
+        hrss_load=round(hrss_sum, 2) if has_hrss else None,
+        iwvl_load=round(iwvl_sum, 1) if has_iwvl else None,
+        effective_hard_sets=dict(sorted(hard_sets.items())),
+        aerobic_efficiency=round(sum(ef_vals) / len(ef_vals), 3) if ef_vals else None,
+        decoupling_pct=round(sum(dec_vals) / len(dec_vals), 2) if dec_vals else None,
+    )
 
 
 def acwr_for(

@@ -30,7 +30,7 @@ from app.storage.standard_store import upsert_standard
 WS = dt.date(2026, 10, 12)  # 周一
 SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
 
-GOALS = ("cardio", "fatLoss", "muscleEndurance", "maxStrength")
+GOALS = ("cardio", "fatLossMuscle", "flexibility", "muscleEndurance", "maxStrength")
 
 
 @pytest.fixture()

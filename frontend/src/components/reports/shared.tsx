@@ -356,25 +356,27 @@ export function MultiRecoveryChart({
   )
 }
 
-/** 四项长期目标进展：紧凑网格 / 叙事单栏自动适配 */
+/** 五项长期目标进展：紧凑网格 / 叙事单栏自动适配（含四季动态权重） */
 export function GoalProgressGrid({
   goals,
   compact,
 }: {
   goals: GoalProgress
-  /** 网格布局用 2×2，叙事布局用单列 */
+  /** 网格布局用 2×2+1，叙事布局用单列 */
   compact: boolean
 }) {
   return (
     <div className={compact ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
       {GOAL_ORDER.map((k: GoalKey) => {
-        const g = goals[k]
+        const g = goals[k] ?? (k === 'fatLossMuscle' ? goals['fatLoss'] : undefined)
         if (!g) return null
         const insufficient = g.source === 'insufficient' || g.value === null
+        const weightSuffix =
+          typeof g.weight === 'number' && g.weight > 0 ? ` (${Math.round(g.weight * 100)}%)` : ''
         return (
           <Metric
             key={k}
-            label={GOAL_NAMES[k]}
+            label={`${GOAL_NAMES[k]}${weightSuffix}`}
             value={insufficient ? '数据不足' : g.value}
             unit={insufficient ? undefined : g.unit}
             delta={g.delta}

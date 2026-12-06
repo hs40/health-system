@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import JSON, Column, DateTime, Index, UniqueConstraint
+from sqlalchemy import JSON, Column, DateTime, Index, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 # 说明：SQLModel 会把 `datetime` 注解映射为要求 tz-aware 的 UTCDateTime。
@@ -89,6 +89,12 @@ class TrainingLoadRow(SQLModel, table=True):
     by_sport: dict = Field(default_factory=dict, sa_column=_json_col())
     combined: float = 0.0
     method: str = ""
+    load_model_version: str | None = None
+    hrss_load: float | None = None
+    iwvl_load: float | None = None
+    effective_hard_sets_json: str | None = Field(default=None, sa_type=Text)
+    aerobic_efficiency: float | None = None
+    decoupling_pct: float | None = None
 
 
 class AcwrRow(SQLModel, table=True):
@@ -538,6 +544,12 @@ class AthleteProfileRow(SQLModel, table=True):
     ai_assessment: dict = Field(default_factory=dict, sa_column=_json_col())
     model_used: str = ""
     version: int = 1
+    equipment_tier: str = Field(default="tier1_home")
+    has_pullup_bar: bool = Field(default=True)
+    lthr_bpm: int | None = None
+    lt_pace_sec_per_km: float | None = None
+    vo2max_field: float | None = None
+    profile_calibrated_at: dt.datetime | None = Field(default=None, sa_type=DateTime)
 
 
 class DailyPlanProposalRow(SQLModel, table=True):
@@ -561,3 +573,44 @@ class DailyPlanProposalRow(SQLModel, table=True):
     confirmed_at: dt.datetime | None = Field(default=None, sa_type=DateTime)
     created_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
     updated_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
+
+
+# ============================================================
+# v4.0 基准测试与复合力量 e1RM 历史轨迹
+# ============================================================
+class FitnessBenchmarkRow(SQLModel, table=True):
+    """客观体能/跑力/柔韧基准测试记录（2026-12 v4.0）。"""
+
+    __tablename__ = "fitness_benchmark"
+
+    id: str = Field(primary_key=True)
+    test_date: dt.date = Field(index=True)
+    # aerobic | strength | muscular_endurance | flexibility | pullup
+    category: str = Field(index=True)
+    metric_key: str = Field(index=True)
+    value: float
+    unit: str = ""
+    body_weight_kg: float | None = None
+    notes: str | None = Field(default=None, sa_type=Text)
+    meta_json: str | None = Field(default=None, sa_type=Text)
+    created_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
+
+
+class ExerciseE1rmHistoryRow(SQLModel, table=True):
+    """复合动作估计极限 1RM 轨迹（r_eff <= 10 门控，2026-12 v4.0）。"""
+
+    __tablename__ = "exercise_e1rm_history"
+    __table_args__ = (
+        UniqueConstraint("activity_id", "exercise_key", name="uq_e1rm_activity_exercise"),
+    )
+
+    id: str = Field(primary_key=True)
+    date: dt.date = Field(index=True)
+    activity_id: str = Field(index=True)
+    exercise_key: str = Field(index=True)
+    e1rm_kg: float
+    allometric_score: float | None = None
+    source_weight_kg: float | None = None
+    source_reps: int | None = None
+    source_rir: float | None = None
+    created_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)

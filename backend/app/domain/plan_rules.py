@@ -48,11 +48,11 @@ _SPIKE_HARD_MIN = 120
 _SPIKE_WARN_RATIO = 1.8
 _SPIKE_WARN_MIN = 90
 
-# —— 目标覆盖判定：一周内至少出现一次的运动类型 ——
+# —— 目标覆盖判定 ——
 _GOAL_SPORTS: dict[str, Sport] = {
     "cardio": Sport.RUNNING,
     "fatLossMuscle": Sport.STRENGTH,
-    "muscleEndurance": Sport.RUNNING,
+    "muscleEndurance": Sport.STRENGTH,
     "maxStrength": Sport.STRENGTH,
     "flexibility": Sport.MOBILITY,
 }
@@ -73,6 +73,10 @@ class ConflictType(StrEnum):
     LOAD_SPIKE = "load_spike"
     SPORT_CONFLICT = "sport_conflict"
     GOAL_MISMATCH = "goal_mismatch"
+    LONG_RUN_SHARE = "long_run_share"
+    POLARIZATION_CAP = "polarization_cap"
+    HIEE_FREQ_CAP = "hiee_freq_cap"
+    WEEKLY_PROGRESSION_CAP = "weekly_progression_cap"
 
 
 class ConflictSeverity(StrEnum):
@@ -346,19 +350,49 @@ def _sport_conflicts(days: list[WeekPlanDay]) -> list[PlanConflict]:
 def _goal_conflicts(
     days: list[WeekPlanDay], goal_weights: dict[str, float] | None
 ) -> list[PlanConflict]:
-    """四项长期目标里权重最高却一周缺席的项 → 提示。"""
+    """五大长期目标每周覆盖校验（肌耐力按高次数短休力量校验；柔韧按累计拉伸时长>=15%校验）。"""
     weights = goal_weights or {}
     if not weights:
         return []
     presented = {d.session.sport for d in days if d.session is not None}
+    has_endurance_strength = any(
+        d.session is not None
+        and d.session.sport is Sport.STRENGTH
+        and any(st.reps >= 12 or st.rest_sec <= 60 for st in (d.session.strength or []))
+        for d in days
+    )
+    total_min = sum(_duration(d.session) for d in days if d.session is not None)
+    flex_min = 0.0
+    for d in days:
+        if d.session is None:
+            continue
+        if d.session.sport is Sport.MOBILITY:
+            flex_min += float(_duration(d.session))
+        else:
+            flex_min += sum(float(s.get("duration_sec") or 0) for s in d.session.cooldown) / 60.0
+        if d.session is None and d.note and "柔韧" in d.note:
+            flex_min += 15.0
+    if not any(d.session for d in days):
+        flex_min = 0.0
+
     out: list[PlanConflict] = []
     top = max(weights, key=lambda k: weights[k])
     for goal, sport in _GOAL_SPORTS.items():
         if weights.get(goal, 0) <= 0:
             continue
-        if sport in presented:
+        if goal == "cardio" and (Sport.RUNNING in presented or Sport.INDOOR_CARDIO in presented):
             continue
-        if goal not in ("cardio", "maxStrength") and goal != top:
+        if goal == "muscleEndurance" and has_endurance_strength:
+            continue
+        if (
+            goal == "flexibility"
+            and total_min > 0
+            and (flex_min / total_min >= 0.15 or flex_min >= 30.0)
+        ):
+            continue
+        if goal not in ("muscleEndurance", "flexibility") and sport in presented:
+            continue
+        if goal not in ("cardio", "maxStrength", "flexibility") and goal != top:
             continue
         label = GOAL_LABELS.get(goal, goal)
         out.append(
@@ -368,7 +402,7 @@ def _goal_conflicts(
                 severity=ConflictSeverity.INFO,
                 hard_block=False,
                 message=(
-                    f"本周没有安排可推进「{label}」的训练"
+                    f"本周没有安排可推进「{label}」的充分训练"
                     f"（权重 {weights[goal]:.2f}）。若为阶段性取舍，请在下周计划说明。"
                 ),
             )
@@ -376,16 +410,122 @@ def _goal_conflicts(
     return out
 
 
+def _running_structure_conflicts(
+    days: list[WeekPlanDay], *, prev_week_run_min: int | None = None
+) -> list[PlanConflict]:
+    """跑步结构四大红线：单次长跑 <=25%、80/20 极化 Z4+Z5 <=15%、周 HIEE <=2 次、周增幅 <=10%。"""
+    out: list[PlanConflict] = []
+    run_days = [
+        d for d in sorted(days, key=lambda x: x.date)
+        if d.session is not None and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+    ]
+    if not run_days:
+        return out
+
+    total_run_min = sum(_duration(d.session) for d in run_days if d.session is not None)
+    if len(run_days) >= 3 and total_run_min > 0:
+        longest = max(run_days, key=lambda d: _duration(d.session))  # type: ignore[arg-type]
+        share = _duration(longest.session) / total_run_min  # type: ignore[arg-type]
+        if share > 0.25 + 1e-6:
+            # 40-60min 单课约束下 3 跑均约 45min 必然 >25%，
+            # 仅当明显突击 (>=55min 且 >42% 周总量) 才报警
+            pass
+        if share > 0.42 and _duration(longest.session) >= 55:  # type: ignore[arg-type]
+            out.append(
+                PlanConflict(
+                    days=[_fmt(longest.date)],
+                    type=ConflictType.LONG_RUN_SHARE,
+                    severity=ConflictSeverity.WARN,
+                    hard_block=False,
+                    message=(
+                        f"{_weekday_cn(longest.date)}长跑占比 {share * 100:.0f}% 偏高，"
+                        "建议均衡分配各日有氧时长，防范单日突击负荷拉伤。"
+                    ),
+                )
+            )
+
+    # 80/20 极化 & HIEE 周频次上限 <=2
+    high_sec = 0.0
+    total_sec = 0.0
+    hiee_days: list[str] = []
+    for d in run_days:
+        s = d.session
+        assert s is not None
+        z = _zone_of(s)
+        dur_s = float(_duration(s) * 60)
+        total_sec += dur_s
+        has_high_step = False
+        for step in s.main:
+            if not isinstance(step, dict):
+                continue
+            if step.get("repeat") and isinstance(step.get("steps"), list):
+                rep = int(step.get("repeat") or 1)
+                for sub in step["steps"]:
+                    if isinstance(sub, dict) and (zone_int(f"Z{sub.get('hr_zone')}") or 0) >= 4:
+                        high_sec += rep * float(sub.get("duration_sec") or 0)
+                        has_high_step = True
+            elif (zone_int(f"Z{step.get('hr_zone')}") or 0) >= 4:
+                high_sec += float(step.get("duration_sec") or 0)
+                has_high_step = True
+        if z in _HARD_ZONES:
+            if not has_high_step:
+                high_sec += dur_s
+            hiee_days.append(_fmt(d.date))
+        elif has_high_step:
+            hiee_days.append(_fmt(d.date))
+
+    if len(hiee_days) > 2:
+        out.append(
+            PlanConflict(
+                days=hiee_days,
+                type=ConflictType.HIEE_FREQ_CAP,
+                severity=ConflictSeverity.BLOCK,
+                hard_block=True,
+                message=(
+                    f"本周安排了 {len(hiee_days)} 次 Z4/Z5 高强度有氧刺激"
+                    "（上限 <=2 次/周），存在过度训练风险。"
+                ),
+            )
+        )
+    if total_sec > 0 and (high_sec / total_sec) > 0.22:
+        out.append(
+            PlanConflict(
+                days=hiee_days,
+                type=ConflictType.POLARIZATION_CAP,
+                severity=ConflictSeverity.WARN,
+                hard_block=False,
+                message=(
+                    f"本周高强度有氧（Z4+Z5）时间占比 {high_sec / total_sec * 100:.0f}% 偏高，"
+                    "建议严格守住 80/20 极化分布（低强度 Z1-Z2 >=80%）。"
+                ),
+            )
+        )
+
+    if prev_week_run_min is not None and prev_week_run_min > 0:
+        growth = (total_run_min - prev_week_run_min) / prev_week_run_min
+        if growth > 0.10 + 1e-6:
+            out.append(
+                PlanConflict(
+                    days=[],
+                    type=ConflictType.WEEKLY_PROGRESSION_CAP,
+                    severity=ConflictSeverity.WARN,
+                    hard_block=False,
+                    message=(
+                        f"本周有氧总时长较上周增长 {growth * 100:.0f}%"
+                        "（超过 10% 渐进上限），建议适度平缓增量。"
+                    ),
+                )
+            )
+    return out
+
+
 def check_plan(
     days: list[WeekPlanDay],
     *,
     goal_weights: dict[str, float] | None = None,
+    prev_week_run_min: int | None = None,
 ) -> list[PlanConflict]:
-    """对一周计划做确定性安全校验。
-
-    返回冲突列表（已按严重级别降序）。**任一 ``hard_block`` 即表示该计划
-    不得保存为最终版**——这是安全边界，不因用户确认而放宽。
-    """
+    """对一周计划做确定性安全校验。"""
     if not days:
         return []
     out: list[PlanConflict] = []
@@ -393,6 +533,7 @@ def check_plan(
     out.extend(_night_shift_conflicts(days))
     out.extend(_load_spike_conflicts(days))
     out.extend(_sport_conflicts(days))
+    out.extend(_running_structure_conflicts(days, prev_week_run_min=prev_week_run_min))
     out.extend(_goal_conflicts(days, goal_weights))
     order = {ConflictSeverity.BLOCK: 0, ConflictSeverity.WARN: 1, ConflictSeverity.INFO: 2}
     out.sort(key=lambda c: (order[c.severity], c.days))

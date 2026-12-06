@@ -23,6 +23,12 @@ from app.domain.load.types import DailyLoad, StandardScore
 def aggregate(
     scores: list[StandardScore],
     date: dt.date,
+    *,
+    hrss_load: float | None = None,
+    iwvl_load: float | None = None,
+    effective_hard_sets: dict[str, float] | None = None,
+    aerobic_efficiency: float | None = None,
+    decoupling_pct: float | None = None,
 ) -> DailyLoad:
     """把某日所有活动的分值汇总成 ``DailyLoad``。"""
     by_sport: dict[str, float] = defaultdict(float)
@@ -42,6 +48,11 @@ def aggregate(
         total=round(sum(by_sport.values()), 4),
         contributions=tuple(contributions),
         not_computable=tuple(not_computable),
+        hrss_load=hrss_load,
+        iwvl_load=iwvl_load,
+        effective_hard_sets=dict(effective_hard_sets or {}),
+        aerobic_efficiency=aerobic_efficiency,
+        decoupling_pct=decoupling_pct,
     )
 
 

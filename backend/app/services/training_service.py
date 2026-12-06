@@ -96,6 +96,7 @@ def _build_activity(raw_root: Path, a: ActivityRef) -> dict:
     """单次活动详情（§7.4/§8）：按六类模板组装，缺失指标不虚构。"""
     from app.domain import training as tr
     from app.domain.load import hr_zones
+    from app.domain.load.running_metrics import analyze_running_dynamics
     from app.storage.activity_source import load_fit_messages
 
     template = template_of(a.activity_type)
@@ -139,6 +140,7 @@ def _build_activity(raw_root: Path, a: ActivityRef) -> dict:
         "hr_data_state": hr_data_state,
         "training_effect": tr.training_effect(a.payload),
         "segments": [],
+        "running_dynamics": analyze_running_dynamics(records, sport=a.activity_type),
     }
     if template in ("running", "indoor_cardio"):
         # §8.1/§8.2 分段基于实际 Garmin Lap 数据

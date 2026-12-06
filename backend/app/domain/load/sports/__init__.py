@@ -84,23 +84,30 @@ def compute(
     rest_hr: int | None = None,
     body_weight_kg: float | None = None,
     laps: list[dict[str, Any]] | None = None,
+    records: list[dict[str, Any]] | None = None,
+    lthr_bpm: int | None = None,
+    lt_pace_sec_per_km: float | None = None,
+    sex: str = "male",
+    e1rm_map: dict[str, float] | None = None,
 ) -> RawLoad:
-    """统一入口：按 ``typeKey`` 选公式并计算原始负荷。
-
-    ``laps``：FIT 圈（2026-10-25 U-8）。力量走组口径，不消费圈；有氧类透传给
-    ``running.compute``，由它决定分段还是回退整次。
-    """
+    """统一入口：按 ``typeKey`` 选公式并计算原始负荷。"""
     sport = str((activity.get("activityType") or {}).get("typeKey") or "other")
     fn = formula_for(sport)
     if fn is strength.compute:
-        return fn(activity, body_weight_kg=body_weight_kg)
-    kwargs: dict[str, Any] = {}
+        return fn(activity, body_weight_kg=body_weight_kg, e1rm_map=e1rm_map)
+    kwargs: dict[str, Any] = {"sex": sex}
     if max_hr is not None:
         kwargs["max_hr"] = max_hr
     if rest_hr is not None:
         kwargs["rest_hr"] = rest_hr
     if laps is not None:
         kwargs["laps"] = laps
+    if records is not None:
+        kwargs["records"] = records
+    if lthr_bpm is not None:
+        kwargs["lthr_bpm"] = lthr_bpm
+    if lt_pace_sec_per_km is not None:
+        kwargs["lt_pace_sec_per_km"] = lt_pace_sec_per_km
     return fn(activity, **kwargs)
 
 

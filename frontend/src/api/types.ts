@@ -98,6 +98,9 @@ export type WeeklySyncGarminResponse = S['WeeklySyncGarminResponse']
 export type SystemConfigResponse = S['SystemConfigResponse']
 export type SystemConfigUpdateRequest = S['SystemConfigUpdateRequest']
 export type LlmTestResponse = S['LlmTestResponse']
+export type BenchmarkCreateRequest = S['BenchmarkCreateRequest']
+export type BenchmarkItemResponse = S['BenchmarkItemResponse']
+export type BenchmarkListResponse = S['BenchmarkListResponse']
 
 /**
  * 策略版本变化。

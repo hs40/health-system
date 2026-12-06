@@ -14,6 +14,7 @@ from typing import Any
 
 from app.domain import rule_registry as rr
 from app.domain.plan_rules import zone_int
+from app.domain.warmup_templates import build_ramp_warmup, build_static_cooldown
 from app.schemas.domain import StrengthSet, TrainingSession
 from app.schemas.enums import Sport
 
@@ -63,6 +64,11 @@ _HR_ZONE = {
     "workoutTargetTypeKey": "heart.rate.zone",
     "displayOrder": 4,
 }
+_PACE_ZONE = {
+    "workoutTargetTypeId": 6,
+    "workoutTargetTypeKey": "pace.zone",
+    "displayOrder": 6,
+}
 
 
 def _step(
@@ -75,15 +81,25 @@ def _step(
     hr_zone: int | None = None,
     hr_low: int | None = None,
     hr_high: int | None = None,
+    pace_low: float | None = None,
+    pace_high: float | None = None,
 ) -> dict[str, Any]:
     if distance_m is not None:
         end_cond, end_val = _COND_DIST, float(distance_m)
     else:
         end_cond, end_val = _COND_TIME, float(duration_sec or 0)
+    use_pace = (
+        pace_low is not None and pace_high is not None and 0 < float(pace_low) <= float(pace_high)
+    )
     use_custom_hr = (
         hr_low is not None and hr_high is not None and 0 < int(hr_low) < int(hr_high)
     )
     use_zone = hr_zone is not None and 1 <= int(hr_zone) <= 5
+    target_type = (
+        _PACE_ZONE
+        if use_pace
+        else (_HR_ZONE if (use_custom_hr or use_zone) else _NO_TARGET)
+    )
     step: dict[str, Any] = {
         "type": "ExecutableStepDTO",
         "stepOrder": order,
@@ -94,9 +110,12 @@ def _step(
         },
         "endCondition": end_cond,
         "endConditionValue": end_val,
-        "targetType": _HR_ZONE if (use_custom_hr or use_zone) else _NO_TARGET,
+        "targetType": target_type,
     }
-    if use_custom_hr:
+    if use_pace:
+        step["targetValueOne"] = float(pace_low)  # type: ignore[arg-type]
+        step["targetValueTwo"] = float(pace_high)  # type: ignore[arg-type]
+    elif use_custom_hr:
         step["targetValueOne"] = float(int(hr_low))  # type: ignore[arg-type]
         step["targetValueTwo"] = float(int(hr_high))  # type: ignore[arg-type]
     elif use_zone:
@@ -131,6 +150,8 @@ def _repeat_group(order: int, repeat_count: int, sub_steps: list[dict[str, Any]]
                 hr_zone=s.get("hr_zone"),
                 hr_low=s.get("hr_low"),
                 hr_high=s.get("hr_high"),
+                pace_low=s.get("pace_low"),
+                pace_high=s.get("pace_high"),
             )
         )
         sub_order += 1
@@ -173,6 +194,8 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
                 hr_zone=s.get("hr_zone"),
                 hr_low=s.get("hr_low"),
                 hr_high=s.get("hr_high"),
+                pace_low=s.get("pace_low"),
+                pace_high=s.get("pace_high"),
             )
         )
         order += 1
@@ -267,11 +290,19 @@ def fallback_steps(ts: TrainingSession) -> tuple[list[dict], list[dict], list[di
     # 无总时长时给一个可执行的最小主项（10min）
     main_sec = max(600, total_sec - warm_sec - cool_sec)
 
-    warmup_name = rr.PRESCRIPTION_WARMUP_NAMES.get(
-        sport, rr.PRESCRIPTION_WARMUP_NAMES["running"]
-    )
-    warmup = [_presc_step(warmup_name, warm_sec)]
-    cooldown = [_presc_step(rr.PRESCRIPTION_COOLDOWN_NAME, cool_sec)]
+    if sport == Sport.STRENGTH.value:
+        warmup = build_ramp_warmup("strength", total_sec=warm_sec)
+        cooldown = build_static_cooldown("strength", total_sec=cool_sec)
+    elif sport == Sport.INDOOR_CARDIO.value:
+        warmup = build_ramp_warmup("indoor_cardio", total_sec=warm_sec)
+        cooldown = build_static_cooldown("indoor_cardio", total_sec=cool_sec)
+    elif sport == Sport.MOBILITY.value:
+        warmup = [{"name": "腹式三腔呼吸与颈肩胸椎灵活性", "duration_sec": warm_sec}]
+        cooldown = [{"name": "静息呼吸与全身放松", "duration_sec": cool_sec}]
+    else:
+        kind = "run_interval" if (zone is not None and zone >= 3) else "run_easy"
+        warmup = build_ramp_warmup(kind, total_sec=warm_sec)
+        cooldown = build_static_cooldown("running", total_sec=cool_sec)
 
     if sport == Sport.STRENGTH.value:
         # 力量日：主项按组次描述（不编造负荷，load_kg 留空由用户填）

@@ -22,6 +22,7 @@ from datetime import date, datetime
 
 from app.domain import rule_registry as rr
 from app.domain.priority import DataStateInput, judge_data_state, judge_priority
+from app.domain.readiness import compute_readiness_score
 from app.schemas.domain import RiskAssessment
 from app.schemas.enums import PriorityLevel
 
@@ -65,6 +66,17 @@ class RiskInput:
     hrv_low_upper: float | None = None
     hrv_balanced_high: float | None = None
     conflicts: list[str] = field(default_factory=list)
+    # —— v4.0 统一规则输入（可选，缺省保持兼容）——
+    sleep_hours: float | None = None
+    tsb: float | None = None
+    hrv_baseline_std: float | None = None
+    hrv_baseline_mature: bool = True
+    rhr_baseline_mature: bool = True
+    is_night_shift_today: bool = False
+    is_night_shift_yesterday: bool = False
+    alcohol_prev: bool = False
+    spo2_lowest: int | None = None
+    pain_warning_flag: bool = False
 
     def to_state_input(self) -> DataStateInput:
         return DataStateInput(
@@ -80,6 +92,17 @@ class RiskInput:
             sleep_score=self.sleep_score,
             body_battery_morning=self.body_battery_morning,
             hrv_balanced_streak=self.hrv_balanced_streak,
+            sleep_hours=self.sleep_hours,
+            tsb=self.tsb,
+            hrv_low_upper=self.hrv_low_upper,
+            hrv_baseline_std=self.hrv_baseline_std,
+            hrv_baseline_mature=self.hrv_baseline_mature,
+            rhr_baseline_mature=self.rhr_baseline_mature,
+            is_night_shift_today=self.is_night_shift_today,
+            is_night_shift_yesterday=self.is_night_shift_yesterday,
+            alcohol_prev=self.alcohol_prev,
+            spo2_lowest=self.spo2_lowest,
+            pain_warning_flag=self.pain_warning_flag,
         )
 
 
@@ -88,6 +111,12 @@ def evaluate(inp: RiskInput) -> RiskAssessment:
     state_inp = inp.to_state_input()
     state, missing = judge_data_state(state_inp)
     result = judge_priority(state_inp, state)
+    readiness_score, readiness_grade, _ = compute_readiness_score(state_inp)
+    gentle_flags: list[str] = []
+    if inp.alcohol_prev:
+        gentle_flags.append("alcohol_prev")
+    if inp.spo2_lowest is not None and inp.spo2_lowest < rr.SPO2_LOW_THRESHOLD:
+        gentle_flags.append("spo2_below_80")
 
     return RiskAssessment(
         date=inp.on_date,
@@ -113,6 +142,9 @@ def evaluate(inp: RiskInput) -> RiskAssessment:
             "hrv_balanced_high": inp.hrv_balanced_high,
             "conflicts": inp.conflicts,
             "reasons": list(result.reasons),
+            "readiness_score": readiness_score,
+            "readiness_grade": readiness_grade,
+            "gentle_alert_flags": gentle_flags,
         },
         missing_inputs=missing,
         volume_halved=result.volume_halved,

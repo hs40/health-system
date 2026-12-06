@@ -284,6 +284,46 @@ function DetailBody({ activity }: { activity: ActivityDetail }) {
         </>
       )}
 
+      {t === 'running' && activity.running_dynamics && (
+        <Card title="室外跑步动力学（跑力 · 解耦 · 步频 · 恢复）">
+          <div className="grid grid-cols-2 gap-2 text-[var(--hs-fs-small)] sm:grid-cols-3">
+            <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>跑步效率 EF</div>
+              <div className="mt-0.5 font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                {activity.running_dynamics['ef'] != null ? `${Number(activity.running_dynamics['ef']).toFixed(3)}` : '—'}
+              </div>
+            </div>
+            <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>Pa:HR 有氧解耦</div>
+              <div className="mt-0.5 font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                {activity.running_dynamics['decoupling_pct'] != null ? `${Number(activity.running_dynamics['decoupling_pct']).toFixed(1)}%` : '样本 <35min'}
+              </div>
+            </div>
+            <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>双脚均值步频</div>
+              <div className="mt-0.5 font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                {activity.running_dynamics['cadence_avg'] != null ? `${Number(activity.running_dynamics['cadence_avg']).toFixed(0)} spm` : '—'}
+                {activity.running_dynamics['cadence_176_pct'] != null
+                  ? ` (>=176: ${Math.round(Number(activity.running_dynamics['cadence_176_pct']) * 100)}%)`
+                  : ''}
+              </div>
+            </div>
+            <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>60s 心率回落 (HRR60)</div>
+              <div className="mt-0.5 font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                {activity.running_dynamics['hrr60_bpm'] != null ? `-${activity.running_dynamics['hrr60_bpm']} bpm` : '—'}
+              </div>
+            </div>
+            <div className="rounded-[var(--hs-r-sm)] border p-2.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+              <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>1mi 次极量 eVO2max</div>
+              <div className="mt-0.5 font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                {activity.running_dynamics['submax_1mi_vo2max'] != null ? `${Number(activity.running_dynamics['submax_1mi_vo2max']).toFixed(1)} ml/kg/min` : '—'}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {t === 'strength' && <StrengthSection activity={activity} />}
       {t === 'swimming' && <SwimmingSection data={activity.swimming ?? undefined} />}
     </div>

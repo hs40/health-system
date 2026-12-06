@@ -185,7 +185,7 @@ def test_coach_rules_thresholds_match_rule_registry():
     assert DECISION_LABELS_ZH[CoachDecision.DOWNGRADE] == "降级"
     assert DECISION_LABELS_ZH[CoachDecision.MAINTAIN] == "维持"
     assert DECISION_LABELS_ZH[CoachDecision.UPGRADE_MAKEUP] == "进阶"
-    assert rr.RULE_VERSION == "0.5.0"
+    assert rr.RULE_VERSION == "1.0.0"
 
 
 def test_night_shift_blocks_upgrade_and_downgrades_high_intensity():
@@ -464,7 +464,7 @@ def test_running_never_overwritten_with_strength_and_strength_anti_insomnia_guar
     )
     assert ok_forbid is False
 
-    # 组间休息 < 60s 必须拦截
+    # 组间休息 < 30s 必须拦截；180s 最大力量长休放行
     v_str_ok = evaluate_daily_adjustment(
         CoachRuleInput(
             on_date=D,
@@ -480,7 +480,7 @@ def test_running_never_overwritten_with_strength_and_strength_anti_insomnia_guar
     short_rest = planned_str.model_copy(
         update={
             "strength": [
-                StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=30)
+                StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=20)
             ]
         }
     )
@@ -488,4 +488,16 @@ def test_running_never_overwritten_with_strength_and_strength_anti_insomnia_guar
         short_rest, v_str_ok, prof.dumbbell_weights_kg
     )
     assert ok_rest is False
-    assert any("60–90s" in e for e in errs_rest)
+    assert any("30s" in e for e in errs_rest)
+
+    long_max_rest = planned_str.model_copy(
+        update={
+            "strength": [
+                StrengthSet(exercise="保加利亚分腿蹲", sets=4, reps=5, load_kg=8.0, rest_sec=180)
+            ]
+        }
+    )
+    ok_max, errs_max = validate_session_against_verdict(
+        long_max_rest, v_str_ok, prof.dumbbell_weights_kg
+    )
+    assert ok_max is True, errs_max

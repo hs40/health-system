@@ -340,7 +340,7 @@ export default function LoadPage() {
             ))}
           </div>
           <p className="mt-2 text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
-            参考负荷 R：有氧类 130 / 力量 60,000（原始负荷 ÷ R × 100 得标准分）。Tredict 指标仅用于旁路验证比较，不并入训练负荷。
+            负荷模型 v3：有氧 HRSS（个体 60min@LTHR=100 标尺，逐秒 TRIMP） / 力量 IWVL（强度加权容量负荷 R=60,000，先标准化再汇总）；Tredict 仅用于旁路比对。
           </p>
         </Section>
       )}

@@ -196,8 +196,6 @@ function buildEvidenceTags(evidence?: Record<string, unknown>): string[] {
   if (evidence['weather_force_indoor'] === true) tags.push('恶劣天气室内护栏')
   if (evidence['strength_forbidden'] === true) tags.push('力量防失眠护栏触发')
   if (evidence['alcohol_prev'] === true) tags.push('昨夜饮酒（Day+1）')
-  const estMg = num('estazolam_prev_mg')
-  if (estMg != null && estMg > 0) tags.push(`艾司唑仑 ${estMg}mg`)
   const spo2Low = num('spo2_lowest')
   if (spo2Low != null) tags.push(`最低血氧 ${Math.round(spo2Low)}%`)
   const weather = evidence['weather']

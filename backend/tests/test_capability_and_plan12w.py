@@ -202,7 +202,8 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
             roll_from_previous=True,
             use_llm=False,
         )
-        assert len(plan.weeks) == 12
+        assert len(plan.weeks) == 13
+        assert plan.weeks[-1].phase == "transition"
         assert plan.goal_priorities[0] == "cardio"
         assert plan.goal_weights == {
             "cardio": 0.35,
@@ -233,14 +234,18 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
 
 
 def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
-    """验证默认每周 4–5 练（5练=3跑+2力，4练=2跑+2力），减量周 2跑+1力+1柔韧。"""
+    """验证默认每周 4–5 练、三模块覆盖、防失眠护栏与分目标组休。"""
     from app.domain.plan12w_templates import build_week_days_template
     from app.domain.training_profile import DEFAULT_GOAL_WEIGHTS
 
-    monday = dt.date(2026, 11, 30)
+    monday = dt.date(2026, 11, 30)  # 冬季（11月30日为秋季，12月1日冬季 -> 按 week_start 为秋季）
 
     def _counts(days):
-        r = sum(1 for d in days if d.session and d.session.sport == Sport.RUNNING)
+        r = sum(
+            1
+            for d in days
+            if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+        )
         s = sum(1 for d in days if d.session and d.session.sport == Sport.STRENGTH)
         m = sum(1 for d in days if d.session and d.session.sport == Sport.MOBILITY)
         return r, s, m
@@ -249,10 +254,11 @@ def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
         for d in days:
             if d.session and d.session.sport == Sport.STRENGTH:
                 assert d.session.rationale and "19:30" in d.session.rationale
+                assert "<110 bpm" not in d.session.rationale
                 for st in d.session.strength or []:
-                    assert 60 <= st.rest_sec <= 90
+                    assert 30 <= st.rest_sec <= 240
 
-    # 0 夜班 5 练常规周（3跑+2力+2休）
+    # 0 夜班 5 练常规周（秋/春/夏 3跑+2力+2休）
     d0 = build_week_days_template(monday, phase="base", night_shift_days=set(), sessions_target=5)
     assert _counts(d0) == (3, 2, 0)
     assert not has_hard_block(check_plan(d0, goal_weights=DEFAULT_GOAL_WEIGHTS))
@@ -264,7 +270,7 @@ def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
     assert not has_hard_block(check_plan(d4, goal_weights=DEFAULT_GOAL_WEIGHTS))
     _check_strength_guardrails(d4)
 
-    # 1 夜班周：Day 0 不强休，保持 3跑+2力，下夜班次日避开高强度，无硬阻断
+    # 1 夜班周：Day 0 不强休，保持 3跑+2力，下夜班次日避开高强度、无硬阻断
     d1 = build_week_days_template(
         monday, phase="build", night_shift_days={"2026-12-02"}, sessions_target=5
     )

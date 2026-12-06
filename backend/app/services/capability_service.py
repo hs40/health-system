@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 
 from app.adapters.llm import LlmAdapter
 from app.config import Settings
-from app.db.models import AthleteProfileRow
+from app.db.models import AthleteProfileRow, ExerciseE1rmHistoryRow, FitnessBenchmarkRow
 from app.domain.capability import build_fallback_capability_assessment, summarize_history
 from app.domain.training_profile import GOAL_LABELS, hr_zones_for
 from app.schemas.api import AthleteProfileResponse
@@ -108,6 +108,41 @@ def assess_athlete_capability(
         {"zone": z.name, "low_bpm": z.low_bpm, "high_bpm": z.high_bpm}
         for z in hr_zones_for(profile)
     ]
+    recent_loads = [r for r in loads_rows if r.date >= target - dt.timedelta(days=recent_days - 1)]
+    efs = [float(r.aerobic_efficiency) for r in recent_loads if r.aerobic_efficiency is not None]
+    e1rm_rows = session.exec(
+        select(ExerciseE1rmHistoryRow).order_by(  # type: ignore[attr-defined]
+            ExerciseE1rmHistoryRow.date.desc()
+        ).limit(50)
+    ).all()
+    e1rm_latest: dict[str, dict[str, Any]] = {}
+    for er in e1rm_rows:
+        if er.exercise_key not in e1rm_latest:
+            e1rm_latest[er.exercise_key] = {
+                "date": er.date.isoformat(),
+                "e1rm_kg": er.e1rm_kg,
+                "allometric_score": er.allometric_score,
+            }
+    bm_rows = session.exec(
+        select(FitnessBenchmarkRow).order_by(  # type: ignore[attr-defined]
+            FitnessBenchmarkRow.test_date.desc()
+        ).limit(50)
+    ).all()
+    benchmarks_latest: dict[str, dict[str, Any]] = {}
+    for bm in bm_rows:
+        if bm.metric_key not in benchmarks_latest:
+            benchmarks_latest[bm.metric_key] = {
+                "test_date": bm.test_date.isoformat(),
+                "value": bm.value,
+                "unit": bm.unit,
+            }
+    summary["load_v3"] = {
+        "recent_hrss_sum": round(sum(float(r.hrss_load or 0.0) for r in recent_loads), 1),
+        "recent_iwvl_sum": round(sum(float(r.iwvl_load or 0.0) for r in recent_loads), 1),
+        "running_ef_avg": round(sum(efs) / len(efs), 3) if efs else None,
+        "e1rm_latest": e1rm_latest,
+        "benchmarks_latest": benchmarks_latest,
+    }
 
     llm_cfg = effective_llm_config(session, settings)
     adapter = LlmAdapter(settings, runtime=llm_cfg)
@@ -169,6 +204,12 @@ def assess_athlete_capability(
         ai_assessment=assessment,
         model_used=model_used,
         version=next_ver,
+        equipment_tier=profile.equipment_tier,
+        has_pullup_bar=profile.has_pullup_bar,
+        lthr_bpm=profile.lthr_bpm,
+        lt_pace_sec_per_km=profile.lt_pace_sec_per_km,
+        vo2max_field=profile.vo2max_field,
+        profile_calibrated_at=dt.datetime.now(),
     )
     session.add(row)
     session.commit()

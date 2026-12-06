@@ -137,6 +137,27 @@ def effective_training_profile(session: Session | None, settings: Settings) -> T
     return TrainingProfile(
         max_hr=max_hr,
         rest_hr=rest_hr,
+        age=int(saved.get("age") or 40),
+        sex=str(saved.get("sex") or "male"),
+        equipment_tier=str(saved.get("equipment_tier") or "tier1_home"),
+        has_pullup_bar=(
+            bool(saved["has_pullup_bar"])
+            if "has_pullup_bar" in saved and saved["has_pullup_bar"] is not None
+            else True
+        ),
+        pullup_stage=int(saved.get("pullup_stage") or 1),
+        pullup_hang_sec=int(saved["pullup_hang_sec"])
+        if "pullup_hang_sec" in saved and saved["pullup_hang_sec"] is not None
+        else 25,
+        lthr_bpm=int(saved["lthr_bpm"]) if saved.get("lthr_bpm") is not None else None,
+        lt_pace_sec_per_km=(
+            float(saved["lt_pace_sec_per_km"])
+            if saved.get("lt_pace_sec_per_km") is not None
+            else None
+        ),
+        vo2max_field=(
+            float(saved["vo2max_field"]) if saved.get("vo2max_field") is not None else None
+        ),
         dumbbell_weights_kg=weights or tuple(settings.dumbbell_weights_kg),
         dumbbell_is_pair=is_pair,
         weekly_days_min=int(saved.get("weekly_days_min") or 4),
@@ -164,3 +185,24 @@ def save_dumbbell_config(
     prev["dumbbell_is_pair"] = bool(is_pair)
     set_config(session, KEY_TRAINING_PROFILE, prev)
     return {"dumbbell_weights_kg": clean, "dumbbell_is_pair": bool(is_pair)}
+
+
+def save_profile_settings(session: Session, **fields: Any) -> dict[str, Any]:
+    """合并保存用户体质/器材/乳酸阈值配置项到 ``system_config``。"""
+    prev = get_config(session, KEY_TRAINING_PROFILE) or {}
+    allowed = {
+        "equipment_tier",
+        "has_pullup_bar",
+        "pullup_stage",
+        "pullup_hang_sec",
+        "age",
+        "sex",
+        "lthr_bpm",
+        "lt_pace_sec_per_km",
+        "vo2max_field",
+    }
+    for k, v in fields.items():
+        if k in allowed and v is not None:
+            prev[k] = v
+    set_config(session, KEY_TRAINING_PROFILE, prev)
+    return prev

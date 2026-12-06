@@ -121,10 +121,14 @@ class TrainingLoad(BaseModel):
     by_sport: dict[str, float] = Field(default_factory=dict)  # 分运动日累计负荷（0–100 分值之和）
     combined: float = 0.0  # 每日统一总负荷（各类型日累计之和，可超 100）
     method: str = ""
-    # 不可计算的活动（必需字段缺失），按需求 4.5 保留为不可计算，不填 0
     not_computable: list[dict] = Field(default_factory=list)
-    # 计入负荷但跨运动类型可比性未验证的类型 → 状态（需求 6.3）
     unverified_sports: dict[str, str] = Field(default_factory=dict)
+    load_model_version: str | None = None
+    hrss_load: float | None = None
+    iwvl_load: float | None = None
+    effective_hard_sets: dict[str, float] = Field(default_factory=dict)
+    aerobic_efficiency: float | None = None
+    decoupling_pct: float | None = None
 
 
 class AcwrSnapshot(BaseModel):
@@ -373,7 +377,7 @@ class DailyReport(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     # 面向用户的建议：P1 时给出恢复日提示，P3 时给出加量幅度（Q6 / Q22）
     advisory: list[str] = Field(default_factory=list)
-    # 2026-12-04：前晚生活日志摘要（饮酒 Day+1 / 艾司唑仑剂量 / 夜班 / 最低 SpO2 警示）
+    # 前晚生活日志摘要（饮酒 Day+1 / 夜班 / 最低 SpO2 警示 / 周均体重预警）
     lifestyle: dict | None = None
     strategy: dict | None = None  # 报告与策略版本关联（阶段④ T4.1，§11.1）
     # G-16（2026-10-24）：本报告使用的口径版本（acwr/quality/aggregation）。

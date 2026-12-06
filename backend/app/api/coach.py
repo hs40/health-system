@@ -13,11 +13,15 @@ from app.db.session import get_session
 from app.errors import AppError
 from app.schemas.api import (
     AthleteProfileResponse,
+    BenchmarkCreateRequest,
+    BenchmarkItemResponse,
+    BenchmarkListResponse,
     DailyProposalConfirmRequest,
     DailyProposalConfirmResponse,
     DailyProposalResponse,
 )
 from app.schemas.enums import ErrorCode
+from app.services.benchmark_service import list_benchmarks, record_benchmark
 from app.services.capability_service import assess_athlete_capability, latest_athlete_profile
 from app.services.daily_coach_service import (
     confirm_daily_proposal,
@@ -86,4 +90,48 @@ def confirm_proposal(
         action=req.action,
         edited_session=req.edited_session,
         sync_garmin=req.sync_garmin,
+    )
+
+
+@router.get("/benchmarks", response_model=BenchmarkListResponse)
+def get_benchmarks(
+    category: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> BenchmarkListResponse:
+    """获取客观体能/跑力/柔韧基准测试记录与分龄评级评估。"""
+    data = list_benchmarks(session, category=category, limit=limit, settings=get_settings())
+    return BenchmarkListResponse(
+        items=[BenchmarkItemResponse(**it) for it in data["items"]],
+        latest_by_metric=data["latest_by_metric"],
+        evaluation=data["evaluation"],
+    )
+
+
+@router.post("/benchmarks", response_model=BenchmarkItemResponse)
+def create_benchmark(
+    req: BenchmarkCreateRequest,
+    session: Session = Depends(get_session),
+) -> BenchmarkItemResponse:
+    """录入一次客观体能/跑力/柔韧基准测试，并自动同步阈值参数到运动档案。"""
+    row = record_benchmark(
+        session,
+        test_date=req.test_date or dt.date.today(),
+        category=req.category,
+        metric_key=req.metric_key,
+        value=req.value,
+        unit=req.unit,
+        body_weight_kg=req.body_weight_kg,
+        notes=req.notes,
+        meta=req.meta,
+    )
+    return BenchmarkItemResponse(
+        id=row.id,
+        test_date=row.test_date.isoformat(),
+        category=row.category,
+        metric_key=row.metric_key,
+        value=float(row.value),
+        unit=row.unit,
+        body_weight_kg=row.body_weight_kg,
+        notes=row.notes,
     )

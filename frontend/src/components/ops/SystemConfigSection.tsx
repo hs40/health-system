@@ -66,6 +66,14 @@ export function SystemConfigSection() {
   const [tredictEnabled, setTredictEnabled] = useState(false)
   const [hrMax, setHrMax] = useState(180)
   const [hrRest, setHrRest] = useState(52)
+  const [age, setAge] = useState(40)
+  const [sex, setSex] = useState('male')
+  const [equipmentTier, setEquipmentTier] = useState('tier1_home')
+  const [hasPullupBar, setHasPullupBar] = useState(true)
+  const [pullupStage, setPullupStage] = useState(1)
+  const [pullupHangSec, setPullupHangSec] = useState(25)
+  const [lthrBpm, setLthrBpm] = useState('')
+  const [ltPaceSec, setLtPaceSec] = useState('')
   const [dumbbellInput, setDumbbellInput] = useState('2.5 / 3 / 4 / 5.5 / 6.5 / 7 / 8 / 9.5')
   const [dumbbellPair, setDumbbellPair] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
@@ -81,6 +89,14 @@ export function SystemConfigSection() {
     setTredictEnabled(d.tredict_sync_enabled)
     setHrMax(d.hr_max_bpm)
     setHrRest(d.hr_rest_bpm)
+    setAge(d.age ?? 40)
+    setSex(d.sex ?? 'male')
+    setEquipmentTier(d.equipment_tier ?? 'tier1_home')
+    setHasPullupBar(d.has_pullup_bar ?? true)
+    setPullupStage(d.pullup_stage ?? 1)
+    setPullupHangSec(d.pullup_hang_sec ?? 25)
+    setLthrBpm(d.lthr_bpm != null ? String(d.lthr_bpm) : '')
+    setLtPaceSec(d.lt_pace_sec_per_km != null ? String(d.lt_pace_sec_per_km) : '')
     if (d.dumbbell_weights_kg && d.dumbbell_weights_kg.length > 0) {
       setDumbbellInput(d.dumbbell_weights_kg.join(' / '))
     }
@@ -109,6 +125,14 @@ export function SystemConfigSection() {
         hr_rest_bpm: Number(hrRest) || 52,
         dumbbell_weights_kg: parsedWeights.length > 0 ? parsedWeights : undefined,
         dumbbell_is_pair: dumbbellPair,
+        age: Number(age) || 40,
+        sex,
+        equipment_tier: equipmentTier,
+        has_pullup_bar: hasPullupBar,
+        pullup_stage: Number(pullupStage) || 1,
+        pullup_hang_sec: Number(pullupHangSec) || 0,
+        lthr_bpm: lthrBpm.trim() ? Number(lthrBpm) : null,
+        lt_pace_sec_per_km: ltPaceSec.trim() ? Number(ltPaceSec) : null,
       }
       return api.put<SystemConfigResponse>('/api/ops/config', payload)
     },
@@ -319,6 +343,89 @@ export function SystemConfigSection() {
               当前生效档位（{d.dumbbell_is_pair ? '成对·单只' : '单只'}）：
               {(d.dumbbell_weights_kg ?? []).join(' / ')} kg
             </p>
+            <div className="grid gap-3 pt-2 sm:grid-cols-4">
+              <label className="block text-xs hs-text-3">
+                年龄 / 性别
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="number"
+                    min={16}
+                    max={90}
+                    className="w-16 rounded border hs-bd hs-bg px-2 py-1 text-xs hs-text"
+                    value={age}
+                    onChange={(e) => setAge(Number(e.target.value))}
+                  />
+                  <select
+                    className="flex-1 rounded border hs-bd hs-bg px-2 py-1 text-xs hs-text"
+                    value={sex}
+                    onChange={(e) => setSex(e.target.value)}
+                  >
+                    <option value="male">男</option>
+                    <option value="female">女</option>
+                  </select>
+                </div>
+              </label>
+              <label className="block text-xs hs-text-3">
+                器材分级
+                <select
+                  className="mt-1 w-full rounded border hs-bd hs-bg px-2 py-1 text-xs hs-text"
+                  value={equipmentTier}
+                  onChange={(e) => setEquipmentTier(e.target.value)}
+                >
+                  <option value="tier1_home">Tier 1 居家徒手+哑铃</option>
+                  <option value="tier2_home_rack">Tier 2 居家龙门架</option>
+                  <option value="tier3_gym">Tier 3 商业健身房</option>
+                </select>
+              </label>
+              <label className="block text-xs hs-text-3">
+                引体四阶 / 悬吊(s)
+                <div className="mt-1 flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={hasPullupBar}
+                    onChange={(e) => setHasPullupBar(e.target.checked)}
+                    title="单杠"
+                  />
+                  <select
+                    className="flex-1 rounded border hs-bd hs-bg px-1.5 py-1 text-xs hs-text"
+                    value={pullupStage}
+                    onChange={(e) => setPullupStage(Number(e.target.value))}
+                  >
+                    <option value={1}>S1 悬吊</option>
+                    <option value={2}>S2 离心</option>
+                    <option value={3}>S3 助力</option>
+                    <option value={4}>S4 严格</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={300}
+                    className="w-14 rounded border hs-bd hs-bg px-1.5 py-1 text-xs hs-text"
+                    value={pullupHangSec}
+                    onChange={(e) => setPullupHangSec(Number(e.target.value))}
+                  />
+                </div>
+              </label>
+              <label className="block text-xs hs-text-3">
+                LTHR / 阈配速(s/km)
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="number"
+                    placeholder="LTHR"
+                    className="w-1/2 rounded border hs-bd hs-bg px-2 py-1 text-xs hs-text"
+                    value={lthrBpm}
+                    onChange={(e) => setLthrBpm(e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    placeholder="配速s"
+                    className="w-1/2 rounded border hs-bd hs-bg px-2 py-1 text-xs hs-text"
+                    value={ltPaceSec}
+                    onChange={(e) => setLtPaceSec(e.target.value)}
+                  />
+                </div>
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

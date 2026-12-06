@@ -130,13 +130,14 @@ def test_analyze_monthly_with_llm(session, monkeypatch):
 def test_generate_plan12w_structure(session):
     plan = plan_service.generate_plan12w(session, SETTINGS, start_date=dt.date(2026, 10, 14))
     assert plan.start_date == dt.date(2026, 10, 12)  # 对齐到周一
-    assert len(plan.weeks) == 12
+    assert len(plan.weeks) == 13
     phases = [w.phase for w in plan.weeks]
     assert phases[0] == "base"
     assert phases[3] == "deload"
     assert phases[4] == "build"
     assert phases[8] == "peak"
     assert phases[11] == "deload"
+    assert phases[12] == "transition"
     # 每 4 周评估一次
     assert [w.week_index for w in plan.weeks if w.evaluation_due] == [4, 8, 12]
     assert plan.goal_weights["cardio"] == 0.35
@@ -170,8 +171,8 @@ def test_plan12w_re_evaluates_season_per_week(session):
 
 
 def test_plan12w_winter_season_priority(session):
-    """冬季仍严格遵循用户 5 大优先级（心肺最高，季节仅作环境提示）。"""
+    """冬季切换为 season-1.0.0 减脂塑形优先（fatLossMuscle=0.26 > cardio=0.22）。"""
     plan = plan_service.generate_plan12w(session, SETTINGS, start_date=dt.date(2026, 12, 7))
     first = plan.weeks[0]
     assert first.season == "winter"
-    assert first.long_term_priority[0] == "cardio"
+    assert first.long_term_priority[0] == "fatLossMuscle"

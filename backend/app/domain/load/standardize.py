@@ -27,11 +27,11 @@ from __future__ import annotations
 from app.domain.load.sports import verification_for
 from app.domain.load.types import RawLoad, StandardScore
 
-# 参考负荷 R（kg·reps 或 HRR·分钟）
+# 参考负荷 R（有氧 HRSS=100 为 60min @ LTHR；力量 IWVL=60_000）
 REFERENCE_LOAD: dict[str, float] = {
     "strength_training": 60_000.0,
 }
-DEFAULT_REFERENCE = 130.0
+DEFAULT_REFERENCE = 100.0
 
 # 有氧类（同一 R）
 AEROBIC_SPORTS = frozenset(

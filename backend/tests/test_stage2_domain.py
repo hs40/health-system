@@ -54,10 +54,11 @@ def test_season_policy_version_override():
 
 
 def test_priority_is_permutation_of_known_goals():
-    valid = {"cardio", "fatLoss", "muscleEndurance", "maxStrength"}
+    valid = {"cardio", "fatLossMuscle", "flexibility", "muscleEndurance", "maxStrength"}
     for m in range(1, 13):
         p = build_season_policy(date(2026, m, 15))
         assert set(p.long_term_priority) == valid
+        assert set(p.goal_weights) == valid
 
 
 # ============================================================

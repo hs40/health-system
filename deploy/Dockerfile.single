@@ -51,8 +51,9 @@ WORKDIR /app/backend
 COPY backend/pyproject.toml ./
 RUN pip install --upgrade pip setuptools wheel
 
-# 应用代码与迁移配置
+# 应用代码、运维脚本与迁移配置
 COPY backend/app ./app
+COPY backend/scripts ./scripts
 COPY backend/alembic.ini ./
 RUN pip install -e .
 

@@ -19,16 +19,31 @@ export interface GoalItem {
   range_start: string
   range_end: string
   limitations: string[]
+  weight?: number
+  season?: string
+  metric?: string
 }
 
-export type GoalKey = 'cardio' | 'fatLoss' | 'muscleEndurance' | 'maxStrength'
-export type GoalProgress = Record<GoalKey, GoalItem>
+export type GoalKey =
+  | 'cardio'
+  | 'fatLossMuscle'
+  | 'flexibility'
+  | 'muscleEndurance'
+  | 'maxStrength'
+export type GoalProgress = Partial<Record<GoalKey | 'fatLoss', GoalItem>>
 
-export const GOAL_ORDER: GoalKey[] = ['cardio', 'fatLoss', 'muscleEndurance', 'maxStrength']
+export const GOAL_ORDER: GoalKey[] = [
+  'cardio',
+  'fatLossMuscle',
+  'flexibility',
+  'muscleEndurance',
+  'maxStrength',
+]
 
 export const GOAL_NAMES: Record<GoalKey, string> = {
   cardio: '心肺功能',
-  fatLoss: '减脂减重',
+  fatLossMuscle: '减脂增肌',
+  flexibility: '柔韧度',
   muscleEndurance: '肌肉耐力',
   maxStrength: '最大力量',
 }

@@ -5,14 +5,14 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from app.domain import equipment
-from app.domain import rule_registry as rr
 from app.domain.adjustment import apply_adjustment_name
 from app.domain.coach_rules import CoachDecision, CoachRuleVerdict
 from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
 from app.domain.prescription import complete_steps
+from app.domain.strength_templates import build_strength_session
 from app.domain.training_profile import TrainingProfile, zone_bounds
-from app.schemas.domain import StrengthSet, TrainingSession
+from app.domain.warmup_templates import build_ramp_warmup, build_static_cooldown
+from app.schemas.domain import TrainingSession
 from app.schemas.enums import SessionStatus, Sport
 
 
@@ -42,7 +42,7 @@ def _build_easy_run(
         name=_mmdd_name(day, title, adjusted=adjusted),
         target_hr_zone="Z2",
         duration_min=duration_min,
-        warmup=[{"name": "慢走与动态关节激活", "duration_sec": warm_sec}],
+        warmup=build_ramp_warmup("run_easy", profile=profile, total_sec=warm_sec),
         main=[
             {
                 "name": f"Z2 有氧轻松跑 ({bounds[0]}~{bounds[1]} bpm)",
@@ -52,7 +52,7 @@ def _build_easy_run(
                 "hr_high": bounds[1],
             }
         ],
-        cooldown=[{"name": "下肢静态拉伸与放松", "duration_sec": cool_sec}],
+        cooldown=build_static_cooldown("running", total_sec=cool_sec),
         status=SessionStatus.DRAFT,
         upload_allowed=True,
     )
@@ -116,9 +116,13 @@ def _build_interval_or_endurance_run(
         name=_mmdd_name(day, title, adjusted=adjusted),
         target_hr_zone=target_zone,
         duration_min=total_min,
-        warmup=[{"name": "热身慢跑与动态拉伸", "duration_sec": 480}],
+        warmup=build_ramp_warmup(
+            "run_interval" if with_intervals else "run_easy",
+            profile=profile,
+            total_sec=480,
+        ),
         main=main_steps,
-        cooldown=[{"name": "冷身慢走与全身柔韧拉伸", "duration_sec": 360}],
+        cooldown=build_static_cooldown("running", total_sec=360),
         status=SessionStatus.DRAFT,
         upload_allowed=True,
     )
@@ -151,64 +155,16 @@ def _build_indoor_strength(
     light: bool,
     adjusted: bool,
 ) -> TrainingSession:
-    weights = sorted(profile.dumbbell_weights_kg)
-    w_light = equipment.snap_load_kg(4.0, weights) if weights else 4.0
-    w_upper = equipment.snap_load_kg(8.0, weights) if (weights and not light) else w_light
-    sets_n = 2 if light else 3
-    reps_n = 10 if light else 12
-    rest_main = 60 if light else 75
-    strength = [
-        StrengthSet(
-            exercise="哑铃高脚杯深蹲",
-            sets=sets_n,
-            reps=reps_n,
-            load_kg=w_light,
-            rest_sec=rest_main,
-        ),
-        StrengthSet(
-            exercise="哑铃地板卧推/上斜俯卧撑",
-            sets=sets_n,
-            reps=reps_n,
-            load_kg=w_upper,
-            rest_sec=rest_main,
-        ),
-        StrengthSet(
-            exercise="双哑铃俯身划船",
-            sets=sets_n,
-            reps=reps_n,
-            load_kg=w_upper,
-            rest_sec=rest_main,
-        ),
-        StrengthSet(
-            exercise="保加利亚分腿蹲/核心平板",
-            sets=sets_n,
-            reps=reps_n,
-            load_kg=None,
-            rest_sec=60,
-        ),
-    ]
-    title = (
-        f"居家哑铃轻负荷循环 {duration_min}min"
-        if light
-        else f"居家哑铃增肌与全身循环 {duration_min}min"
+    phase = "deload" if light else "build"
+    ts = build_strength_session(
+        day,
+        phase,
+        profile,
+        focus_max=False,
+        session_variant="A",
+        adjusted=adjusted,
     )
-    return complete_steps(
-        TrainingSession(
-            id=f"session-{day.isoformat()}",
-            date=day,
-            sport=Sport.STRENGTH,
-            name=_mmdd_name(day, title, adjusted=adjusted),
-            target_hr_zone="Z2",
-            duration_min=duration_min,
-            warmup=[{"name": "肩髋激活与动态热身", "duration_sec": 300}],
-            main=[],
-            cooldown=[{"name": "全身静力柔韧拉伸", "duration_sec": 420}],
-            strength=strength,
-            rationale=rr.STRENGTH_ANTI_INSOMNIA_NOTE,
-            status=SessionStatus.DRAFT,
-            upload_allowed=True,
-        )
-    )
+    return ts.model_copy(update={"duration_min": min(profile.session_max_minutes, duration_min)})
 
 
 def transform_session_fallback(

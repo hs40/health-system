@@ -28,6 +28,7 @@ SLEEP_ONGOING = "ongoing"  # 有入睡、无起床 → 睡眠未结束
 SLEEP_COMPLETE = "complete"  # 入睡与起床都有
 
 DEFAULT_DEADLINE_HOUR = 12  # 超过该小时不再延迟，强制生成
+NIGHT_SHIFT_DEADLINE_HOUR = 16  # 下夜班次日日间补觉延后截止小时
 
 
 def _valid(ts: dt.datetime | None) -> bool:
@@ -44,12 +45,16 @@ def sleep_state(sd: StandardDaily) -> str:
 
 
 def should_defer(
-    state: str, now: dt.datetime, *, deadline_hour: int = DEFAULT_DEADLINE_HOUR
+    state: str,
+    now: dt.datetime,
+    *,
+    deadline_hour: int = DEFAULT_DEADLINE_HOUR,
+    is_night_shift_prev: bool = False,
 ) -> bool:
-    """是否应延迟生成：睡眠**不完整**（none 或 ongoing）且未到截止小时。
-
-    2026-10-31 真实故障：07:30 Garmin 返回全 null 占位记录（start/end 都没有），
-    旧的「无 start = 没睡 → 立即生成」会误判（用户仍在睡）。故改为「不完整就延迟，
-    12:00 兜底」。
-    """
-    return state != SLEEP_COMPLETE and now.hour < deadline_hour
+    """是否应延迟生成：睡眠**不完整**（none 或 ongoing）且未到截止小时。"""
+    eff_deadline = (
+        max(deadline_hour, NIGHT_SHIFT_DEADLINE_HOUR)
+        if is_night_shift_prev
+        else deadline_hour
+    )
+    return state != SLEEP_COMPLETE and now.hour < eff_deadline

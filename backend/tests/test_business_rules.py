@@ -80,10 +80,10 @@ def test_p1_requires_both_conditions():
     assert "P1-LOAD-HRV" not in a.triggered_rules
     assert a.priority is PriorityLevel.REDUCE
 
-    # HRV 不平衡但负荷不高 → 不判 P1
+    # HRV 不平衡但负荷不高 → 不判 P1（v1.0.0 统一规则落到 P2-HRV 减量）
     b = evaluate(_inp(acwr_ratio=1.0, hrv_status="LOW"))
     assert "P1-LOAD-HRV" not in b.triggered_rules
-    assert b.priority is PriorityLevel.PROGRESS
+    assert b.priority is PriorityLevel.REDUCE
 
 
 def test_risk_evaluation_carries_rule_version():

@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type {
   AthleteProfileResponse,
+  BenchmarkCreateRequest,
+  BenchmarkListResponse,
   Plan12Week,
   Plan12WeekGenerateRequest,
   WeeklyPlan,
@@ -22,6 +24,7 @@ const PHASE: Record<string, { label: string; tone: 'neutral' | 'p3' | 'p2' | 'p4
   build: { label: '强化期', tone: 'p3' },
   peak: { label: '峰值期', tone: 'p2' },
   deload: { label: '减量恢复周', tone: 'p4' },
+  transition: { label: '过渡恢复周', tone: 'p4' },
 }
 
 const GOAL_ORDER = ['cardio', 'fatLossMuscle', 'flexibility', 'muscleEndurance', 'maxStrength'] as const
@@ -462,8 +465,8 @@ export default function Plan12wPage() {
           </Section>
 
           <Section
-            title="12 周双层周期化安排"
-            hint="W1–W2 生成精细日课表，W3–W12 保持宏观周期大纲并每周滚动顺延；点击任一周查看 7 天明细"
+            title="12+1 周双层周期化安排"
+            hint="W1–W2 生成精细日课表，W3–W12 宏观大纲 + W13 过渡休整周；点击任一周查看 7 天明细"
           >
             <div className="overflow-x-auto">
               <table className="w-full text-[var(--hs-fs-small)]">
@@ -578,7 +581,114 @@ export default function Plan12wPage() {
           </Section>
         </>
       )}
+
+      <BenchmarkQuickCard />
     </Page>
+  )
+}
+
+function BenchmarkQuickCard() {
+  const qc = useQueryClient()
+  const [metricKey, setMetricKey] = useState('lthr_bpm')
+  const [val, setVal] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const bmQ = useQuery<BenchmarkListResponse, ApiError>({
+    queryKey: ['coachBenchmarks'],
+    queryFn: () => api.get<BenchmarkListResponse>('/api/coach/benchmarks'),
+  })
+  const submit = useMutation({
+    mutationFn: () => {
+      const catMap: Record<string, [string, string]> = {
+        lthr_bpm: ['aerobic', 'bpm'],
+        cooper_12min_m: ['aerobic', 'm'],
+        pullup_stage: ['pullup', 'stage'],
+        dead_hang_sec: ['muscular_endurance', 'sec'],
+        pushups_reps: ['muscular_endurance', 'reps'],
+        plank_sec: ['muscular_endurance', 'sec'],
+        sit_and_reach_cm: ['flexibility', 'cm'],
+        ankle_dorsiflexion_cm: ['flexibility', 'cm'],
+      }
+      const [category, unit] = catMap[metricKey] ?? ['aerobic', '']
+      const payload: BenchmarkCreateRequest = {
+        category,
+        metric_key: metricKey,
+        value: Number(val),
+        unit,
+      }
+      return api.post('/api/coach/benchmarks', payload)
+    },
+    onSuccess: () => {
+      setVal('')
+      setMsg('已保存并自动校准阈值/阶段参数')
+      void qc.invalidateQueries({ queryKey: ['coachBenchmarks'] })
+      void qc.invalidateQueries({ queryKey: ['opsConfig'] })
+    },
+    onError: (e: ApiError) => setMsg(`保存失败：${e.message}`),
+  })
+  const evalData = bmQ.data?.evaluation as Record<string, unknown> | undefined
+  const pullupInfo = (evalData?.['pullup'] ?? {}) as Record<string, unknown>
+  const items = bmQ.data?.items ?? []
+
+  return (
+    <Section
+      title="客观基准测试录入与 Tier 1 进阶跟踪"
+      hint={`引体四阶当前 Stage ${String(pullupInfo['stage'] ?? 1)} · 录入 LTHR/悬吊/柔韧后自动同步到运动档案`}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+          指标项
+          <select
+            className="ml-1.5 rounded border px-2 py-1 text-[var(--hs-fs-small)]"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
+            value={metricKey}
+            onChange={(e) => setMetricKey(e.target.value)}
+          >
+            <option value="lthr_bpm">30min 乳酸阈值心率 (LTHR, bpm)</option>
+            <option value="cooper_12min_m">12min 跑测试距离 (m)</option>
+            <option value="pullup_stage">居家引体四阶阶段 (1–4)</option>
+            <option value="dead_hang_sec">单杠静止悬吊秒数 (sec)</option>
+            <option value="pushups_reps">标准俯卧撑连续次数 (reps)</option>
+            <option value="plank_sec">平板支撑秒数 (sec)</option>
+            <option value="sit_and_reach_cm">坐位体前屈 (cm)</option>
+            <option value="ankle_dorsiflexion_cm">靠墙踝背屈测试 (cm)</option>
+          </select>
+        </label>
+        <label className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+          实测数值
+          <input
+            type="number"
+            step="0.1"
+            className="ml-1.5 w-28 rounded border px-2 py-1 text-[var(--hs-fs-small)]"
+            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            placeholder="数值"
+          />
+        </label>
+        <button
+          type="button"
+          className="hs-btn hs-btn-primary"
+          disabled={!val || !Number.isFinite(Number(val)) || submit.isPending}
+          onClick={() => submit.mutate()}
+        >
+          {submit.isPending ? '录入中…' : '录入测试'}
+        </button>
+        {msg && <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>{msg}</span>}
+      </div>
+      {items.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2 text-[var(--hs-fs-micro)]">
+          {items.slice(0, 6).map((it) => (
+            <span
+              key={it.id}
+              className="rounded border px-2 py-1 tabular-nums"
+              style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+            >
+              {it.test_date} · {it.metric_key}: <b>{it.value}</b> {it.unit}
+            </span>
+          ))}
+        </div>
+      )}
+    </Section>
   )
 }
 

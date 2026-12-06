@@ -19,6 +19,7 @@ from typing import Any
 from app.domain import rule_registry as rr
 from app.domain.indoor_cardio import has_forbidden_cardio_equipment
 from app.domain.plan_rules import valid_zone, zone_int
+from app.domain.readiness import compute_readiness_score as _compute_readiness_with_dims
 from app.domain.training_profile import TrainingProfile
 from app.schemas.domain import TrainingSession
 from app.schemas.enums import Sport
@@ -85,8 +86,8 @@ class CoachRuleInput:
     weather_reason: str | None = None
     missed_sessions: list[dict[str, Any]] = field(default_factory=list)
     alcohol_prev: bool = False
-    estazolam_prev_mg: float = 0.0
     spo2_lowest: int | None = None
+    pain_warning_flag: bool = False
 
 
 @dataclass(slots=True)
@@ -110,56 +111,8 @@ class CoachRuleVerdict:
 
 
 def compute_readiness_score(inp: CoachRuleInput) -> tuple[int | None, str]:
-    """基于客观生理维度加权计算 Readiness（0–100），缺项不编造，按可用权重归一。"""
-    weighted_sum = 0.0
-    total_weight = 0.0
-
-    # 1) 睡眠（权重 35：时长+评分）
-    sleep_parts: list[float] = []
-    if inp.sleep_hours is not None:
-        sleep_parts.append(max(0.0, min(100.0, (inp.sleep_hours - 4.0) / 4.0 * 100.0)))
-    if inp.sleep_score is not None:
-        sleep_parts.append(float(max(0, min(100, inp.sleep_score))))
-    if sleep_parts:
-        weighted_sum += 35.0 * (sum(sleep_parts) / len(sleep_parts))
-        total_weight += 35.0
-
-    # 2) HRV（权重 30：状态 + 个人 28 天 Z-score）
-    hrv_val: float | None = None
-    if inp.hrv_last_night_avg is not None and inp.hrv_baseline_mature and inp.hrv_baseline_mean:
-        std = max(inp.hrv_baseline_std or 5.0, 3.0)
-        z = (inp.hrv_last_night_avg - inp.hrv_baseline_mean) / std
-        hrv_val = max(0.0, min(100.0, 75.0 + z * 18.0))
-    elif inp.hrv_status and inp.hrv_status.upper() != "NONE":
-        st = inp.hrv_status.upper()
-        hrv_val = 82.0 if st == "BALANCED" else (55.0 if st in ("UNBALANCED", "HIGH") else 35.0)
-    if hrv_val is not None:
-        weighted_sum += 30.0 * hrv_val
-        total_weight += 30.0
-
-    # 3) 静息心率偏离（权重 20）
-    if inp.resting_heart_rate is not None and inp.rhr_baseline_mature and inp.rhr_baseline_mean:
-        delta = inp.resting_heart_rate - inp.rhr_baseline_mean
-        rhr_score = max(0.0, min(100.0, 82.0 - delta * 8.0))
-        weighted_sum += 20.0 * rhr_score
-        total_weight += 20.0
-
-    # 4) 晨起身体电量（权重 15）
-    if inp.body_battery_morning is not None:
-        weighted_sum += 15.0 * float(max(0, min(100, inp.body_battery_morning)))
-        total_weight += 15.0
-
-    if total_weight <= 0:
-        return None, "unknown"
-    score = int(round(weighted_sum / total_weight))
-    if score >= 80:
-        grade = "excellent"
-    elif score >= 65:
-        grade = "good"
-    elif score >= 45:
-        grade = "fair"
-    else:
-        grade = "poor"
+    """基于客观生理维度加权计算 Readiness（0–100），兼容旧 (score, grade) 签名。"""
+    score, grade, _ = _compute_readiness_with_dims(inp)
     return score, grade
 
 
@@ -230,7 +183,7 @@ def evaluate_daily_adjustment(
 ) -> CoachRuleVerdict:
     """执行确定性调课判定与安全护栏导出。"""
     prof = profile or TrainingProfile()
-    score, grade = compute_readiness_score(inp)
+    score, grade, readiness_dims = _compute_readiness_with_dims(inp)
 
     rhr_ok = (
         inp.resting_heart_rate is not None
@@ -287,8 +240,8 @@ def evaluate_daily_adjustment(
         "yesterday_high_intensity_run": inp.yesterday_high_intensity_run,
         "strength_forbidden": strength_forbidden,
         "alcohol_prev": inp.alcohol_prev,
-        "estazolam_prev_mg": inp.estazolam_prev_mg,
         "spo2_lowest": inp.spo2_lowest,
+        "pain_warning_flag": inp.pain_warning_flag,
     }
 
     # 1) 休息红线（统一引用 rule_registry 单一阈值源）
@@ -311,16 +264,20 @@ def evaluate_daily_adjustment(
         rest_reasons.append(f"睡眠评分极低（{inp.sleep_score} < {rr.SLEEP_SCORE_CRITICAL}）")
     elif (
         inp.body_battery_morning is not None
-        and inp.body_battery_morning < rr.BATTERY_CRITICAL - 5
+        and inp.body_battery_morning < rr.BATTERY_REST_SINGLE
     ):
         rest_reasons.append(
-            f"晨起身体电量过低（{inp.body_battery_morning} < {rr.BATTERY_CRITICAL - 5}）"
+            f"晨起身体电量过低（{inp.body_battery_morning} < {rr.BATTERY_REST_SINGLE}）"
         )
     if inp.sleep_hours is not None and inp.sleep_hours < rr.SLEEP_HOURS_CRITICAL:
         rest_reasons.append(
             f"睡眠时长严重不足（{inp.sleep_hours:.1f}h < {rr.SLEEP_HOURS_CRITICAL:.1f}h）"
         )
-    if (
+    if rhr_delta is not None and rhr_delta >= rr.RHR_REST_SINGLE_DELTA_BPM:
+        rest_reasons.append(
+            f"静息心率剧烈升高（+{rhr_delta:.1f} bpm >= {rr.RHR_REST_SINGLE_DELTA_BPM:.0f}）"
+        )
+    elif (
         rhr_delta is not None
         and rhr_delta >= rr.RHR_CRITICAL_DELTA_BPM
         and inp.hrv_last_night_avg is not None
@@ -329,6 +286,16 @@ def evaluate_daily_adjustment(
     ):
         rest_reasons.append(
             f"静息心率显著升高（+{rhr_delta:.1f} bpm）且 HRV 低于佳明低区阈值"
+        )
+    if inp.pain_warning_flag:
+        rest_reasons.append("痛症/发热红线预警触发：停止常规训练，进入零负荷恢复模板")
+    if (
+        score is not None
+        and readiness_dims >= rr.READINESS_MIN_DIMS
+        and score < rr.READINESS_REST_THRESHOLD
+    ):
+        rest_reasons.append(
+            f"综合准备度评分过低（{score} < {rr.READINESS_REST_THRESHOLD}）：进入休息日模板"
         )
 
     if rest_reasons:
@@ -380,6 +347,24 @@ def evaluate_daily_adjustment(
     elif inp.tsb < rr.TSB_FATIGUE_THRESHOLD:
         down_reasons.append(
             f"疲劳状态差 TSB={inp.tsb:.1f} < {rr.TSB_FATIGUE_THRESHOLD:.0f}，累计疲劳明显"
+        )
+
+    if inp.spo2_lowest is not None and inp.spo2_lowest < rr.SPO2_LOW_THRESHOLD:
+        down_reasons.append(
+            f"夜间最低血氧偏低（{inp.spo2_lowest}% < {rr.SPO2_LOW_THRESHOLD}%）：封顶 Z2 / 35min"
+        )
+    if inp.alcohol_prev and (
+        (inp.sleep_score is not None and inp.sleep_score < 68)
+        or _hrv_unbalanced(inp.hrv_status)
+    ):
+        down_reasons.append("昨夜饮酒叠加恢复下滑（Day+1 窗口）：主动降级为轻松再生")
+    if (
+        score is not None
+        and readiness_dims >= rr.READINESS_MIN_DIMS
+        and rr.READINESS_REST_THRESHOLD <= score < rr.READINESS_DOWNGRADE_THRESHOLD
+    ):
+        down_reasons.append(
+            f"综合准备度评分偏低（{score} < {rr.READINESS_DOWNGRADE_THRESHOLD}）：减量再生"
         )
 
     night_protected = False
@@ -445,6 +430,9 @@ def evaluate_daily_adjustment(
     can_upgrade = (
         not inp.is_deload_week
         and not inp.is_night_shift_yesterday
+        and not inp.alcohol_prev
+        and (inp.spo2_lowest is None or inp.spo2_lowest >= rr.SPO2_LOW_THRESHOLD)
+        and (score is None or score >= rr.READINESS_UPGRADE_THRESHOLD)
         and recent_sleep_ok
         and (inp.sleep_score is not None and inp.sleep_score >= rr.SLEEP_SCORE_GOOD)
         and (inp.sleep_hours is None or inp.sleep_hours >= rr.SLEEP_HOURS_GOOD)
@@ -580,10 +568,19 @@ def evaluate_daily_adjustment(
             strength_forbidden_reason=strength_reason,
         )
 
-    # 6) 维持原计划：锁定原计划运动类型，避免跑步被覆盖成力量；无计划则保持休息/柔韧
+    # 6) 维持原计划：锁定原计划运动类型；夜班 Day 0 限 <=45min 且禁 Z5
     maintain_reasons = ["生理恢复与负荷指标均在适宜区间，建议按原计划稳步推进"]
     if score is not None:
         maintain_reasons[0] = f"恢复准备度 {score} 分，负荷平稳，按原定计划执行"
+    max_dur = prof.session_max_minutes
+    max_z = "Z5"
+    if inp.is_night_shift_today:
+        max_dur = min(max_dur, rr.NIGHT_SHIFT_DAY0_MAX_MIN)
+        max_z = "Z4"
+        maintain_reasons.append(
+            "夜班当日（Day 0）：单次上限 45min 且禁 Z5 力竭；"
+            "下班优先 20min 或 90min 暗室补觉（避开 45min 昏沉）"
+        )
     if inp.planned_session is not None:
         allowed_maintain = _filter_allowed(
             (inp.planned_session.sport.value,),
@@ -595,8 +592,8 @@ def evaluate_daily_adjustment(
         decision=CoachDecision.MAINTAIN,
         readiness_score=score,
         readiness_grade=grade,
-        max_hr_zone="Z5",
-        max_duration_min=prof.session_max_minutes,
+        max_hr_zone=max_z,
+        max_duration_min=max_dur,
         min_duration_min=20,
         allowed_sports=allowed_maintain,
         reasons=maintain_reasons,
@@ -668,8 +665,13 @@ def validate_session_against_verdict(
         for item in ts.strength:
             if item.rest_sec < rr.STRENGTH_REST_MIN_SEC:
                 errors.append(
-                    f"力量组间休息 {item.rest_sec}s 过短"
-                    f"（防失眠护栏要求 {rr.STRENGTH_REST_MIN_SEC}–{rr.STRENGTH_REST_MAX_SEC}s）"
+                    f"力量组间休息 {item.rest_sec}s 过短（要求 >= {rr.STRENGTH_REST_MIN_SEC}s："
+                    "肌耐力 30–60s / 增肌 60–90s / 最大力量 120–240s）"
+                )
+            elif item.rest_sec > rr.STRENGTH_REST_MAX_ALLOWED_SEC:
+                errors.append(
+                    f"力量组间休息 {item.rest_sec}s 过长"
+                    f"（上限 {rr.STRENGTH_REST_MAX_ALLOWED_SEC}s）"
                 )
             if (
                 item.load_kg is not None

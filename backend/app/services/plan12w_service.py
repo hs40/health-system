@@ -40,7 +40,7 @@ from app.storage.derived_store import load_range
 
 logger = logging.getLogger("hs.services.plan12w")
 
-PLAN12W_WEEKS = 12
+PLAN12W_WEEKS = 13
 
 _PLAN12W_SYSTEM = (
     "你是严谨的个人耐力与力量运动教练。请严格根据用户5项排序训练目标"
@@ -163,7 +163,7 @@ def _maybe_refine_with_llm(
         "请基于能力评估和近两周执行情况，输出 JSON："
         '{"roll_summary":"一段通俗滚动规划说明",'
         '"weeks":[{"week_index":1,"focus":"...","key_workout":"...","adaptation_note":"..."}]}。'
-        "保持 12 周（week_index 1..12）与 3:1 减量节奏不变。"
+        "保持 13 周（week_index 1..13，含 W13 季节过渡周）与 3:1 减量节奏不变。"
     )
     try:
         data = adapter.chat_json(

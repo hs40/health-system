@@ -56,6 +56,18 @@ class DataStateInput:
     body_battery_morning: int | None = None  # 醒时值，0–100
     # —— HRV 连续平衡天数（含当天，Q17）——
     hrv_balanced_streak: int = 0
+    # —— v4.0 统一扩展维度（可选，缺省向后兼容）——
+    sleep_hours: float | None = None
+    tsb: float | None = None
+    hrv_low_upper: float | None = None
+    hrv_baseline_std: float | None = None
+    hrv_baseline_mature: bool = True
+    rhr_baseline_mature: bool = True
+    is_night_shift_today: bool = False
+    is_night_shift_yesterday: bool = False
+    alcohol_prev: bool = False
+    spo2_lowest: int | None = None
+    pain_warning_flag: bool = False
 
 
 # ============================================================

@@ -74,6 +74,8 @@ def compute_day_load(
         day,
         sd,
         body_weight_kg=latest_weight(session, day) or sd.weight_kg,
+        session=session,
+        settings=settings,
     )
     if not (daily.contributions or daily.not_computable):
         return None
@@ -84,6 +86,12 @@ def compute_day_load(
         method=METHOD_MIXED,
         not_computable=[c.to_dict() for c in daily.not_computable],
         unverified_sports=daily.unverified_sports,
+        load_model_version=daily.load_model_version,
+        hrss_load=daily.hrss_load,
+        iwvl_load=daily.iwvl_load,
+        effective_hard_sets=daily.effective_hard_sets,
+        aerobic_efficiency=daily.aerobic_efficiency,
+        decoupling_pct=daily.decoupling_pct,
     )
     upsert_load(session, load)
     return load

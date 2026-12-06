@@ -79,9 +79,11 @@ def test_critical_sleep_and_battery_forces_rest():
     assert "P1-SLEEP-BATTERY" in result.triggered_rules
 
 
-def test_critical_sleep_alone_is_not_p1():
+def test_critical_sleep_alone_triggers_p1_in_v4():
+    """v4.0 统一规则：sleep_score < 50 单项极差即进入 P1 强制休息。"""
     result, _, _ = _judge(sleep_score=45, body_battery_morning=60)
-    assert result.priority is PriorityLevel.REDUCE
+    assert result.priority is PriorityLevel.REST
+    assert "P1-SLEEP-CRITICAL" in result.triggered_rules
 
 
 def test_battery_zero_participates_as_real_value():
@@ -168,8 +170,8 @@ def test_progress_requires_good_battery():
 
 
 def test_progress_allows_rhr_flat_within_tolerance():
-    """Q25：「持平」= ≤ 基线 + 1bpm。"""
-    result, _, _ = _judge(acwr_ratio=0.95, rhr_today=52, rhr_baseline=51.0)
+    """Q25：「持平」= ≤ 基线 + 1bpm（同时满足 Readiness >= 80）。"""
+    result, _, _ = _judge(acwr_ratio=0.95, sleep_score=82, rhr_today=52, rhr_baseline=51.0)
     assert result.priority is PriorityLevel.PROGRESS
 
 
@@ -237,9 +239,9 @@ def test_fallback_state_ignores_load_rules_without_acwr():
 
 
 def test_fallback_state_can_reduce_on_poor_sleep():
-    """恢复一般偏差 → P2 减量（只减强度，不因缺负荷而减容量）。"""
+    """恢复一般偏差（sleep=55）→ P2 减量（只减强度，不因缺负荷而减容量）。"""
     result, state, _ = _judge(
-        acwr_ratio=None, sleep_score=45, body_battery_morning=60, hrv_status="BALANCED"
+        acwr_ratio=None, sleep_score=55, body_battery_morning=65, hrv_status="BALANCED"
     )
     assert state is DataState.FALLBACK
     assert result.priority is PriorityLevel.REDUCE
@@ -285,14 +287,14 @@ def test_boundary_acwr_elevated_is_inclusive():
 
 
 def test_boundary_sleep_critical_is_strict_less():
-    """睡眠恰为 50 → 不触发 P1（严格小于）；电量 39 也不够。"""
+    """睡眠恰为 50 且电量 39 → 不触发 P1-SLEEP-BATTERY 也不触发 P1-SLEEP-CRITICAL（39>=35）。"""
     result, _, _ = _judge(sleep_score=50, body_battery_morning=39)
     assert result.priority is not PriorityLevel.REST
 
 
 def test_boundary_battery_critical_is_strict_less():
-    """电量恰为 40 → 不触发 P1（严格小于）。"""
-    result, _, _ = _judge(sleep_score=30, body_battery_morning=40)
+    """电量恰为 40 → 不触发 P1-SLEEP-BATTERY / P1-BATTERY-CRITICAL。"""
+    result, _, _ = _judge(sleep_score=52, body_battery_morning=40)
     assert result.priority is not PriorityLevel.REST
 
 

@@ -90,7 +90,8 @@ class Plan12WeekItem(BaseModel):
     focus: str
     season: str = ""
     season_focus: str = ""
-    # 长期优先级排序（cardio / fatLoss / muscleEndurance / maxStrength）
+    season_weights: dict[str, float] = Field(default_factory=dict)
+    # 长期优先级排序（cardio / fatLossMuscle / flexibility / muscleEndurance / maxStrength）
     long_term_priority: list[str] = Field(default_factory=list)
     target_load_factor: float
     evaluation_due: bool = False
@@ -558,11 +559,12 @@ class ActivityDetail(BaseModel):
     hr_data_state: HrDataState
     training_effect: TrainingEffect
     segments: list[SegmentRow] = Field(default_factory=list)
-    # 以下四组仅对应模板的活动才带出，其余为 None
+    # 以下五组仅对应模板的活动才带出，其余为 None（running_dynamics 严禁带入室内活动）
     timeline: StrengthTimeline | None = None
     muscle_table: list[MuscleRow] | None = None
     muscles: list[MuscleRegion] | None = None
     swimming: SwimmingData | None = None
+    running_dynamics: dict | None = None
 
 
 class DetailResponse(BaseModel):
@@ -630,6 +632,14 @@ class SystemConfigResponse(BaseModel):
     dumbbell_weights_kg: list[float] = Field(default_factory=list)
     dumbbell_is_pair: bool = True
     auto_upload_daily_plan: bool = False
+    equipment_tier: str = "tier1_home"
+    has_pullup_bar: bool = True
+    pullup_stage: int = 1
+    pullup_hang_sec: int = 25
+    age: int = 40
+    sex: str = "male"
+    lthr_bpm: int | None = None
+    lt_pace_sec_per_km: float | None = None
 
 
 class LlmConfigUpdate(BaseModel):
@@ -648,6 +658,14 @@ class SystemConfigUpdateRequest(BaseModel):
     hr_rest_bpm: int | None = Field(default=None, ge=30, le=100)
     dumbbell_weights_kg: list[float] | None = None
     dumbbell_is_pair: bool | None = None
+    equipment_tier: str | None = None
+    has_pullup_bar: bool | None = None
+    pullup_stage: int | None = Field(default=None, ge=1, le=4)
+    pullup_hang_sec: int | None = Field(default=None, ge=0, le=300)
+    age: int | None = Field(default=None, ge=16, le=90)
+    sex: str | None = None
+    lthr_bpm: int | None = Field(default=None, ge=100, le=210)
+    lt_pace_sec_per_km: float | None = Field(default=None, ge=150, le=900)
 
 
 class LlmTestRequest(BaseModel):
@@ -719,6 +737,34 @@ class WeeklySyncGarminResponse(BaseModel):
     items: list[WeeklySyncGarminItem] = Field(default_factory=list)
 
 
+class BenchmarkCreateRequest(BaseModel):
+    test_date: date | None = None
+    category: str
+    metric_key: str
+    value: float
+    unit: str = ""
+    body_weight_kg: float | None = Field(default=None, ge=25, le=250)
+    notes: str | None = None
+    meta: dict | None = None
+
+
+class BenchmarkItemResponse(BaseModel):
+    id: str
+    test_date: str
+    category: str
+    metric_key: str
+    value: float
+    unit: str = ""
+    body_weight_kg: float | None = None
+    notes: str | None = None
+
+
+class BenchmarkListResponse(BaseModel):
+    items: list[BenchmarkItemResponse] = Field(default_factory=list)
+    latest_by_metric: dict[str, float] = Field(default_factory=dict)
+    evaluation: dict = Field(default_factory=dict)
+
+
 __all__ = [
     "ActivityDetail",
     "ApiError",
@@ -726,6 +772,9 @@ __all__ = [
     "AthleteProfileResponse",
     "AuditListResponse",
     "Baseline",
+    "BenchmarkCreateRequest",
+    "BenchmarkItemResponse",
+    "BenchmarkListResponse",
     "CalendarDay",
     "CalendarItem",
     "CalendarResponse",

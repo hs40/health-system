@@ -100,7 +100,10 @@ def test_compute_uses_laps_when_available() -> None:
 def test_compute_without_laps_keeps_whole_activity_formula() -> None:
     act = _activity(3600, 155)
     out = running.compute(act, max_hr=MAX_HR, rest_hr=REST_HR)
-    assert out.value == pytest_approx(_trimp(60, _ratio(155)))
+    expected_hrss = running.hrss_from_trimp(
+        _trimp(60, _ratio(155)), max_hr=MAX_HR, rest_hr=REST_HR
+    )
+    assert out.value == pytest_approx(expected_hrss)
     assert "segmented" not in out.inputs
 
 
@@ -150,8 +153,9 @@ def test_compute_day_passes_laps_per_activity() -> None:
         rest_hr=REST_HR,
         laps_by_activity={"1": [_lap(1800, 140), _lap(1800, 170)]},
     )
-    expected = _trimp(30, _ratio(140)) + _trimp(30, _ratio(170))
-    assert day_load.contributions[0].raw == pytest_approx(expected)
+    expected_trimp = _trimp(30, _ratio(140)) + _trimp(30, _ratio(170))
+    expected_hrss = running.hrss_from_trimp(expected_trimp, max_hr=MAX_HR, rest_hr=REST_HR)
+    assert day_load.contributions[0].raw == pytest_approx(expected_hrss)
 
 
 def pytest_approx(value: float):

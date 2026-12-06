@@ -97,19 +97,20 @@ def build_daily_markdown(
         parts: list[str] = []
         if ls.get("alcohol_prev"):
             parts.append(f"昨夜{ls.get('alcohol_prev_label') or '饮酒'}（Day+1恢复观察）")
-        est_mg = ls.get("estazolam_prev_mg") or 0
-        if est_mg:
-            parts.append(f"艾司唑仑 {ls.get('estazolam_prev_tier')}")
         if ls.get("night_shift_prev"):
             parts.append("下夜班次日")
         if ls.get("night_shift_today"):
             parts.append("今日夜班")
         if ls.get("spo2_lowest") is not None:
             parts.append(f"最低血氧 {ls['spo2_lowest']}%")
+        ww = ls.get("weight_weekly") or {}
+        if ww.get("comparable") and ww.get("delta_kg") is not None:
+            parts.append(f"周均体重 {ww['delta_kg']:+.2f}kg")
         if parts:
             lines.append(f"- 生活记录：{' · '.join(parts)}")
         for alert in ls.get("gentle_alerts") or []:
-            if str(alert.get("code") or "").startswith("alcohol_estazolam_05"):
+            code = str(alert.get("code") or "")
+            if code == "spo2_below_80" or code.startswith("weight_weekly_"):
                 lines.append(f"- ⚠️ 温和警示：{alert.get('title')}（{alert.get('message')}）")
 
     if report.limitations:

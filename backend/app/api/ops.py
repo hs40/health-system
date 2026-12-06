@@ -387,6 +387,14 @@ def _build_config_response(session: Session) -> SystemConfigResponse:
         dumbbell_weights_kg=list(prof.dumbbell_weights_kg),
         dumbbell_is_pair=prof.dumbbell_is_pair,
         auto_upload_daily_plan=bool(getattr(settings, "auto_upload_daily_plan", False)),
+        equipment_tier=prof.equipment_tier,
+        has_pullup_bar=prof.has_pullup_bar,
+        pullup_stage=prof.pullup_stage,
+        pullup_hang_sec=prof.pullup_hang_sec,
+        age=prof.age,
+        sex=prof.sex,
+        lthr_bpm=prof.lthr_bpm,
+        lt_pace_sec_per_km=prof.lt_pace_sec_per_km,
     )
 
 
@@ -409,6 +417,7 @@ def update_runtime_config(
         save_dumbbell_config,
         save_hr_calibration,
         save_llm_config,
+        save_profile_settings,
         set_tredict_sync_enabled,
     )
 
@@ -454,6 +463,22 @@ def update_runtime_config(
             else cur.dumbbell_is_pair
         )
         save_dumbbell_config(session, weights_kg=cleaned, is_pair=nxt_pair)
+    profile_updates = {
+        k: v
+        for k, v in (
+            ("equipment_tier", req.equipment_tier),
+            ("has_pullup_bar", req.has_pullup_bar),
+            ("pullup_stage", req.pullup_stage),
+            ("pullup_hang_sec", req.pullup_hang_sec),
+            ("age", req.age),
+            ("sex", req.sex),
+            ("lthr_bpm", req.lthr_bpm),
+            ("lt_pace_sec_per_km", req.lt_pace_sec_per_km),
+        )
+        if v is not None
+    }
+    if profile_updates:
+        save_profile_settings(session, **profile_updates)
     return _build_config_response(session)
 
 

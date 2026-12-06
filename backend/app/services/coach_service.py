@@ -82,9 +82,9 @@ def _parse_strength(raw: object) -> list[StrengthSet] | None:
 
 ANALYSIS_SYSTEM = (
     "你是一名严谨的运动与恢复分析助手。你只依据给定的聚合指标与生活日志摘要做解释与建议，"
-    "不诊断疾病、不给出用药或自行停药建议。当出现饮酒 Day+1 恢复下降、"
-    "艾司唑仑剂量（0.25 vs 0.5mg）、"
-    "夜班或夜间最低血氧 <80%（尤其饮酒+0.5mg 叠加）时，必须给予温和且明确的风险提醒并建议保守训练；"
+    "不诊断疾病、不给出用药建议。当出现饮酒 Day+1 恢复下降、"
+    "夜班、夜间最低血氧 <80% 或周均体重显著变动预警时，"
+    "必须给予温和且明确的风险/营养提醒并建议保守训练；"
     "若数据不足或存在风险标记，必须明确指出并建议保守处理。输出必须是 JSON 对象。"
 )
 
@@ -92,7 +92,8 @@ PLAN_SYSTEM = (
     "你是一名训练处方助手。基于给定的恢复指标、基线、昨日运动与风险等级，生成**当天一次**训练处方。"
     "若风险为高风险或数据不足，请把 sport 设为 null 并在 rationale 说明原因。"
     "严禁连续两天安排力量训练，严禁高强度跑步次日安排力量训练；"
-    "若生成力量训练，默认建议 19:30 前完成，且所有力量组 rest_sec 必须在 60–90 秒之间。"
+    "若生成力量训练，必须建议 19:30 前完成，并按目标分层控制组休"
+    "（最大力量 120–240s / 增肌 60–90s / 肌耐力 30–60s）。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
@@ -139,13 +140,11 @@ def _report_payload(report: DailyReport) -> dict:
         {
             "alcohol_prev": bool(ls.get("alcohol_prev")),
             "alcohol_prev_label": ls.get("alcohol_prev_label"),
-            "estazolam_prev_mg": ls.get("estazolam_prev_mg"),
-            "estazolam_prev_tier": ls.get("estazolam_prev_tier"),
             "night_shift_prev": bool(ls.get("night_shift_prev")),
             "night_shift_today": bool(ls.get("night_shift_today")),
             "spo2_lowest": ls.get("spo2_lowest"),
             "spo2_below_80": bool(ls.get("spo2_below_80")),
-            "alcohol_estazolam_05_combo": bool(ls.get("alcohol_estazolam_05_combo")),
+            "weight_weekly": ls.get("weight_weekly"),
             "gentle_alert_titles": [
                 a.get("title") for a in (ls.get("gentle_alerts") or []) if isinstance(a, dict)
             ],

@@ -22,8 +22,22 @@ def compute(
     max_hr: int = 180,
     rest_hr: int = 52,
     laps: list[dict[str, Any]] | None = None,
+    records: list[dict[str, Any]] | None = None,
+    lthr_bpm: int | None = None,
+    lt_pace_sec_per_km: float | None = None,
+    sex: str = "male",
+    **_unused: Any,
 ) -> RawLoad:
-    raw = running.compute(activity, max_hr=max_hr, rest_hr=rest_hr, laps=laps)
+    raw = running.compute(
+        activity,
+        max_hr=max_hr,
+        rest_hr=rest_hr,
+        laps=laps,
+        records=records,
+        lthr_bpm=lthr_bpm,
+        lt_pace_sec_per_km=lt_pace_sec_per_km,
+        sex=sex,
+    )
     inputs = dict(raw.inputs)
     inputs["unregistered_sport"] = True
     inputs["note"] = "该运动类型未登记专属公式，按 Banister TRIMP 兜底，口径待验证"

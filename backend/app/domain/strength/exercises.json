@@ -586,6 +586,61 @@
    "bw_factor": 0.95,
    "iso_factor": 0.0
   },
+  "PULL_UP/SCAPULAR_PULL_UP": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "Tier 1 居家引体一阶：肩胛下沉/静止悬吊控制",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.65,
+   "iso_factor": 0.0
+  },
+  "PULL_UP/NEGATIVE_PULL_UP": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "Tier 1 居家引体二阶：慢速离心下放",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.85,
+   "iso_factor": 0.0
+  },
+  "PULL_UP/BAND_ASSISTED_PULL_UP": {
+   "tier": "counted",
+   "mode": "bodyweight",
+   "why": "Tier 1 居家引体三阶：弹力带辅助引体",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.75,
+   "iso_factor": 0.0
+  },
+  "CORE/PALLOF_PRESS": {
+   "tier": "counted",
+   "mode": "isometric",
+   "why": "Tier 1 抗旋转核心控制",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.35
+  },
+  "PLANK/BIRD_DOG": {
+   "tier": "counted",
+   "mode": "isometric",
+   "why": "Tier 1 三维核心抗伸/抗旋稳定",
+   "sets": 0,
+   "reps": 0,
+   "duration_sec": 0.0,
+   "activities": 0,
+   "bw_factor": 0.0,
+   "iso_factor": 0.4
+  },
   "PUSH_UP/": {
    "tier": "counted",
    "mode": "bodyweight",

@@ -23,7 +23,7 @@ from app.services.report_service import generate_daily
 from app.storage.standard_store import upsert_standard
 
 D = dt.date(2026, 10, 20)
-GOAL_KEYS = ["cardio", "fatLoss", "muscleEndurance", "maxStrength"]
+GOAL_KEYS = ["cardio", "fatLossMuscle", "flexibility", "muscleEndurance", "maxStrength"]
 
 
 @pytest.fixture()
@@ -85,7 +85,7 @@ def test_window_is_trailing_seven_days(session, settings):
     rng = report.goal_progress["range"]
     assert rng["start"] == (D - dt.timedelta(days=6)).isoformat()
     assert rng["end"] == D.isoformat()
-    fat = report.goal_progress["goals"]["fatLoss"]
+    fat = report.goal_progress["goals"]["fatLossMuscle"]
     assert fat["baseline_start"] == (D - dt.timedelta(days=13)).isoformat()
     assert fat["baseline_end"] == (D - dt.timedelta(days=7)).isoformat()
 
@@ -94,7 +94,7 @@ def test_baseline_is_previous_seven_days(session, settings):
     """近 7 天均值 80，前 7 天均值 82 → 变化量 -2.0。"""
     _seed(session)
     report = generate_daily(session, D, settings)
-    fat = report.goal_progress["goals"]["fatLoss"]
+    fat = report.goal_progress["goals"]["fatLossMuscle"]
     assert fat["value"] == 80.0
     assert fat["baseline"] == 82.0
     assert fat["delta"] == -2.0
@@ -106,7 +106,7 @@ def test_missing_data_is_insufficient_not_zero(session, settings):
     _seed(session)
     report = generate_daily(session, D, settings)
     goals = report.goal_progress["goals"]
-    for key in ("muscleEndurance", "maxStrength"):
+    for key in ("flexibility", "muscleEndurance", "maxStrength"):
         assert goals[key]["value"] is None
         assert goals[key]["source"] == "insufficient"
 
@@ -154,31 +154,36 @@ def test_z_prefixed_hr_zone_does_not_break_daily_report(session, settings):
     assert list(report.goal_progress["goals"]) == GOAL_KEYS
 
 
-def test_zone_minutes_accepts_numeric_and_z_prefixed_and_skips_garbage(session, settings):
-    """hr_zone 数字 / "Z2" / "z2" 都正确计入；越界与脏值跳过，不编造区间。"""
+def test_measured_hard_sets_and_draft_isolation(session, settings):
+    """实测有效硬组数计入 muscleEndurance，而未执行的草稿课表绝不污染目标进展。"""
     from app.db.models import TrainingSessionRow
+    from app.schemas.domain import TrainingLoad
+    from app.storage.derived_store import upsert_load
 
     _seed(session)
     session.add(
         TrainingSessionRow(
-            id="session-mixed-zones",
+            id="session-draft-noise",
             date=D,
             sport="running",
-            name="混合区间",
-            payload={
-                "main": [
-                    {"name": "数字", "duration_sec": 600, "hr_zone": 2},
-                    {"name": "大写Z", "duration_sec": 600, "hr_zone": "Z3"},
-                    {"name": "小写z", "duration_sec": 300, "hr_zone": "z2"},
-                    {"name": "越界", "duration_sec": 600, "hr_zone": "Z9"},
-                    {"name": "脏值", "duration_sec": 600, "hr_zone": "abc"},
-                ],
-            },
+            name="草稿噪音",
+            payload={"main": [{"name": "计划", "duration_sec": 3600, "hr_zone": "Z3"}]},
         )
+    )
+    upsert_load(
+        session,
+        TrainingLoad(
+            date=D,
+            by_sport={"strength_training": 25.0},
+            combined=25.0,
+            method="mixed_hrss_iwvl_v3",
+            iwvl_load=15000.0,
+            effective_hard_sets={"CHEST": 4.0, "LATS": 4.0},
+        ),
     )
     session.commit()
 
     report = generate_daily(session, D, settings)
     endurance = report.goal_progress["goals"]["muscleEndurance"]
     assert endurance["source"] == "measured"
-    assert endurance["value"] == 25.0  # Z2 10 + Z3 10 + Z2 5 分钟
+    assert endurance["value"] == 8.0

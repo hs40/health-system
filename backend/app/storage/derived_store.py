@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 from sqlmodel import Session, select
 
@@ -91,6 +92,16 @@ def upsert_load(session: Session, load: TrainingLoad) -> None:
         },
         "combined": load.combined,
         "method": load.method,
+        "load_model_version": load.load_model_version,
+        "hrss_load": load.hrss_load,
+        "iwvl_load": load.iwvl_load,
+        "effective_hard_sets_json": (
+            json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
+            if load.effective_hard_sets
+            else None
+        ),
+        "aerobic_efficiency": load.aerobic_efficiency,
+        "decoupling_pct": load.decoupling_pct,
     }
     if row is None:
         session.add(TrainingLoadRow(date=load.date, **data))
@@ -127,6 +138,18 @@ def load_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
     return AcwrSnapshot(date=row.date, acute=row.acute, chronic=row.chronic, ratio=row.ratio)
 
 
+def _parse_hard_sets(raw_json: str | None) -> dict[str, float]:
+    if not raw_json:
+        return {}
+    try:
+        data = json.loads(raw_json)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): float(v) for k, v in data.items() if isinstance(v, (int, float))}
+
+
 def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingLoad]:
     rows = session.exec(
         select(TrainingLoadRow)
@@ -139,10 +162,14 @@ def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingL
             by_sport=(r.by_sport or {}).get("items", {}),
             combined=r.combined,
             method=r.method,
-            # 需求 4.5：不可计算活动必须随负荷一并读出，重算写回时不得丢失
             not_computable=(r.by_sport or {}).get("not_computable", []),
-            # 需求 6.3：未验证类型随负荷读出（旧行缺该键 → 空 dict，不伪造）
             unverified_sports=(r.by_sport or {}).get("unverified_sports", {}),
+            load_model_version=r.load_model_version,
+            hrss_load=r.hrss_load,
+            iwvl_load=r.iwvl_load,
+            effective_hard_sets=_parse_hard_sets(r.effective_hard_sets_json),
+            aerobic_efficiency=r.aerobic_efficiency,
+            decoupling_pct=r.decoupling_pct,
         )
         for r in rows
     ]

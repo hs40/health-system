@@ -1,16 +1,19 @@
-"""生活日志显式展示、饮酒+0.5mg 艾司唑仑血氧警示、调课防锁定与哑铃配置测试。"""
+"""生活日志净化（零艾司唑仑）、周均体重四档温和预警、血氧警示与哑铃配置测试。"""
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import Settings
 from app.db.models import EnvironmentDailyRow, TrainingSessionRow, WeeklyPlanRow
-from app.domain.lifestyle import parse_lifestyle_raw
+from app.domain.coach_rules import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
+from app.domain.lifestyle import evaluate_weekly_weight_alerts, parse_lifestyle_raw
 from app.main import app
 from app.schemas.api import SystemConfigUpdateRequest, WeeklyPlan
 from app.schemas.domain import StandardDaily, TrainingSession, WeekPlanDay
@@ -38,7 +41,17 @@ def _write_json(path, payload) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
-def test_parse_lifestyle_raw_alcohol_estazolam_and_night_shift():
+def test_no_estazolam_code_or_rules_left_in_backend_app():
+    app_root = Path(__file__).resolve().parent.parent / "app"
+    hits = []
+    for p in app_root.rglob("*.py"):
+        txt = p.read_text(encoding="utf-8")
+        if "estazolam" in txt.lower() or "艾司唑仑" in txt:
+            hits.append(str(p.relative_to(app_root)))
+    assert hits == [], f"后端仍残留艾司唑仑引用: {hits}"
+
+
+def test_parse_lifestyle_raw_alcohol_and_night_shift_ignores_legacy_sleep_meds():
     d = dt.date(2026, 12, 3)
     raw = {
         "calendarDate": "2026-12-03",
@@ -51,7 +64,7 @@ def test_parse_lifestyle_raw_alcohol_estazolam_and_night_shift():
             },
             {
                 "behaviourId": 9916,
-                "name": "安眠药（艾司唑仑0.25mg）",
+                "name": "安眠药",
                 "logStatus": "YES",
                 "details": [{"amount": 2}],
             },
@@ -61,18 +74,76 @@ def test_parse_lifestyle_raw_alcohol_estazolam_and_night_shift():
     parsed = parse_lifestyle_raw(raw, d)
     assert parsed["alcohol"] is True
     assert parsed["alcohol_label"] == "啤酒 3 瓶"
-    assert parsed["estazolam_mg"] == 0.5
-    assert parsed["estazolam_tier"] == "0.5mg"
     assert parsed["night_shift"] is True
+    assert "estazolam_mg" not in parsed
+    assert "estazolam_tier" not in parsed
 
 
-def test_daily_and_weekly_report_lifestyle_and_combo_spo2_gentle_alert(tmp_path):
+@pytest.mark.parametrize(
+    ("delta", "expected_code", "expected_level"),
+    [
+        (-1.2, "weight_weekly_drop_gt_1kg", "warn"),
+        (-0.7, "weight_weekly_drop_gt_05kg", "info"),
+        (-0.5, None, None),
+        (0.0, None, None),
+        (0.5, None, None),
+        (0.7, "weight_weekly_gain_gt_05kg", "info"),
+        (1.2, "weight_weekly_gain_gt_1kg", "warn"),
+    ],
+)
+def test_weekly_weight_alerts_four_mutually_exclusive_tiers(delta, expected_code, expected_level):
+    prev_w = [75.0, 75.0, 75.0, 75.0]
+    cur_w = [round(75.0 + delta, 2)] * 4
+    summary, alerts = evaluate_weekly_weight_alerts(cur_w, prev_w)
+    assert summary["comparable"] is True
+    assert summary["alert_code"] == expected_code
+    assert summary["alert_level"] == expected_level
+    if expected_code is None:
+        assert alerts == []
+    else:
+        assert len(alerts) == 1
+        assert alerts[0]["code"] == expected_code
+        assert alerts[0]["level"] == expected_level
+
+
+def test_weekly_weight_alerts_require_at_least_3_days_both_windows():
+    summary, alerts = evaluate_weekly_weight_alerts([73.0, 73.0], [75.0, 75.0, 75.0])
+    assert summary["comparable"] is False
+    assert alerts == []
+    summary2, alerts2 = evaluate_weekly_weight_alerts([73.0, 73.0, 73.0], [75.0, 75.0])
+    assert summary2["comparable"] is False
+    assert alerts2 == []
+
+
+def test_weight_alert_does_not_lock_or_downgrade_training():
+    """体重四档温和警示绝不自动降级或锁死训练计划。"""
+    verdict = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=dt.date(2026, 12, 3),
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=78,
+            acwr=1.05,
+            planned_session=TrainingSession(
+                id="s-run",
+                date=dt.date(2026, 12, 3),
+                sport=Sport.RUNNING,
+                name="轻松跑",
+                target_hr_zone="Z2",
+                duration_min=45,
+            ),
+        )
+    )
+    assert verdict.decision is CoachDecision.MAINTAIN
+
+
+def test_daily_and_weekly_report_lifestyle_spo2_and_weight_alerts(tmp_path):
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
     s = _settings(tmp_path)
     garmin = s.raw_data_dir / "garmin"
 
-    # 2026-12-02 (周一) 晚：饮酒 + 0.5mg 艾司唑仑 → 2026-12-03 早间日报最低 SpO2 78% (<80%)
     _write_json(
         garmin / "lifestyle_logging" / "2026-12-02.json",
         {
@@ -83,35 +154,47 @@ def test_daily_and_weekly_report_lifestyle_and_combo_spo2_gentle_alert(tmp_path)
                     "logStatus": "YES",
                     "details": [{"subTypeName": "SPIRIT", "amount": 3}],
                 },
-                {
-                    "behaviourId": 9916,
-                    "name": "安眠药（艾司唑仑0.25mg）",
-                    "logStatus": "YES",
-                    "details": [{"amount": 2}],
-                },
             ]
         },
     )
     _write_json(garmin / "spo2" / "2026-12-03.json", {"lowestSpO2": 78, "averageSpO2": 93.0})
-
-    # 2026-12-03 晚：0.25mg 艾司唑仑 + 夜班
     _write_json(
         garmin / "lifestyle_logging" / "2026-12-03.json",
-        {
-            "dailyLogsReport": [
-                {
-                    "behaviourId": 9916,
-                    "name": "安眠药（艾司唑仑0.25mg）",
-                    "logStatus": "YES",
-                    "details": [{"amount": 1}],
-                },
-                {"behaviourId": 3721, "name": "夜班", "logStatus": "YES"},
-            ]
-        },
+        {"dailyLogsReport": [{"behaviourId": 3721, "name": "夜班", "logStatus": "YES"}]},
     )
     _write_json(garmin / "spo2" / "2026-12-04.json", {"lowestSpO2": 84, "averageSpO2": 95.0})
 
     with Session(engine) as sess:
+        # 上周（11-23..11-29）均重 76.0，本周（11-30..12-06）均重 74.8（-1.2kg -> warn）
+        for offset in range(7):
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=dt.date(2026, 11, 23) + dt.timedelta(days=offset),
+                    resting_heart_rate=52,
+                    hrv_last_night_avg=62.0,
+                    hrv_status="BALANCED",
+                    sleep_duration_sec=int(7.2 * 3600),
+                    sleep_score=78,
+                    body_battery_morning=75,
+                    weight_kg=76.0,
+                ),
+            )
+        for day_num in (30, 1, 2):
+            d = dt.date(2026, 11, 30) if day_num == 30 else dt.date(2026, 12, day_num)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d,
+                    resting_heart_rate=52,
+                    hrv_last_night_avg=62.0,
+                    hrv_status="BALANCED",
+                    sleep_duration_sec=int(7.2 * 3600),
+                    sleep_score=78,
+                    body_battery_morning=75,
+                    weight_kg=74.8,
+                ),
+            )
         upsert_standard(
             sess,
             StandardDaily(
@@ -122,6 +205,7 @@ def test_daily_and_weekly_report_lifestyle_and_combo_spo2_gentle_alert(tmp_path)
                 sleep_duration_sec=int(6.2 * 3600),
                 sleep_score=52,
                 body_battery_morning=38,
+                weight_kg=74.8,
             ),
         )
         upsert_standard(
@@ -134,35 +218,31 @@ def test_daily_and_weekly_report_lifestyle_and_combo_spo2_gentle_alert(tmp_path)
                 sleep_duration_sec=int(6.0 * 3600),
                 sleep_score=74,
                 body_battery_morning=66,
+                weight_kg=74.8,
             ),
         )
 
-        rep_combo = generate_daily(sess, dt.date(2026, 12, 3), s)
-        assert rep_combo.lifestyle is not None
-        assert rep_combo.lifestyle["alcohol_prev"] is True
-        assert rep_combo.lifestyle["alcohol_day_plus_1_crash"] is True
-        assert rep_combo.lifestyle["estazolam_prev_tier"] == "0.5mg"
-        assert rep_combo.lifestyle["spo2_lowest"] == 78
-        assert rep_combo.lifestyle["spo2_below_80"] is True
-        assert rep_combo.lifestyle["alcohol_estazolam_05_combo"] is True
-        codes = [a["code"] for a in rep_combo.lifestyle["gentle_alerts"]]
-        assert "alcohol_estazolam_05_spo2_below_80" in codes
-        assert any("80%" in adv for adv in rep_combo.advisory)
+        rep = generate_daily(sess, dt.date(2026, 12, 3), s)
+        assert rep.lifestyle is not None
+        assert rep.lifestyle["alcohol_prev"] is True
+        assert rep.lifestyle["spo2_below_80"] is True
+        codes = [a["code"] for a in rep.lifestyle["gentle_alerts"]]
+        assert "spo2_below_80" in codes
+        assert "weight_weekly_drop_gt_05kg" in codes
+        assert any("80%" in adv for adv in rep.advisory)
 
         rep_next = generate_daily(sess, dt.date(2026, 12, 4), s)
         assert rep_next.lifestyle is not None
-        assert rep_next.lifestyle["estazolam_prev_tier"] == "0.25mg"
         assert rep_next.lifestyle["night_shift_prev"] is True
 
         weekly = generate_weekly(sess, dt.date(2026, 11, 30), s)
         assert weekly.lifestyle is not None
         assert weekly.lifestyle["alcohol_days"] == 1
-        assert weekly.lifestyle["estazolam_025_days"] == 1
-        assert weekly.lifestyle["estazolam_050_days"] == 1
         assert weekly.lifestyle["spo2_below_80_days"] == 1
-        assert weekly.lifestyle["combo_with_spo2_below_80_days"] == 1
         assert "2026-12-03" in weekly.plan_vs_actual["night_shift_days"]
-        assert weekly.lifestyle["gentle_alerts"]
+        w_codes = [a["code"] for a in weekly.lifestyle["gentle_alerts"]]
+        assert "weekly_spo2_below_80" in w_codes
+        assert "weight_weekly_drop_gt_1kg" in w_codes
 
 
 def test_daily_coach_weather_attribute_rest_day_and_upsert_sport_update(tmp_path):
@@ -187,7 +267,6 @@ def test_daily_coach_weather_attribute_rest_day_and_upsert_sport_update(tmp_path
                 body_battery_morning=80,
             ),
         )
-        # 休息日设置常规恢复（不触发 UPGRADE_MAKEUP），验证 MAINTAIN + planned=None 不伪造力量课
         upsert_standard(
             sess,
             StandardDaily(
@@ -200,7 +279,6 @@ def test_daily_coach_weather_attribute_rest_day_and_upsert_sport_update(tmp_path
                 body_battery_morning=68,
             ),
         )
-        # 存在寒冷环境记录 → 以前 daily_coach_service 读取 env_dec.force_indoor 会抛 AttributeError
         sess.add(
             EnvironmentDailyRow(
                 date=run_day,
@@ -244,18 +322,15 @@ def test_daily_coach_weather_attribute_rest_day_and_upsert_sport_update(tmp_path
         )
         sess.commit()
 
-        # 寒冷天气原定跑步 → 切换为 indoorCardio，绝不是 strength
         prop_run = generate_daily_proposal(sess, run_day, s, use_llm=False)
         assert prop_run.decision == "WEATHER_SWAP"
         assert prop_run.proposed_session is not None
         assert prop_run.proposed_session.sport is Sport.INDOOR_CARDIO
 
-        # 原定休息日 + MAINTAIN → 不调用 LLM，不伪造力量课
         prop_rest = generate_daily_proposal(sess, rest_day, s, use_llm=False)
         assert prop_rest.decision == "MAINTAIN"
         assert prop_rest.proposed_session is None
 
-        # _upsert_session 从 strength 覆盖为 running 时，sport/name 列必须同步更新
         str_ts = TrainingSession(
             id=f"session-{run_day.isoformat()}",
             date=run_day,

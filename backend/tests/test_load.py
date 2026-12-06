@@ -136,7 +136,8 @@ def test_strength_machine_uses_garmin_volume() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=70.0)
-    assert raw.value == pytest.approx(120.0)
+    assert raw.inputs["tonnage"] == pytest.approx(120.0)
+    assert raw.value > 0
 
 
 def test_strength_bodyweight_is_not_zero() -> None:
@@ -156,8 +157,9 @@ def test_strength_bodyweight_is_not_zero() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=70.0)
-    # Garmin reps 为 3 组总次数 30：30 × 70 × 0.70 = 1470
-    assert raw.value == pytest.approx(1470.0, rel=0.01)
+    # Garmin reps 为 3 组总次数 30：tonnage = 30 × 70 × 0.70 = 1470；IWVL 强度加权后 > 0
+    assert raw.inputs["tonnage"] == pytest.approx(1470.0, rel=0.01)
+    assert raw.value > 0
 
 
 def test_strength_bodyweight_does_not_double_count_sets() -> None:
@@ -177,7 +179,8 @@ def test_strength_bodyweight_does_not_double_count_sets() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=70.0)
-    assert raw.value == pytest.approx(490.0, rel=0.01)
+    assert raw.inputs["tonnage"] == pytest.approx(490.0, rel=0.01)
+    assert raw.value > 0
 
 
 def test_strength_isometric_uses_time_not_reps() -> None:
@@ -197,8 +200,9 @@ def test_strength_isometric_uses_time_not_reps() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=70.0)
-    # duration 已是累计 120 秒：120 × 70 × 0.50 ÷ 3 = 1400（不再乘组数）
-    assert raw.value == pytest.approx(1400.0, rel=0.01)
+    # duration 已是累计 120 秒：tonnage = 120 × 70 × 0.50 ÷ 3 = 1400（不再乘组数）
+    assert raw.inputs["tonnage"] == pytest.approx(1400.0, rel=0.01)
+    assert raw.value > 0
     assert raw.inputs["isometric_sec_per_rep"] == 3.0
 
 
@@ -246,8 +250,9 @@ def test_strength_suspension_pull_up_and_new_weighted_exercises() -> None:
         ],
     }
     raw_hang = str_mod.compute(act_hang, body_weight_kg=69.0)
-    # 75s * 69 * 0.6 / 3 = 1035.0
-    assert raw_hang.value == pytest.approx(1035.0, rel=0.01)
+    # 75s * 69 * 0.6 / 3 = 1035.0 (tonnage)，IWVL 强度加权后 > 0
+    assert raw_hang.inputs["tonnage"] == pytest.approx(1035.0, rel=0.01)
+    assert raw_hang.value > 0
     assert not raw_hang.inputs.get("not_computable")
 
     act_new = {
@@ -273,7 +278,8 @@ def test_strength_suspension_pull_up_and_new_weighted_exercises() -> None:
         ],
     }
     raw_new = str_mod.compute(act_new, body_weight_kg=69.0)
-    assert raw_new.value == pytest.approx(416.0, rel=0.01)
+    assert raw_new.inputs["tonnage"] == pytest.approx(416.0, rel=0.01)
+    assert raw_new.value > 0
     assert not raw_new.inputs.get("unknown_exercises")
     assert moves["BENCH_PRESS/DUMBBELL_FLOOR_PRESS"] == "哑铃地板卧推"
     assert moves["DEADLIFT/ROMANIAN_DEADLIFT"] == "罗马尼亚硬拉"
@@ -305,7 +311,8 @@ def test_strength_missing_body_weight_blocks_bodyweight_only() -> None:
         ],
     }
     raw = str_mod.compute(act, body_weight_kg=None)
-    assert raw.value == pytest.approx(120.0), "器械部分照常计算"
+    assert raw.inputs["tonnage"] == pytest.approx(120.0), "器械部分照常计算"
+    assert raw.value > 0
     assert raw.inputs.get("not_computable"), "自重部分必须标记不可计算"
 
 

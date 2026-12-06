@@ -89,13 +89,19 @@ class StandardScore:
 
 @dataclass(frozen=True, slots=True)
 class DailyLoad:
-    """某日的负荷：类型日累计 + 每日统一总负荷。"""
+    """某日的负荷：类型日累计 + 每日统一总负荷（v4.0 扩展双模态明细）。"""
 
     date: dt.date
     by_sport: dict[str, float]                  # 类型日累计（未取整分值之和，可超 100）
     total: float                                # 各类型日累计之和，可超 100
     contributions: tuple[StandardScore, ...] = ()
     not_computable: tuple[StandardScore, ...] = ()
+    load_model_version: str = "v3"
+    hrss_load: float | None = None
+    iwvl_load: float | None = None
+    effective_hard_sets: dict[str, float] = field(default_factory=dict)
+    aerobic_efficiency: float | None = None
+    decoupling_pct: float | None = None
 
     @property
     def unverified_sports(self) -> dict[str, str]:
@@ -114,6 +120,12 @@ class DailyLoad:
             "activities": [c.to_dict() for c in self.contributions],
             "not_computable": [c.to_dict() for c in self.not_computable],
             "unverified_sports": self.unverified_sports,
+            "load_model_version": self.load_model_version,
+            "hrss_load": self.hrss_load,
+            "iwvl_load": self.iwvl_load,
+            "effective_hard_sets": self.effective_hard_sets,
+            "aerobic_efficiency": self.aerobic_efficiency,
+            "decoupling_pct": self.decoupling_pct,
         }
 
 

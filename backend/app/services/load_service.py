@@ -12,18 +12,47 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
+from app.db.models import GarminActivityRecordRow
 from app.domain import load as load_domain
 from app.domain.algo_version import algo_versions
 from app.domain.load import acwr_for, compute_day, hr_mod
 from app.domain.load.standardize import DEFAULT_REFERENCE, REFERENCE_LOAD
+from app.domain.training_profile import effective_lthr_bpm
 from app.schemas.domain import StandardDaily
 from app.storage import raw_store
-from app.storage.activity_source import load_laps
+from app.storage.activity_source import load_fit_messages, load_laps
+from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_range
 
 SERIES_WARMUP_DAYS = 56
+
+
+def _load_records_for_activity(
+    raw_root: Path, aid: str, session: Session | None
+) -> list[dict[str, Any]]:
+    if session is not None:
+        rows = session.exec(
+            select(GarminActivityRecordRow)
+            .where(GarminActivityRecordRow.activity_id == aid)
+            .order_by(GarminActivityRecordRow.seq)
+        ).all()
+        if rows:
+            return [
+                {
+                    "t": r.t,
+                    "hr": r.hr,
+                    "speed": r.speed,
+                    "power": r.power,
+                    "cadence": r.cadence,
+                    "altitude": r.altitude,
+                    "distance": r.distance,
+                }
+                for r in rows
+            ]
+    fit = load_fit_messages(raw_root, aid, {"record"})
+    return fit.by_type.get("record", [])
 
 
 def standardize_day_activities(
@@ -33,8 +62,11 @@ def standardize_day_activities(
     *,
     body_weight_kg: float | None = None,
     raw_activities: list[dict[str, Any]] | None = None,
+    session: Session | None = None,
+    settings: Any = None,
+    e1rm_map: dict[str, float] | None = None,
 ) -> load_domain.DailyLoad:
-    """从本地 Garmin raw + FIT laps 计算当日负荷（不触网）。"""
+    """从本地 Garmin raw + 逐秒 FIT 记录计算当日负荷（不触网）。"""
     raw = (
         raw_activities
         if raw_activities is not None
@@ -42,19 +74,44 @@ def standardize_day_activities(
     )
     if not isinstance(raw, list) or not raw:
         return load_domain.aggregate.aggregate([], day)
-    laps_by_activity = {
-        str(act.get("activityId")): load_laps(raw_root, str(act.get("activityId")))
-        for act in raw
-        if act.get("activityId") is not None
-    }
+
+    laps_by_activity: dict[str, list[dict[str, Any]]] = {}
+    records_by_activity: dict[str, list[dict[str, Any]]] = {}
+    for act in raw:
+        if act.get("activityId") is None:
+            continue
+        aid = str(act.get("activityId"))
+        laps_by_activity[aid] = load_laps(raw_root, aid)
+        recs = _load_records_for_activity(raw_root, aid, session)
+        if recs:
+            records_by_activity[aid] = recs
+
+    max_hr = load_domain.hr_mod.MAX_HR
+    rest_hr = load_domain.hr_mod.REST_HR_BASELINE
+    lthr_bpm: int | None = None
+    lt_pace: float | None = None
+    sex = "male"
+    if session is not None and settings is not None:
+        prof = effective_training_profile(session, settings)
+        max_hr = prof.max_hr
+        rest_hr = prof.rest_hr
+        lthr_bpm = effective_lthr_bpm(prof)
+        lt_pace = prof.lt_pace_sec_per_km
+        sex = prof.sex
+
     weight = body_weight_kg if body_weight_kg is not None else (sd.weight_kg if sd else None)
     return compute_day(
         raw,
         day,
-        max_hr=load_domain.hr_mod.MAX_HR,
-        rest_hr=load_domain.hr_mod.REST_HR_BASELINE,
+        max_hr=max_hr,
+        rest_hr=rest_hr,
         body_weight_kg=weight,
         laps_by_activity=laps_by_activity,
+        records_by_activity=records_by_activity,
+        lthr_bpm=lthr_bpm,
+        lt_pace_sec_per_km=lt_pace,
+        sex=sex,
+        e1rm_map=e1rm_map,
     )
 
 

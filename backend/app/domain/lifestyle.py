@@ -1,18 +1,20 @@
-"""生活日志（Garmin lifestyle_logging）解析、睡眠/血氧风险提示与周汇总（纯计算、无 IO）。
+"""生活日志（Garmin lifestyle_logging）解析、睡眠/血氧/周均体重温和提示与周汇总（纯计算、无 IO）。
 
-日期对齐口径（基于 481 天本地 raw 数据实测）：
-- ``lifestyle_logging/{D-1}.json`` 记录的是前一日白天/睡前行为（饮酒、睡前艾司唑仑剂量、夜班）；
-- ``D`` 日早间日报对应前一夜睡眠/HRV/SpO2，因此前晚（``D-1``）的饮酒与艾司唑仑直接影响 ``D`` 日
-  （即饮酒 Day+1 恢复暴跌、酒+0.5mg 艾司唑仑夜间最低 SpO2 < 80% 风险）；
-- 本模块只负责确定性提取与温和风险提示，不作医学诊断或自行调药建议。
+日期对齐口径（基于本地 raw 数据实测）：
+- ``lifestyle_logging/{D-1}.json`` 记录前一日白天/睡前行为（饮酒、夜班、重餐等）；
+- ``D`` 日早间日报对应前一夜睡眠/HRV/SpO2，因此前晚（``D-1``）的饮酒直接影响 ``D`` 日恢复；
+- 周均体重变动四档预警（``info`` / ``warn``）仅作温和生理与营养提醒，绝不自动降级或锁死训练计划。
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import math
+from collections.abc import Sequence
 from typing import Any
 
 from app.domain import rule_registry as rr
+from app.domain.recovery_templates import RECOVERY_TEMPLATES_BY_LEVEL
 
 _BEVERAGE_ZH = {
     "BEER": "啤酒",
@@ -91,7 +93,6 @@ def parse_lifestyle_raw(raw: dict[str, Any] | None, on_date: dt.date) -> dict[st
     alcohol = False
     alcohol_units = 0
     alcohol_label: str | None = None
-    estazolam_units = 0
     night_shift = False
     heavy_meals = False
     late_meals = False
@@ -112,13 +113,6 @@ def parse_lifestyle_raw(raw: dict[str, Any] | None, on_date: dt.date) -> dict[st
         if bid == 1 or name == "Alcohol":
             alcohol = True
             alcohol_units, alcohol_label = _format_alcohol_label(details)
-        elif bid in (3776, 9916) or "艾司唑仑" in name or "安眠药" in name:
-            amt = sum(
-                max(0, _int_or_none(d.get("amount")) or 0)
-                for d in details
-                if isinstance(d, dict)
-            )
-            estazolam_units += amt if amt > 0 else 1
         elif bid == 3721 or name == "夜班":
             night_shift = True
         elif bid == 5 or name == "Heavy Meals":
@@ -126,29 +120,142 @@ def parse_lifestyle_raw(raw: dict[str, Any] | None, on_date: dt.date) -> dict[st
         elif bid == 6 or name == "Late Meals":
             late_meals = True
 
-    estazolam_mg = round(estazolam_units * rr.ESTAZOLAM_UNIT_MG, 2)
-    if estazolam_mg <= 0:
-        estazolam_tier = "none"
-    elif abs(estazolam_mg - 0.25) < 1e-6:
-        estazolam_tier = "0.25mg"
-    elif abs(estazolam_mg - 0.5) < 1e-6:
-        estazolam_tier = "0.5mg"
-    else:
-        estazolam_tier = f"{estazolam_mg:g}mg"
-
     return {
         "date": on_date.isoformat(),
         "has_log": has_log,
         "alcohol": alcohol,
         "alcohol_units": alcohol_units,
         "alcohol_label": alcohol_label,
-        "estazolam_units": estazolam_units,
-        "estazolam_mg": estazolam_mg,
-        "estazolam_tier": estazolam_tier,
         "night_shift": night_shift,
         "heavy_meals": heavy_meals,
         "late_meals": late_meals,
     }
+
+
+def _clean_weights(values: Sequence[float | None]) -> list[float]:
+    out: list[float] = []
+    for v in values:
+        if v is None or isinstance(v, bool):
+            continue
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(f) and 25.0 <= f <= 250.0:
+            out.append(f)
+    return out
+
+
+def evaluate_weekly_weight_alerts(
+    cur_weights: Sequence[float | None],
+    prev_weights: Sequence[float | None],
+    *,
+    window_label: str = "近7日",
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """周均体重变动四档温和预警（双窗均须 >= 3 天有效称重，互斥触发，绝不锁课）。"""
+    cur = _clean_weights(cur_weights)
+    prev = _clean_weights(prev_weights)
+    min_days = rr.WEIGHT_WEEKLY_MIN_DAYS
+    if len(cur) < min_days or len(prev) < min_days:
+        return (
+            {
+                "comparable": False,
+                "cur_days": len(cur),
+                "prev_days": len(prev),
+                "cur_avg_kg": round(sum(cur) / len(cur), 2) if cur else None,
+                "prev_avg_kg": round(sum(prev) / len(prev), 2) if prev else None,
+                "delta_kg": None,
+                "alert_code": None,
+                "alert_level": None,
+            },
+            [],
+        )
+
+    cur_avg = round(sum(cur) / len(cur), 2)
+    prev_avg = round(sum(prev) / len(prev), 2)
+    delta = round(cur_avg - prev_avg, 2)
+
+    alerts: list[dict[str, str]] = []
+    alert_code: str | None = None
+    alert_level: str | None = None
+
+    if delta < -rr.WEIGHT_WEEKLY_WARN_DELTA_KG:
+        alert_code = "weight_weekly_drop_gt_1kg"
+        alert_level = "warn"
+        alerts.append(
+            {
+                "code": alert_code,
+                "level": alert_level,
+                "title": f"{window_label}周均体重快速下降（{delta:+.2f} kg）",
+                "message": (
+                    f"{window_label}均重 {cur_avg:.1f} kg"
+                    f"（前7日 {prev_avg:.1f} kg，变化 {delta:+.2f} kg）。"
+                    "下降超过 1.0 kg 提示可能超出安全减脂赤字并伴随瘦体重流失、"
+                    "基础代谢下滑（可达基线 82%）或隐性脱水疲劳；温情建议："
+                    "适度回调饮食缺口，守住 1.6–2.0 g/kg/d 优质蛋白并留意晨脉"
+                    "（本提示不锁死课表）。"
+                ),
+            }
+        )
+    elif delta < -rr.WEIGHT_WEEKLY_INFO_DELTA_KG:
+        alert_code = "weight_weekly_drop_gt_05kg"
+        alert_level = "info"
+        alerts.append(
+            {
+                "code": alert_code,
+                "level": alert_level,
+                "title": f"{window_label}周均体重温和下降（{delta:+.2f} kg）",
+                "message": (
+                    f"{window_label}均重 {cur_avg:.1f} kg"
+                    f"（前7日 {prev_avg:.1f} kg，变化 {delta:+.2f} kg）。"
+                    "减脂节奏理想，建议继续保持 1.6–2.0 g/kg/d 蛋白摄入与规律抗阻以保护肌肉量。"
+                ),
+            }
+        )
+    elif delta > rr.WEIGHT_WEEKLY_WARN_DELTA_KG:
+        alert_code = "weight_weekly_gain_gt_1kg"
+        alert_level = "warn"
+        alerts.append(
+            {
+                "code": alert_code,
+                "level": alert_level,
+                "title": f"{window_label}周均体重上升超 1.0 kg（{delta:+.2f} kg）",
+                "message": (
+                    f"{window_label}均重 {cur_avg:.1f} kg"
+                    f"（前7日 {prev_avg:.1f} kg，变化 {delta:+.2f} kg）。"
+                    "建议温和回溯近期总热量、高钠/宵夜聚餐水钠滞留、酒精效应"
+                    "或作息波动，配合大肌群抗阻与 Z2 有氧平稳调节。"
+                ),
+            }
+        )
+    elif delta > rr.WEIGHT_WEEKLY_INFO_DELTA_KG:
+        alert_code = "weight_weekly_gain_gt_05kg"
+        alert_level = "info"
+        alerts.append(
+            {
+                "code": alert_code,
+                "level": alert_level,
+                "title": f"{window_label}周均体重轻微上浮（{delta:+.2f} kg）",
+                "message": (
+                    f"{window_label}均重 {cur_avg:.1f} kg"
+                    f"（前7日 {prev_avg:.1f} kg，变化 {delta:+.2f} kg）。"
+                    "优先排查高碳水/高钠日水钠滞留、重力量后微修复充水或睡眠不足"
+                    "皮质醇涨浮，均衡正餐并观察下周走势。"
+                ),
+            }
+        )
+
+    summary = {
+        "comparable": True,
+        "cur_days": len(cur),
+        "prev_days": len(prev),
+        "cur_avg_kg": cur_avg,
+        "prev_avg_kg": prev_avg,
+        "delta_kg": delta,
+        "alert_code": alert_code,
+        "alert_level": alert_level,
+    }
+    return summary, alerts
 
 
 def build_daily_lifestyle_summary(
@@ -162,16 +269,15 @@ def build_daily_lifestyle_summary(
     sleep_score: int | None = None,
     hrv_last_night_avg: float | None = None,
     body_battery_morning: int | None = None,
+    cur_week_weights: Sequence[float | None] = (),
+    prev_week_weights: Sequence[float | None] = (),
 ) -> dict[str, Any]:
     """组装日报消费的生活日志摘要与温和风险提示（``day`` 为日报日期，前晚为 ``day-1``）。"""
     alcohol_prev = bool(prev_log.get("alcohol"))
     alcohol_label = prev_log.get("alcohol_label") if alcohol_prev else None
-    est_mg = float(prev_log.get("estazolam_mg") or 0.0)
-    est_tier = str(prev_log.get("estazolam_tier") or "none")
     night_prev = bool(prev_log.get("night_shift")) or bool(week_night_shift_prev)
     night_today = bool(today_log.get("night_shift")) or bool(week_night_shift_today)
     spo2_low = spo2_lowest is not None and spo2_lowest < rr.SPO2_LOW_THRESHOLD
-    combo_05 = alcohol_prev and est_mg >= rr.ESTAZOLAM_HIGH_DOSE_MG - 1e-6
 
     alcohol_note: str | None = None
     if alcohol_prev:
@@ -185,65 +291,53 @@ def build_daily_lifestyle_summary(
         tail = f"（今日 {' · '.join(metrics_parts)}）" if metrics_parts else ""
         alcohol_note = (
             f"饮酒 Day+1 恢复窗口：昨夜记录{alcohol_label or '饮酒'}，"
-            f"饮酒后次日易出现睡眠评分、HRV 与晨起电量急性暴跌{tail}，今日宜保守减量或休息。"
+            f"饮酒会破坏深睡/REM 与糖原再合成{tail}，今日禁止进阶加量，宜保守减量或休息。"
         )
 
     alerts: list[dict[str, str]] = []
-    if combo_05 and spo2_low:
+    if alcohol_prev:
         alerts.append(
             {
-                "code": "alcohol_estazolam_05_spo2_below_80",
-                "level": "warn",
-                "title": "夜间低血氧温和警示（饮酒 + 0.5mg 艾司唑仑）",
-                "message": (
-                    f"昨夜同时记录了{alcohol_label or '饮酒'}与 {est_tier} 艾司唑仑，"
-                    f"且昨夜最低血氧跌至 {spo2_lowest}%（低于 {rr.SPO2_LOW_THRESHOLD}%）。"
-                    "历史数据提示「饮酒 + 0.5mg 艾司唑仑」叠加夜"
-                    "最低血氧 <80% 风险明显升高（约 31.2%）。"
-                    "温和建议：饮酒当晚尽量避免叠加艾司唑仑，注意睡姿与气道通畅；"
-                    "用药剂量调整或减停请遵循专科医生指导，切勿自行骤停。"
-                ),
+                "code": "alcohol_day_plus_1",
+                "level": "info",
+                "title": "饮酒次日恢复观察",
+                "message": alcohol_note or "昨夜有饮酒记录，今日暂停进阶加量并优先补水恢复。",
             }
         )
-    elif combo_05:
-        spo2_txt = f"（昨夜最低血氧 {spo2_lowest}%）" if spo2_lowest is not None else ""
-        alerts.append(
-            {
-                "code": "alcohol_estazolam_05_hypoxia_risk",
-                "level": "warn",
-                "title": "饮酒 + 0.5mg 艾司唑仑叠加温和提示",
-                "message": (
-                    f"昨夜同时记录了{alcohol_label or '饮酒'}与 {est_tier} 艾司唑仑{spo2_txt}。"
-                    "该组合在历史记录中有较高概率引发夜间最低血氧跌破 80%"
-                    "（气道抑制/打鼾低通气叠加）。"
-                    "温和建议：应酬饮酒当晚尽量错开艾司唑仑；用药调整请先咨询专科医生，勿自行骤停。"
-                ),
-            }
-        )
-    elif spo2_low:
+    if spo2_low:
         alerts.append(
             {
                 "code": "spo2_below_80",
-                "level": "info",
+                "level": "warn",
                 "title": "夜间最低血氧偏低提示",
                 "message": (
                     f"昨夜最低血氧 {spo2_lowest}%（<{rr.SPO2_LOW_THRESHOLD}%），"
-                    "建议关注鼻腔通畅与睡姿（侧卧优先），如持续偏低建议睡眠呼吸筛查。"
+                    "今日已触发保守护栏（封顶 Z2 / 35 min）；建议侧卧睡姿并保持鼻腔"
+                    "气道通畅，如持续偏低建议睡眠呼吸筛查。"
                 ),
             }
         )
+
+    weight_summary, weight_alerts = evaluate_weekly_weight_alerts(
+        cur_week_weights, prev_week_weights, window_label="近7日"
+    )
+    alerts.extend(weight_alerts)
 
     tags: list[str] = []
     if alcohol_prev:
         tags.append(f"昨夜{alcohol_label or '饮酒'}（Day+1）")
-    if est_mg > 0:
-        tags.append(f"艾司唑仑 {est_tier}")
     if night_prev:
         tags.append("下夜班次日")
     if night_today:
         tags.append("今日夜班")
     if spo2_lowest is not None:
         tags.append(f"最低血氧 {spo2_lowest}%")
+    if weight_summary.get("comparable") and weight_summary.get("delta_kg") is not None:
+        tags.append(f"周均体重 {weight_summary['delta_kg']:+.2f}kg")
+
+    non_pharm_pack: list[str] = []
+    if (sleep_score is not None and sleep_score < rr.SLEEP_SCORE_LOW) or spo2_low or alcohol_prev:
+        non_pharm_pack = list(RECOVERY_TEMPLATES_BY_LEVEL["SLEEP_NON_PHARM"]["steps"])
 
     return {
         "date": day.isoformat(),
@@ -254,15 +348,14 @@ def build_daily_lifestyle_summary(
         "alcohol_prev_units": int(prev_log.get("alcohol_units") or 0),
         "alcohol_day_plus_1_crash": alcohol_prev,
         "alcohol_day_plus_1_note": alcohol_note,
-        "estazolam_prev_mg": est_mg,
-        "estazolam_prev_tier": est_tier,
         "night_shift_prev": night_prev,
         "night_shift_today": night_today,
         "heavy_meals_prev": bool(prev_log.get("heavy_meals")),
         "late_meals_prev": bool(prev_log.get("late_meals")),
         "spo2_lowest": spo2_lowest,
         "spo2_below_80": spo2_low,
-        "alcohol_estazolam_05_combo": combo_05,
+        "weight_weekly": weight_summary,
+        "non_pharm_sleep_tips": non_pharm_pack,
         "gentle_alerts": alerts,
         "tags": tags,
         "sleep_score": sleep_score,
@@ -271,8 +364,13 @@ def build_daily_lifestyle_summary(
     }
 
 
-def aggregate_weekly_lifestyle(daily_summaries: list[dict[str, Any]]) -> dict[str, Any]:
-    """汇总一周 7 天的生活日志、饮酒 Day+1 暴跌均值、艾司唑仑剂量分布与血氧风险。"""
+def aggregate_weekly_lifestyle(
+    daily_summaries: list[dict[str, Any]],
+    *,
+    cur_week_weights: Sequence[float | None] = (),
+    prev_week_weights: Sequence[float | None] = (),
+) -> dict[str, Any]:
+    """汇总一周 7 天的生活日志、饮酒 Day+1 均值、血氧低值与周均体重四档预警。"""
     alcohol_dates = [d["date"] for d in daily_summaries if d.get("alcohol_prev")]
     alc_scores = [
         float(d["sleep_score"])
@@ -284,13 +382,6 @@ def aggregate_weekly_lifestyle(daily_summaries: list[dict[str, Any]]) -> dict[st
         for d in daily_summaries
         if d.get("alcohol_prev") and d.get("hrv_last_night_avg") is not None
     ]
-
-    est_025_days = sum(1 for d in daily_summaries if d.get("estazolam_prev_tier") == "0.25mg")
-    est_050_days = sum(
-        1
-        for d in daily_summaries
-        if float(d.get("estazolam_prev_mg") or 0.0) >= rr.ESTAZOLAM_HIGH_DOSE_MG - 1e-6
-    )
 
     night_dates = sorted(
         {
@@ -309,53 +400,36 @@ def aggregate_weekly_lifestyle(daily_summaries: list[dict[str, Any]]) -> dict[st
         if d.get("spo2_lowest") is not None
     ]
     spo2_lt80_dates = [d["date"] for d in daily_summaries if d.get("spo2_below_80")]
-    combo_dates = [d["date"] for d in daily_summaries if d.get("alcohol_estazolam_05_combo")]
-    combo_lt80_dates = [
-        d["date"]
-        for d in daily_summaries
-        if d.get("alcohol_estazolam_05_combo") and d.get("spo2_below_80")
-    ]
 
     gentle_alerts: list[dict[str, str]] = []
-    if combo_lt80_dates:
-        joined = ", ".join(combo_lt80_dates)
+    if spo2_lt80_dates:
+        joined = ", ".join(spo2_lt80_dates)
         gentle_alerts.append(
             {
-                "code": "weekly_alcohol_estazolam_05_spo2_below_80",
+                "code": "weekly_spo2_below_80",
                 "level": "warn",
-                "title": "本周出现「饮酒 + 0.5mg 艾司唑仑」伴夜间最低血氧 < 80%",
+                "title": "本周出现夜间最低血氧 < 80%",
                 "message": (
-                    f"本周共有 {len(combo_lt80_dates)} 晚（{joined}）在饮酒并服用 "
-                    "0.5mg 艾司唑仑后出现夜间最低血氧跌破 80%。"
-                    "建议饮酒当晚尽量避免叠加 0.5mg 艾司唑仑，用药减停请在专科医生指导下进行。"
+                    f"本周共有 {len(spo2_lt80_dates)} 晚（{joined}）夜间最低血氧跌破 80%。"
+                    "建议优先侧卧睡姿并保持气道通畅，持续异常建议进一步睡眠呼吸筛查。"
                 ),
             }
         )
-    elif combo_dates:
-        joined = ", ".join(combo_dates)
-        gentle_alerts.append(
-            {
-                "code": "weekly_alcohol_estazolam_05_combo",
-                "level": "warn",
-                "title": "本周出现「饮酒 + 0.5mg 艾司唑仑」叠加夜",
-                "message": (
-                    f"本周共有 {len(combo_dates)} 晚（{joined}）存在饮酒叠加 0.5mg 艾司唑仑。"
-                    "该组合显著升高夜间最低血氧跌破 80% 风险，建议后续尽量错开；药物调整请遵医嘱。"
-                ),
-            }
-        )
+
+    weight_summary, weight_alerts = evaluate_weekly_weight_alerts(
+        cur_week_weights, prev_week_weights, window_label="本周"
+    )
+    gentle_alerts.extend(weight_alerts)
 
     compact_days = [
         {
             "date": d["date"],
             "alcohol_prev": bool(d.get("alcohol_prev")),
             "alcohol_prev_label": d.get("alcohol_prev_label"),
-            "estazolam_prev_tier": d.get("estazolam_prev_tier") or "none",
             "night_shift_prev": bool(d.get("night_shift_prev")),
             "night_shift_today": bool(d.get("night_shift_today")),
             "spo2_lowest": d.get("spo2_lowest"),
             "spo2_below_80": bool(d.get("spo2_below_80")),
-            "alcohol_estazolam_05_combo": bool(d.get("alcohol_estazolam_05_combo")),
         }
         for d in daily_summaries
     ]
@@ -369,15 +443,12 @@ def aggregate_weekly_lifestyle(daily_summaries: list[dict[str, Any]]) -> dict[st
         "alcohol_day_plus_1_avg_hrv": (
             round(sum(alc_hrvs) / len(alc_hrvs), 1) if alc_hrvs else None
         ),
-        "estazolam_025_days": est_025_days,
-        "estazolam_050_days": est_050_days,
         "night_shift_days_count": len(night_dates),
         "night_shift_dates": night_dates,
         "spo2_below_80_days": len(spo2_lt80_dates),
         "spo2_below_80_dates": spo2_lt80_dates,
         "min_spo2": min(spo2_vals) if spo2_vals else None,
-        "combo_alcohol_estazolam_050_days": len(combo_dates),
-        "combo_with_spo2_below_80_days": len(combo_lt80_dates),
+        "weight_weekly": weight_summary,
         "gentle_alerts": gentle_alerts,
         "days": compact_days,
     }

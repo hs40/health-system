@@ -130,6 +130,11 @@
     "SHOULDER_PRESS/DUMBBELL_SHOULDER_PRESS": "哑铃肩推",
     "SHOULDER_PRESS/ARNOLD_PRESS": "阿诺德推举",
     "PULL_UP/PULL_UP": "引体向上",
+    "PULL_UP/SCAPULAR_PULL_UP": "肩胛引体向上",
+    "PULL_UP/NEGATIVE_PULL_UP": "慢离心引体向上",
+    "PULL_UP/BAND_ASSISTED_PULL_UP": "弹力带辅助引体向上",
+    "CORE/PALLOF_PRESS": "帕洛夫抗旋转推举",
+    "PLANK/BIRD_DOG": "平板鸟狗式",
     "PULL_UP/": "引体向上",
     "RUN_INDOOR/": "室内跑步"
   }

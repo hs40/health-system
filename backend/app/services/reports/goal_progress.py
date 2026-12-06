@@ -1,181 +1,228 @@
-"""四项长期目标进展（日报/周报/月报共用口径）。
+"""五项长期实测目标进展（v4.0 日报/周报/月报共用口径）。
 
-从原 ``report_service.py`` 拆出（①，2026-10-26），行为不变。
+严格实测原则（蓝图 §2.3 / §4.4 / §6）：
+- **绝不读取** ``TrainingSessionRow``（计划草稿）；
+- 五项目标与 ``season_policy`` 保持一致：
+  1. ``cardio``          心肺耐力   实测跑力 EF（无室外跑时回退区间平均静息心率 RHR）；
+  2. ``fatLossMuscle``   减脂塑形   实测体重均值 + 周变化率；
+  3. ``flexibility``     柔韧度     实测体前屈/踝背屈基准测试或实际拉伸/瑜伽活动次数；
+  4. ``muscleEndurance`` 肌肉耐力   实测肌耐力基准分或实测有效硬组数（17 肌群累计）；
+  5. ``maxStrength``     最大力量   实测复合动作 e1RM（无 e1RM 时用实测力量 IWVL）。
+- 基线 = 紧邻的前一个等长区间；无该区间数据时 baseline/delta 为 None，不编造 0。
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
+from typing import Any
 
 from sqlmodel import Session, select
 
-from app.db.models import (
-    TrainingSessionRow,
-)
-from app.schemas.domain import (
-    StandardDaily,
-)
+from app.db.models import ExerciseE1rmHistoryRow, FitnessBenchmarkRow, TrainingLoadRow
+from app.domain.season_policy import get_season_policy, season_weights_for
+from app.schemas.domain import StandardDaily
 from app.storage.standard_store import load_standard_range
 
-# ============================================================
-# 四项长期目标进展（2026-10-22 需求：日报/周报/月报都要展示）
-# ============================================================
-# 口径声明（前端会原样展示，不得含糊）：
-# - cardio       心肺功能   实测：区间平均静息心率（越低越好）→ 目标方向 down
-# - fatLoss      减脂减重   实测：区间平均体重（kg）→ down
-# - muscleEndurance 肌肉耐力 实测：Z2–Z3 总时长（分钟）→ up
-# - maxStrength  最大力量   实测：力量训练总容量 = Σ 组数×次数×负荷（kg）→ up
-# 基线 = 紧邻的前一个等长区间（周报取上一周，月报取上一月）；
-# 无该区间数据时 baseline/delta 为 None —— 不编造、不以 0 代替缺失。
-GOAL_SPEC: dict[str, dict] = {
+GOAL_SPEC: dict[str, dict[str, Any]] = {
     "cardio": {
         "label": "心肺功能",
-        "unit": "bpm",
-        "direction": "down",
-        "hint": "区间平均静息心率，越低代表心肺基础越好",
+        "unit": "EF",
+        "direction": "up",
+        "hint": "优先采用实测跑步效率系数 EF；无室外跑时回退区间平均静息心率",
     },
-    "fatLoss": {
-        "label": "减脂减重",
+    "fatLossMuscle": {
+        "label": "减脂增肌",
         "unit": "kg",
         "direction": "down",
-        "hint": "区间平均体重",
+        "hint": "区间平均体重（配合体脂/力量有效硬组数评估体成分）",
+    },
+    "flexibility": {
+        "label": "柔韧度",
+        "unit": "cm",
+        "direction": "up",
+        "hint": "坐位体前屈/踝背屈实测值（或实测柔韧拉伸训练次数）",
     },
     "muscleEndurance": {
         "label": "肌肉耐力",
-        "unit": "min",
+        "unit": "sets",
         "direction": "up",
-        "hint": "Z2–Z3 训练总时长",
+        "hint": "肌耐力测试分或实测 17 肌群有效硬组数（>=60% 1RM / >=12次）",
     },
     "maxStrength": {
         "label": "最大力量",
         "unit": "kg",
         "direction": "up",
-        "hint": "力量训练总容量（组×次×重量）",
+        "hint": "实测复合动作 e1RM（r_eff <= 10）；无满足条件组次时取实测力量 IWVL",
     },
 }
 
 
-def _zone_number(value: object) -> int | None:
-    """``hr_zone`` 归一化：兼容 ``1``~``5`` 的数字与 ``"Z1"``~``"Z5"``，脏值/越界 → None。
+def _loads_by_date(
+    session: Session, start: dt.date, end: dt.date
+) -> dict[dt.date, TrainingLoadRow]:
+    rows = session.exec(
+        select(TrainingLoadRow)
+        .where(TrainingLoadRow.date >= start, TrainingLoadRow.date <= end)
+    ).all()
+    return {r.date: r for r in rows}
 
-    契约上 ``main[].hr_zone`` 是数字 1-5（``plan_service`` 的 LLM prompt）；
-    但 P1 恢复日模板历史上误把 ``RECOVERY_TEMPLATE_ZONE``（``"Z1"``）写进该字段。
-    两种格式都必须能读，且任何脏值都不得让日报生成崩掉（2026-11-09 故障）。
-    """
-    if isinstance(value, bool) or value is None:
-        return None
-    s = str(value).strip().upper()
-    if s.startswith("Z"):
-        s = s[1:]
+
+def _benchmarks_in_range(
+    session: Session, start: dt.date, end: dt.date
+) -> list[FitnessBenchmarkRow]:
+    return list(
+        session.exec(
+            select(FitnessBenchmarkRow)
+            .where(
+                FitnessBenchmarkRow.test_date >= start,
+                FitnessBenchmarkRow.test_date <= end,
+            )
+            .order_by(FitnessBenchmarkRow.test_date.desc())  # type: ignore[attr-defined]
+        ).all()
+    )
+
+
+def _e1rms_in_range(
+    session: Session, start: dt.date, end: dt.date
+) -> list[ExerciseE1rmHistoryRow]:
+    return list(
+        session.exec(
+            select(ExerciseE1rmHistoryRow)
+            .where(
+                ExerciseE1rmHistoryRow.date >= start,
+                ExerciseE1rmHistoryRow.date <= end,
+            )
+        ).all()
+    )
+
+
+def _effective_sets_total(row: TrainingLoadRow) -> float:
+    raw = row.effective_hard_sets_json
+    if not raw:
+        return 0.0
     try:
-        n = int(float(s))
-    except (ValueError, OverflowError):
-        return None
-    return n if 1 <= n <= 5 else None
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return 0.0
+    if not isinstance(parsed, dict):
+        return 0.0
+    return float(sum(float(v or 0.0) for v in parsed.values()))
 
 
-def _zone_minutes_by_date(
-    session: Session, start: dt.date | None = None, end: dt.date | None = None
-) -> dict[dt.date, dict[str, int]]:
-    """从训练会话的处方步骤里累计各心率区间分钟数（无区间 → 不计入）。
-
-    ``start``/``end`` 限定扫描窗口（① 性能：避免每份日报全表扫描 TrainingSessionRow）。
-    """
-
-    stmt = select(TrainingSessionRow)
-    if start is not None:
-        stmt = stmt.where(TrainingSessionRow.date >= start)
-    if end is not None:
-        stmt = stmt.where(TrainingSessionRow.date <= end)
-    out: dict[dt.date, dict[str, int]] = {}
-    rows = session.exec(stmt).all()
-    for r in rows:
-        payload = r.payload or {}
-        bucket = out.setdefault(r.date, {})
-        for phase in ("warmup", "main", "cooldown"):
-            for step in payload.get(phase) or []:
-                zone = step.get("hr_zone")
-                if zone is None:
-                    continue
-                sec = step.get("duration_sec") or 0
-                try:
-                    minutes = int(round(float(sec) / 60))
-                except (TypeError, ValueError):
-                    continue
-                zone_num = _zone_number(zone)
-                if zone_num is None:
-                    continue
-                key = f"Z{zone_num}"
-                bucket[key] = bucket.get(key, 0) + minutes
-    return out
+def _flexibility_activity_count(row: TrainingLoadRow) -> float:
+    by_sport = row.by_sport or {}
+    cnt = 0.0
+    for k in by_sport:
+        kl = str(k).lower()
+        if any(tok in kl for tok in ("yoga", "mobility", "flexibility", "stretch", "pilates")):
+            cnt += 1.0
+    return cnt
 
 
-def _strength_volume_by_date(
-    session: Session, start: dt.date | None = None, end: dt.date | None = None
-) -> dict[dt.date, float]:
-    """力量训练容量：Σ sets×reps×load_kg（无负荷的体重动作按 0 计入次数但不计容量）。
-
-    ``start``/``end`` 限定扫描窗口（① 性能，同 ``_zone_minutes_by_date``）。
-    """
-
-    stmt = select(TrainingSessionRow)
-    if start is not None:
-        stmt = stmt.where(TrainingSessionRow.date >= start)
-    if end is not None:
-        stmt = stmt.where(TrainingSessionRow.date <= end)
-    out: dict[dt.date, float] = {}
-    rows = session.exec(stmt).all()
-    for r in rows:
-        payload = r.payload or {}
-        total = 0.0
-        for item in payload.get("strength") or []:
-            sets = item.get("sets") or 0
-            reps = item.get("reps") or 0
-            load = item.get("load_kg")
-            if load is None:
-                continue
-            total += float(sets) * float(reps) * float(load)
-        if total > 0:
-            out[r.date] = out.get(r.date, 0.0) + total
-    return out
-
-
-def _goal_value(
+def _measure_window(
     key: str,
     dailies: list[StandardDaily],
-    zone_minutes: dict[dt.date, dict[str, int]],
-    strength_volume: dict[dt.date, float],
-) -> tuple[float | None, str]:
-    """返回 (值, 来源)；来源 insufficient 表示无数据，值为 None。"""
+    loads: list[TrainingLoadRow],
+    benchmarks: list[FitnessBenchmarkRow],
+    e1rms: list[ExerciseE1rmHistoryRow],
+    *,
+    preferred_metric: str | None = None,
+) -> tuple[float | None, str, dict[str, Any]]:
+    """返回 ``(value, source, overrides)``；无实测数据时返回 ``(None, "insufficient", {})``。"""
     if key == "cardio":
-        vals = [float(d.resting_heart_rate) for d in dailies if d.resting_heart_rate is not None]
-        return (round(sum(vals) / len(vals), 1) if vals else None, "measured")
-    if key == "fatLoss":
-        vals = [float(d.weight_kg) for d in dailies if d.weight_kg is not None]
-        return (round(sum(vals) / len(vals), 1) if vals else None, "measured")
+        efs = [float(r.aerobic_efficiency) for r in loads if r.aerobic_efficiency is not None]
+        if preferred_metric != "rhr_bpm" and efs:
+            return round(sum(efs) / len(efs), 3), "measured", {
+                "unit": "EF",
+                "direction": "up",
+                "metric": "aerobic_efficiency",
+            }
+        rhrs = [float(d.resting_heart_rate) for d in dailies if d.resting_heart_rate is not None]
+        if preferred_metric != "aerobic_efficiency" and rhrs:
+            return round(sum(rhrs) / len(rhrs), 1), "measured", {
+                "unit": "bpm",
+                "direction": "down",
+                "metric": "rhr_bpm",
+            }
+        return None, "insufficient", {}
+
+    if key == "fatLossMuscle":
+        weights = [float(d.weight_kg) for d in dailies if d.weight_kg is not None]
+        if weights:
+            return round(sum(weights) / len(weights), 2), "measured", {
+                "unit": "kg",
+                "direction": "down",
+                "metric": "weight_kg",
+            }
+        return None, "insufficient", {}
+
+    if key == "flexibility":
+        flex_bm = [b for b in benchmarks if b.category == "flexibility"]
+        if preferred_metric != "mobility_sessions" and flex_bm:
+            b0 = flex_bm[0]
+            return round(float(b0.value), 1), "measured", {
+                "unit": b0.unit or "cm",
+                "direction": "up",
+                "metric": b0.metric_key,
+            }
+        mob_cnt = sum(_flexibility_activity_count(r) for r in loads)
+        if preferred_metric is None and mob_cnt > 0:
+            return float(int(mob_cnt)), "measured", {
+                "unit": "次",
+                "direction": "up",
+                "metric": "mobility_sessions",
+            }
+        if preferred_metric == "mobility_sessions" and mob_cnt > 0:
+            return float(int(mob_cnt)), "measured", {
+                "unit": "次",
+                "direction": "up",
+                "metric": "mobility_sessions",
+            }
+        return None, "insufficient", {}
+
     if key == "muscleEndurance":
-        dates = {d.date for d in dailies}
-        minutes = sum(
-            bucket.get("Z2", 0) + bucket.get("Z3", 0)
-            for day, bucket in zone_minutes.items()
-            if day in dates
-        )
-        return (float(minutes), "measured") if minutes > 0 else (None, "insufficient")
+        me_bm = [b for b in benchmarks if b.category == "muscular_endurance"]
+        if preferred_metric != "effective_hard_sets" and me_bm:
+            b0 = me_bm[0]
+            return round(float(b0.value), 1), "measured", {
+                "unit": b0.unit or "次",
+                "direction": "up",
+                "metric": b0.metric_key,
+            }
+        sets_sum = sum(_effective_sets_total(r) for r in loads)
+        if sets_sum > 0:
+            return round(sets_sum, 1), "measured", {
+                "unit": "sets",
+                "direction": "up",
+                "metric": "effective_hard_sets",
+            }
+        return None, "insufficient", {}
+
     if key == "maxStrength":
-        dates = {d.date for d in dailies}
-        total = sum(v for day, v in strength_volume.items() if day in dates)
-        return (round(total, 0), "measured") if total > 0 else (None, "insufficient")
-    return None, "insufficient"
+        if preferred_metric != "strength_iwvl" and e1rms:
+            peak = max(float(e.e1rm_kg) for e in e1rms)
+            return round(peak, 2), "measured", {
+                "unit": "kg",
+                "direction": "up",
+                "metric": "e1rm_kg",
+            }
+        iwvls = [float(r.iwvl_load) for r in loads if r.iwvl_load is not None and r.iwvl_load > 0]
+        if iwvls:
+            return round(sum(iwvls), 1), "measured", {
+                "unit": "IWVL",
+                "direction": "up",
+                "metric": "strength_iwvl",
+            }
+        return None, "insufficient", {}
+
+    return None, "insufficient", {}
 
 
 def load_goal_progress(
     session: Session, start: dt.date, end: dt.date, *, prev_start: dt.date | None = None
-) -> dict:
-    """四项长期目标进展（结构化，供日报/周报/月报共用）。
-
-    ``prev_start`` 为基线区间起点；缺省时基线区间长度与本期一致、紧邻本期之前。
-    基线缺失 → ``baseline``/``delta`` 为 None。
-    """
+) -> dict[str, Any]:
+    """五项长期实测目标进展（结构化，供日报/周报/月报共用）。"""
     span_days = (end - start).days + 1
     if prev_start is None:
         prev_start = start - dt.timedelta(days=span_days)
@@ -183,27 +230,51 @@ def load_goal_progress(
 
     cur_dailies = load_standard_range(session, start, end)
     prev_dailies = load_standard_range(session, prev_start, prev_end)
-    zone_minutes = _zone_minutes_by_date(session, prev_start, end)
-    strength_volume = _strength_volume_by_date(session, prev_start, end)
 
-    out: dict = {}
+    cur_loads_map = _loads_by_date(session, start, end)
+    prev_loads_map = _loads_by_date(session, prev_start, prev_end)
+    cur_loads = list(cur_loads_map.values())
+    prev_loads = list(prev_loads_map.values())
+
+    cur_bms = _benchmarks_in_range(session, start, end)
+    prev_bms = _benchmarks_in_range(session, prev_start, prev_end)
+
+    cur_e1rms = _e1rms_in_range(session, start, end)
+    prev_e1rms = _e1rms_in_range(session, prev_start, prev_end)
+
+    season_policy = get_season_policy(end)
+    weights = season_weights_for(end)
+
+    out: dict[str, Any] = {}
     for key, spec in GOAL_SPEC.items():
-        value, source = _goal_value(key, cur_dailies, zone_minutes, strength_volume)
-        baseline, _ = _goal_value(key, prev_dailies, zone_minutes, strength_volume)
-        delta = None
-        if value is not None and baseline is not None:
-            delta = round(value - baseline, 2)
+        value, source, cur_over = _measure_window(
+            key, cur_dailies, cur_loads, cur_bms, cur_e1rms
+        )
+        metric_used = cur_over.get("metric")
+        baseline, _, _ = _measure_window(
+            key,
+            prev_dailies,
+            prev_loads,
+            prev_bms,
+            prev_e1rms,
+            preferred_metric=metric_used,
+        )
+        delta = round(value - baseline, 2) if (value is not None and baseline is not None) else None
         limitations: list[str] = []
         if value is None:
             limitations.append("本期该指标无实测数据，无法评估进展")
         if baseline is None and value is not None:
-            limitations.append("缺少上一等长区间基线，暂不显示变化量")
+            limitations.append("缺少上一等长区间同口径基线，暂不显示变化量")
         out[key] = {
             **spec,
+            **cur_over,
             "value": value,
             "baseline": baseline,
             "delta": delta,
             "source": source if value is not None else "insufficient",
+            "weight": round(float(weights.get(key, 0.0)), 4),
+            "season": season_policy.season,
+            "policy_version": season_policy.version,
             "baseline_start": prev_start.isoformat(),
             "baseline_end": prev_end.isoformat(),
             "range_start": start.isoformat(),

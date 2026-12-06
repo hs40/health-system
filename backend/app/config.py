@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     # 规则版本号：仅用于报告关联与 /health 展示；**不再作为闸门**约束规则集
     # （E26：2026-10-17 去除版本闸门对规则集的限制）。
     # 2026-10-22 风险引擎重设计：与 ``domain/rule_registry.RULE_VERSION`` 保持一致。
-    risk_rule_version: str = "0.5.0"
+    risk_rule_version: str = "1.0.0"
 
     # —— 和风天气（E3/E20/E21/E22，阶段②使用）——
     qweather_api_host: str = "mh5eggpt58.re.qweatherapi.com"
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     qweather_lon: str | None = None
 
     # —— 季节策略（阶段②，E19）——
-    season_policy_version: str = "season-0.1.0"          # 候选版本
+    season_policy_version: str = "season-1.0.0"          # 候选版本
     divergence_window_days: int = 14                     # R-006 背离观察窗口（候选值，E19）
 
     # —— 自动回退（阶段③）——
@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     # 说明：历史记录使用**旧规则版本**，故基准非 1.0；此值为候选值，可按校准调整。
     validate_min_replay_match: float = 0.80
     # 检索（§14.3）策略版本号；与 risk_rule_version 独立（E4：两套版本并存）
-    strategy_policy_version: str = "season-0.1.0"
+    strategy_policy_version: str = "season-1.0.0"
     strategy_type: str = "season"
 
     # —— 力量器材（REQ-PLAN-003，2026-12-04 同步实测 8 档）——

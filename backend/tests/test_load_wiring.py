@@ -63,7 +63,9 @@ def _one_run(self, dataset: str, day: dt.date):  # noqa: ANN001
 
 
 def test_standardize_activities_uses_banister_trimp(settings, monkeypatch):
-    """30min @ HR140（rest 52 / max 180）→ Banister TRIMP → 标准化分值。"""
+    """30min @ HR140（rest 52 / max 180）→ Banister TRIMP → HRSS（60min@LTHR=100）→ 标准化分值。"""
+    from app.domain.load.sports.running import hrss_from_trimp
+
     monkeypatch.setattr(GarminAdapter, "read_raw", _one_run)
     a = GarminAdapter(settings)
     sd = StandardDaily(date=D, resting_heart_rate=50, max_heart_rate=180)
@@ -71,10 +73,11 @@ def test_standardize_activities_uses_banister_trimp(settings, monkeypatch):
     assert len(daily.contributions) == 1
     c = daily.contributions[0]
     assert c.sport == "running"
-    # HRR = (140-52)/128 = 0.6875；TRIMP = 30 × 0.6875 × 0.64 × e^(1.92×0.6875)
-    expected_raw = 30 * 0.6875 * 0.64 * 2.718281828 ** (1.92 * 0.6875)
+    # HRR = (140-52)/128 = 0.6875；TRIMP -> HRSS (60min @ LTHR 162 = 100)
+    trimp_raw = 30 * 0.6875 * 0.64 * 2.718281828 ** (1.92 * 0.6875)
+    expected_raw = hrss_from_trimp(trimp_raw)
     assert c.raw == pytest.approx(expected_raw, rel=0.02)
-    assert c.score == pytest.approx(expected_raw / 130 * 100, rel=0.02)
+    assert c.score == pytest.approx(expected_raw, rel=0.02)
     assert daily.total == pytest.approx(c.score, rel=1e-6)
 
 
@@ -102,7 +105,7 @@ def test_daily_report_fills_load_and_acwr(session, settings, monkeypatch):
 
     assert rep is not None
     assert rep.load is not None
-    assert rep.load.method == "mixed_banister_strength_v2"
+    assert rep.load.method == "mixed_hrss_iwvl_v3"
     assert rep.load.combined > 0
     # 恒定负荷下 ratio 应落在甜蜜点；EWMA 冷启动期慢性尚未收敛（τ=28，
     # 31 天不足 3 个时间常数），ratio 会略高于 1 —— 这是 EWMA 的固有行为，
