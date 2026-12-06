@@ -27,11 +27,32 @@ from __future__ import annotations
 from app.domain.load.sports import verification_for
 from app.domain.load.types import RawLoad, StandardScore
 
-# 参考负荷 R（有氧 HRSS=100 为 60min @ LTHR；力量 IWVL=60_000）
+LOAD_MODEL_VERSION = "2.0.0"
+FOSTER_SRPE_PER_SCORE = 5.4
+REFERENCE_IWVL = 22556.8
+
+# 参考负荷 R（有氧 HRSS=100 为 60min @ LTHR；力量 IWVL=22556.8 由 Foster sRPE 标定）
 REFERENCE_LOAD: dict[str, float] = {
-    "strength_training": 60_000.0,
+    "strength_training": REFERENCE_IWVL,
 }
 DEFAULT_REFERENCE = 100.0
+
+
+def estimate_strength_srpe(
+    avg_ri: float,
+    sets_counted: int,
+    dur_min: float,
+) -> tuple[float, float, float]:
+    """缺失实录 sRPE 时，按 %1RM 与有效时长封顶口径反推 ``(rpe_est, t_equiv, srpe_est)``。"""
+    density_factor = (sets_counted / dur_min) / 0.5 if dur_min > 0 else 0.5
+    if avg_ri >= 0.80:
+        rpe_est = min(8.5, max(7.5, 7.5 + 10.0 * (avg_ri - 0.80)))
+    elif avg_ri >= 0.67:
+        rpe_est = min(7.5, max(6.5, 6.5 + (100.0 / 13.0) * (avg_ri - 0.67)))
+    else:
+        rpe_est = min(7.0, max(5.5, 5.5 + 1.5 * min(1.0, density_factor)))
+    t_equiv = min(max(0.0, dur_min) * 0.80, max(0, sets_counted) * 2.5)
+    return round(rpe_est, 4), round(t_equiv, 4), round(t_equiv * rpe_est, 4)
 
 # 有氧类（同一 R）
 AEROBIC_SPORTS = frozenset(

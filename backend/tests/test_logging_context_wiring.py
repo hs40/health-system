@@ -104,18 +104,18 @@ def test_daily_job_logs_carry_task_id_and_date(task_log, memory_db, monkeypatch)
     assert "daily@2026-11-07" in joined
 
 
-def test_tredict_sync_job_logs_carry_task_id(task_log, memory_db, monkeypatch) -> None:
+def test_local_evening_sync_job_logs_carry_task_id(task_log, memory_db, monkeypatch) -> None:
     import app.orchestrator.scheduler as sched
 
     def _boom(*_a, **_k):
         raise RuntimeError("同步炸了")
 
-    monkeypatch.setattr(sched, "run_tredict_sync", _boom)
+    monkeypatch.setattr(sched, "run_local_evening_sync", _boom)
 
-    sched.run_tredict_sync_job()
+    sched.run_local_evening_sync_job()
 
     joined = "\n".join(task_log)
-    assert f"tredict_sync@{dt.date.today().isoformat()}" in joined
+    assert f"local_evening_sync@{dt.date.today().isoformat()}" in joined
     assert "同步炸了" in joined
 
 

@@ -22,7 +22,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.config import Settings
 from app.db.models import AcwrRow, DailyReportRow, TaskRunRow
-from app.domain.load import CHRONIC_DAYS, acwr_for
+from app.domain.load import CHRONIC_CTL_DAYS, acwr_for
 from app.errors import AppError
 from app.schemas.domain import StandardDaily
 from app.schemas.enums import ErrorCode, TaskStatus, TaskType
@@ -152,11 +152,11 @@ def test_recompute_acwr_matches_full_replay(session, wire):
     loads = {x.date: x.combined for x in load_range(session, START, TODAY)}
     for delta in (20, 15, 10, 7, 1, 0):
         d = TODAY - dt.timedelta(days=delta)
-        expect = acwr_for(loads, d, lookback_start=d - dt.timedelta(days=CHRONIC_DAYS * 2))
+        expect = acwr_for(loads, d, lookback_start=d - dt.timedelta(days=CHRONIC_CTL_DAYS * 2))
         row = session.exec(select(AcwrRow).where(AcwrRow.date == d)).first()
         assert row is not None, f"{d} 缺 ACWR"
-        assert row.acute == pytest.approx(expect.acute_ewma, rel=1e-6)
-        assert row.chronic == pytest.approx(expect.chronic_ewma, rel=1e-6)
+        assert row.atl_7d == pytest.approx(expect.acute_ewma, rel=1e-6)
+        assert row.ctl_42d == pytest.approx(expect.chronic_ewma, rel=1e-6)
 
 
 # ============================================================
@@ -278,9 +278,9 @@ def test_acwr_ratio_nullable_when_chronic_zero(session):
     from app.storage.derived_store import upsert_acwr
 
     day = dt.date(2026, 10, 20)
-    upsert_acwr(session, AcwrSnapshot(date=day, acute=0.0, chronic=0.0, ratio=None))
+    upsert_acwr(session, AcwrSnapshot(date=day, ctl_42d=0.0, atl_7d=0.0, acwr_42d=None))
     row = session.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
-    assert row is not None and row.ratio is None
+    assert row is not None and row.acwr_42d is None
 
 
 def test_fresh_running_task_still_blocks(session):

@@ -74,6 +74,7 @@ class CoachRuleInput:
     atl: float = 0.0
     ctl: float = 0.0
     tsb: float = 0.0
+    monotony_7d: float | None = None
     rest_days_streak: int = 0
     # —— 计划与轮班、天气、昨日运动与生活日志约束 ——
     planned_session: TrainingSession | None = None
@@ -347,6 +348,11 @@ def evaluate_daily_adjustment(
     elif inp.tsb < rr.TSB_FATIGUE_THRESHOLD:
         down_reasons.append(
             f"疲劳状态差 TSB={inp.tsb:.1f} < {rr.TSB_FATIGUE_THRESHOLD:.0f}，累计疲劳明显"
+        )
+    if inp.monotony_7d is not None and inp.monotony_7d >= rr.MONOTONY_HIGH_THRESHOLD:
+        down_reasons.append(
+            f"周负荷单一性过高 Monotony={inp.monotony_7d:.2f} "
+            f"≥ {rr.MONOTONY_HIGH_THRESHOLD:.1f}，主动减荷插入恢复"
         )
 
     if inp.spo2_lowest is not None and inp.spo2_lowest < rr.SPO2_LOW_THRESHOLD:

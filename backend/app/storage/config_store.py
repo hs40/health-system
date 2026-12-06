@@ -18,7 +18,6 @@ from app.db.models import SystemConfigRow
 from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, TrainingProfile
 
 KEY_LLM = "llm"
-KEY_TREDICT = "tredict"
 KEY_TRAINING_PROFILE = "training_profile"
 
 
@@ -98,23 +97,6 @@ def save_llm_config(
         "api_key": next_key,
     }
     return set_config(session, KEY_LLM, payload)
-
-
-def is_tredict_sync_enabled(session: Session | None, settings: Settings) -> bool:
-    """Tredict 旁路同步开关（DB 配置优先于环境变量）。"""
-    if session is not None:
-        try:
-            saved = get_config(session, KEY_TREDICT)
-            if saved is not None and "enabled" in saved:
-                return bool(saved["enabled"])
-        except Exception:  # noqa: BLE001 — 未迁移前/mock session 安全回退
-            pass
-    return bool(getattr(settings, "tredict_sync_enabled", True))
-
-
-def set_tredict_sync_enabled(session: Session, enabled: bool) -> bool:
-    set_config(session, KEY_TREDICT, {"enabled": bool(enabled)})
-    return bool(enabled)
 
 
 def effective_training_profile(session: Session | None, settings: Settings) -> TrainingProfile:

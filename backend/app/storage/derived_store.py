@@ -95,6 +95,7 @@ def upsert_load(session: Session, load: TrainingLoad) -> None:
         "load_model_version": load.load_model_version,
         "hrss_load": load.hrss_load,
         "iwvl_load": load.iwvl_load,
+        "estimated_srpe": load.estimated_srpe,
         "effective_hard_sets_json": (
             json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
             if load.effective_hard_sets
@@ -114,11 +115,14 @@ def upsert_load(session: Session, load: TrainingLoad) -> None:
 
 def upsert_acwr(session: Session, snap: AcwrSnapshot) -> None:
     row = session.exec(select(AcwrRow).where(AcwrRow.date == snap.date)).first()
-    # G-16：新写入盖当前口径版本；历史行不主动回填（NULL = legacy）
     data = {
-        "acute": snap.acute,
-        "chronic": snap.chronic,
-        "ratio": snap.ratio,
+        "ctl_42d": snap.ctl_42d,
+        "atl_7d": snap.atl_7d,
+        "tsb_42d": snap.tsb_42d,
+        "acwr_42d": snap.acwr_42d,
+        "monotony_7d": snap.monotony_7d,
+        "weekly_strain": snap.weekly_strain,
+        "acwr_uncertain": snap.acwr_uncertain,
         "acwr_version": ACWR_VERSION,
     }
     if row is None:
@@ -135,7 +139,17 @@ def load_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
     row = session.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
     if row is None:
         return None
-    return AcwrSnapshot(date=row.date, acute=row.acute, chronic=row.chronic, ratio=row.ratio)
+    return AcwrSnapshot(
+        date=row.date,
+        ctl_42d=row.ctl_42d,
+        atl_7d=row.atl_7d,
+        tsb_42d=row.tsb_42d,
+        acwr_42d=row.acwr_42d,
+        monotony_7d=row.monotony_7d,
+        weekly_strain=row.weekly_strain,
+        acwr_uncertain=row.acwr_uncertain,
+        sufficient=not row.acwr_uncertain,
+    )
 
 
 def _parse_hard_sets(raw_json: str | None) -> dict[str, float]:
@@ -167,6 +181,7 @@ def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingL
             load_model_version=r.load_model_version,
             hrss_load=r.hrss_load,
             iwvl_load=r.iwvl_load,
+            estimated_srpe=r.estimated_srpe,
             effective_hard_sets=_parse_hard_sets(r.effective_hard_sets_json),
             aerobic_efficiency=r.aerobic_efficiency,
             decoupling_pct=r.decoupling_pct,

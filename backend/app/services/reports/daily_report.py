@@ -64,6 +64,7 @@ from app.services.reports.report_store import _persist
 from app.storage import raw_store
 from app.storage.derived_store import (
     load_acwr,
+    load_range,
     upsert_baselines,
 )
 from app.storage.standard_store import get_standard, load_standard_range
@@ -149,7 +150,8 @@ def _risk_input(
         hrv_balanced_high=sd.hrv_balanced_high,
         conflicts=list(conflicts or []),
         sleep_hours=round(sd.sleep_duration_sec / 3600.0, 2) if sd.sleep_duration_sec else None,
-        tsb=round(acwr_snap.chronic - acwr_snap.acute, 2) if acwr_snap is not None else None,
+        tsb=acwr_snap.tsb_42d if acwr_snap is not None else None,
+        monotony_7d=acwr_snap.monotony_7d if acwr_snap is not None else None,
         hrv_baseline_std=hrv_b.std if hrv_b is not None else None,
         hrv_baseline_mature=bool(hrv_b and hrv_b.mature),
         rhr_baseline_mature=bool(rhr_b and rhr_b.mature),
@@ -438,6 +440,7 @@ def generate_daily(
     settings: Settings,
     *,
     during_recompute: bool = False,
+    reuse_persisted_load: bool = False,
     sync_errors: dict[str, str] | None = None,
 ) -> DailyReport:
     """生成并落库指定日期的日报。
@@ -490,7 +493,12 @@ def generate_daily(
     missing_critical = quality.missing if quality.grade == QualityGrade.INSUFFICIENT else []
 
     # 负荷与 ACWR 必须在风险判定**之前**算好：P1/P2/P3 全部依赖 ACWR。
-    load, acwr_snap = loads_and_acwr(session, day, sd, settings)
+    if reuse_persisted_load:
+        day_loads = load_range(session, day, day)
+        load = day_loads[0] if day_loads else None
+        acwr_snap = load_acwr(session, day)
+    else:
+        load, acwr_snap = loads_and_acwr(session, day, sd, settings)
     week_days = _week_plan(session, day)
     lifestyle = load_daily_lifestyle(session, day, settings, sd=sd, week_plan=week_days)
     r_inp = _risk_input(

@@ -6,8 +6,8 @@ from __future__ import annotations
 # load v3（2026-12-06 v4.0）：
 # 有氧切换为逐秒 TRIMP -> HRSS (60min @ LTHR=100)，力量切换为 IWVL v3 + 17肌群硬组数
 # acwr 1.2.0（2026-12-06 v4.0）：ACWR 输入（combined = HRSS + 标准化 IWVL）全历史重算升级
-LOAD_VERSION = "v3"
-ACWR_VERSION = "1.2.0"
+LOAD_VERSION = "2.0.0"
+ACWR_VERSION = "2.0.0"
 QUALITY_VERSION = "1.0.0"
 AGGREGATION_VERSION = "1.0.0"
 

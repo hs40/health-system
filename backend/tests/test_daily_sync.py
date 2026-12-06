@@ -56,7 +56,7 @@ def test_sync_profiles_do_not_contain_verify() -> None:
 
 def test_verify_profile_has_no_sync_steps() -> None:
     ks = keys("verify")
-    assert ks == ["verify_cloud", "md_report"]
+    assert ks == ["md_report"]
 
 
 def test_verify_profile_ends_with_doc() -> None:
@@ -77,15 +77,9 @@ def test_all_profile_is_activity_plus_health_plus_verify() -> None:
 # ============================================================
 # 顺序
 # ============================================================
-def test_activity_parse_runs_before_upload() -> None:
+def test_activity_parse_runs_before_recompute() -> None:
     ks = keys("activity")
-    assert ks.index("fit_parse") < ks.index("activity_upload")
-
-
-def test_health_pull_runs_before_health_upload() -> None:
-    """G-9 补的缺口：raw 没更新，上传只会「成功地上传 0 条」。"""
-    ks = keys("health")
-    assert ks.index("health_pull") < ks.index("health_upload")
+    assert ks.index("fit_parse") < ks.index("recompute_reports")
 
 
 def test_health_pull_does_not_generate_report() -> None:
@@ -96,14 +90,6 @@ def test_health_pull_does_not_generate_report() -> None:
 # ============================================================
 # 开关
 # ============================================================
-def test_activity_upload_is_missing_only_and_applies() -> None:
-    s = step("activity", "activity_upload")
-    assert "--apply" in s.args
-    assert "--only-missing" in s.args
-    assert "--all" not in s.args
-    assert "--force-meta" not in s.args
-
-
 def test_only_pull_and_parse_are_critical() -> None:
     critical = {s.key for s in daily.STEPS_ACTIVITY if s.critical}
     assert critical == {"garmin_pull", "fit_parse"}
@@ -126,11 +112,6 @@ def test_repair_targets_exist_in_global_table() -> None:
             assert target in daily.ALL_STEPS, f"{target} 不在 ALL_STEPS 中"
 
 
-def test_repair_covers_both_chains() -> None:
-    s = step("verify", "verify_cloud")
-    assert set(s.repair) == {"activity_upload", "health_upload"}
-
-
 def test_repairable_exit_code_is_three() -> None:
     assert daily.EXIT_REPAIRABLE == 3
 
@@ -138,10 +119,10 @@ def test_repairable_exit_code_is_three() -> None:
 def test_chain_appends_verify_steps() -> None:
     """``--chain`` 的语义：同步档后面接 verify 档（顺序不能反）。"""
     chained = list(daily.STEPS_HEALTH) + [
-        s for s in daily.STEPS_VERIFY if s.key not in {"health_pull", "health_upload"}
+        s for s in daily.STEPS_VERIFY if s.key not in {"health_pull"}
     ]
     ks = [s.key for s in chained]
-    assert ks.index("health_upload") < ks.index("verify_cloud")
+    assert ks.index("health_pull") < ks.index("md_report")
     assert ks[-1] == "md_report"
 
 

@@ -172,6 +172,18 @@ def _p2_tsb_reason(inp: Any, th: dict) -> str:
     return f"累计疲劳较深（TSB {inp.tsb:.1f} < {th['tsb_threshold']}）：容量减半"
 
 
+def _p2_monotony(inp: Any, state: DataState, th: dict) -> bool:
+    monotony = getattr(inp, "monotony_7d", None)
+    return monotony is not None and monotony >= th["monotony_threshold"]
+
+
+def _p2_monotony_reason(inp: Any, th: dict) -> str:
+    return (
+        f"周负荷单一性过高（Monotony {inp.monotony_7d:.2f} ≥ {th['monotony_threshold']:.1f}）："
+        "主动减荷插入恢复"
+    )
+
+
 def _p2_hrv(inp: Any, state: DataState, th: dict) -> bool:
     if (
         inp.hrv_last_night_avg is not None
@@ -489,6 +501,26 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             adjust_volume=True,
             condition=_p2_tsb,
             reason=_p2_tsb_reason,
+        ),
+        "P2-MONOTONY": RuleSpec(
+            rule_id="P2-MONOTONY",
+            priority="P2",
+            title="周负荷单一性过高（Monotony >= 2.0）",
+            basis=Basis.SPORT_SCIENCE,
+            basis_note=(
+                "Foster 7 日负荷单一性达到或超过 2.0，提示缺乏高低波浪调节与恢复日，需主动减荷。"
+            ),
+            indicators=("monotony_7d",),
+            trigger=f"monotony_7d >= {cfg.MONOTONY_HIGH_THRESHOLD}",
+            exceptions="缺失不判定",
+            action="降级：容量减半，可生成但不上传",
+            ai_authority=AIAuthority.NONE,
+            version=v,
+            thresholds={"monotony_threshold": cfg.MONOTONY_HIGH_THRESHOLD},
+            hard_block_upload=True,
+            adjust_volume=True,
+            condition=_p2_monotony,
+            reason=_p2_monotony_reason,
         ),
         "P2-HRV": RuleSpec(
             rule_id="P2-HRV",

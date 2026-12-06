@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from app.domain.verify.core import _jsonable, same_value
+from app.domain.verify.core import same_value
 
 
 # ============================================================
@@ -54,21 +54,6 @@ def deep_diff(
 
     walk(local, remote, path)
     return mismatches, cloud_only, local_only
-
-
-def compare_activity_coverage(
-    garmin_ids: set[str], tredict_ids: set[str]
-) -> dict[str, list[str]]:
-    """活动**双向**覆盖（2026-10-21 决策 Q7）。
-
-    旧校验只遍历 Tredict 侧去找 Garmin 对应 → 「Garmin 有、Tredict 没有」的
-    **上传遗漏**永远不报（漏掉的那条根本没进循环）。真实故障即如此：
-    Garmin 302 / Tredict 301，校验却报「已一致」。
-    """
-    return {
-        "only_garmin": sorted(garmin_ids - tredict_ids),
-        "only_tredict": sorted(tredict_ids - garmin_ids),
-    }
 
 
 # 非数据字段：Garmin 把**当前登录用户的权限 scope 列表**回显在每条活动 payload 里
@@ -122,41 +107,6 @@ def ids_of_day(
     return out
 
 
-def compare_tredict_details(
-    local: dict[str, dict], cloud: dict[str, dict]
-) -> dict[str, Any]:
-    """Tredict 活动详情：本地 raw 快照 ↔ 云端实时（2026-10-21 D 环）。
-
-    为什么单立一环：B 环只比 **id 集合**，详情内容腐烂不可见。而 Tredict 在
-    capacity / zones 修订后会**重算历史 effort**（``summary.effort.*`` 三源值变），
-    本地快照不变 → 快照与云端不一致且无人知晓。
-
-    口径与 A 环一致（deep_diff）：同一路径叶子值不同才算错误；云端新增字段是
-    schema 漂移（记 ``drift_paths``，不报错）。
-
-    返回 ``{sampled, value_mismatch, drift_paths, missing_remote, missing_local}``：
-    - ``value_mismatch``：``{tid: {path: {local, remote}}}``
-    - ``missing_remote``：云端已删（本地快照过期，应清库/标记）
-    - ``missing_local``：本地没有（拉取遗漏，归 B 环管，这里只登记）
-    """
-    value_mismatch: dict[str, dict[str, dict[str, Any]]] = {}
-    drift_paths: list[str] = []
-    shared = sorted(set(local) & set(cloud))
-    for tid in shared:
-        mismatches, cloud_only, _ = deep_diff(local[tid], cloud[tid])
-        if mismatches:
-            value_mismatch[tid] = mismatches
-        for path in cloud_only:
-            drift_paths.append(f"{tid}:{path}")
-    return {
-        "sampled": len(shared),
-        "value_mismatch": value_mismatch,
-        "drift_paths": drift_paths,
-        "missing_remote": sorted(set(local) - set(cloud)),
-        "missing_local": sorted(set(cloud) - set(local)),
-    }
-
-
 def compare_online_garmin(
     remote: list[dict[str, Any]],
     local: dict[str, dict[str, Any]],
@@ -201,47 +151,6 @@ def compare_online_garmin(
         "field_mismatch": field_mismatch,
         "schema_drift": schema_drift,
         "unverifiable_fields": sorted(local_only_fields - remote_fields),
-    }
-
-
-def compare_online_tredict(
-    remote: list[dict[str, Any]],
-    local: dict[str, dict[str, Any]],
-    *,
-    parse_utc,
-) -> dict[str, Any]:
-    """Tredict 在线：id 集合 + ``date`` / ``sportType`` / ``subSportType``。
-
-    ``activityList`` 只有这四个字段，所以只能验到这层；哈希级要重取详情
-    （298 次请求），留给 ``--deep-online``。
-    """
-    by_id = {str(a.get("id")): a for a in remote if a.get("id") is not None}
-    remote_ids = set(by_id)
-    local_ids = set(local)
-
-    mismatch: list[dict[str, Any]] = []
-    for tid in sorted(remote_ids & local_ids):
-        remote_item, local_item = by_id[tid], local[tid]
-        diffs: list[dict[str, Any]] = []
-        want = parse_utc(remote_item.get("date"))
-        have = local_item.get("utc_datetime")
-        if want is not None and have is not None and want != have:
-            diffs.append({"field": "date", "db": _jsonable(have), "remote": _jsonable(want)})
-        for name in ("sportType", "subSportType"):
-            key = "sport_type" if name == "sportType" else "sub_sport_type"
-            remote_value = remote_item.get(name)
-            local_value = local_item.get(key)
-            if remote_value is not None and local_value is not None and remote_value != local_value:
-                diffs.append({"field": name, "db": local_value, "remote": remote_value})
-        if diffs:
-            mismatch.append({"tredict_id": tid, "fields": diffs})
-
-    return {
-        "remote": len(remote_ids),
-        "local": len(local_ids),
-        "only_remote": sorted(remote_ids - local_ids),
-        "only_local": sorted(local_ids - remote_ids),
-        "field_mismatch": mismatch,
     }
 
 

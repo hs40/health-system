@@ -126,6 +126,7 @@ class TrainingLoad(BaseModel):
     load_model_version: str | None = None
     hrss_load: float | None = None
     iwvl_load: float | None = None
+    estimated_srpe: float | None = None
     effective_hard_sets: dict[str, float] = Field(default_factory=dict)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -133,11 +134,27 @@ class TrainingLoad(BaseModel):
 
 class AcwrSnapshot(BaseModel):
     date: date
-    acute: float          # 急性 EWMA（τ=7）
-    chronic: float        # 慢性 EWMA（τ=28）
-    ratio: float | None = None   # 慢性为 0 时不可计算
+    ctl_42d: float
+    atl_7d: float
+    tsb_42d: float = 0.0
+    acwr_42d: float | None = None
+    monotony_7d: float | None = None
+    weekly_strain: float | None = None
+    acwr_uncertain: bool = False
     sufficient: bool = True
     note: str = ""
+
+    @property
+    def acute(self) -> float:
+        return self.atl_7d
+
+    @property
+    def chronic(self) -> float:
+        return self.ctl_42d
+
+    @property
+    def ratio(self) -> float | None:
+        return self.acwr_42d
 
 
 class RiskAssessment(BaseModel):

@@ -39,7 +39,7 @@ def _settings(tmp_path) -> Settings:
 def test_verification_failure_sends_message(session):
     msg = verification_message(session, diff_total=3, report_path="cloud-verify-x.json")
     assert msg is not None
-    assert msg.title.startswith("云端校验失败")
+    assert msg.title.startswith("数据校验失败")
     assert "3" in msg.body and "cloud-verify-x.json" in msg.body
 
 
@@ -97,4 +97,4 @@ def test_sync_status_endpoint_returns_coverage(tmp_path, monkeypatch, session):
 
     out = ops_api.sync_status(session=session)
     assert out["datasets"]["weight"]["files"] == 1
-    assert out["tredict_activity_mirror"] == 0
+    assert "tredict_activity_mirror" not in out

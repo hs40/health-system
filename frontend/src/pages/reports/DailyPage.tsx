@@ -162,7 +162,7 @@ export default function DailyPage() {
     () => (data ? findLoadDay(loadSeries.data?.days, AddDays(data.date, -1).slice(5)) : undefined),
     [loadSeries.data, data],
   )
-  const acwrValue = reportDay?.acwr != null ? Number(reportDay.acwr) : (data?.acwr?.ratio ?? null)
+  const acwrValue = reportDay?.acwr != null ? Number(reportDay.acwr) : (data?.acwr?.acwr_42d ?? null)
   const acwrState = reportDay?.acwr_state ?? null
   const prevLoad = useMemo(() => {
     if (prevDay?.total != null) return Number(prevDay.total)

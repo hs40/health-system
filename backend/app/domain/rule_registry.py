@@ -48,8 +48,8 @@ __all__ = [
 # ============================================================
 # 规则版本
 # ============================================================
-# 2026-12-06 v4.0：统一双规则引擎、分层放宽组休与移除<110bpm限制、周均体重温和预警
-RISK_RULE_VERSION = "1.0.0"
+# 2026-12-06 v4.1：接入 Foster Monotony >= 2.0 与单轨 42d TSB < -20.0 减荷规则
+RISK_RULE_VERSION = "1.1.0"
 RULE_VERSION = RISK_RULE_VERSION
 """四级优先级规则族与统一调课引擎版本（v4.0 唯一事实来源）。"""
 
@@ -64,6 +64,7 @@ ACWR_PROGRESS_LOW = 0.8
 ACWR_PROGRESS_HIGH = 1.1
 ACWR_STALE_WINDOW_DAYS = 3
 TSB_FATIGUE_THRESHOLD = -20.0
+MONOTONY_HIGH_THRESHOLD = 2.0
 
 # —— HRV ——
 HRV_LOW_DELTA_MS = 5.0

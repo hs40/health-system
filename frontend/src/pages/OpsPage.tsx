@@ -224,7 +224,7 @@ export default function OpsPage() {
           )}
           {syncStatus.data && (
             <div className="space-y-4 text-sm">
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 <div className="rounded-lg border hs-bd hs-bg-2 px-3 py-2.5">
                   <div className="hs-label">最近校验</div>
                   <div className="mt-1 text-sm font-semibold hs-text-1">
@@ -233,12 +233,6 @@ export default function OpsPage() {
                           syncStatus.data.last_verification.diff ?? '—'
                         }）`
                       : '从未运行'}
-                  </div>
-                </div>
-                <div className="rounded-lg border hs-bd hs-bg-2 px-3 py-2.5">
-                  <div className="hs-label">Tredict 活动镜像</div>
-                  <div className="mt-1 text-sm font-semibold tabular-nums hs-text-1">
-                    {syncStatus.data.tredict_activity_mirror} 条
                   </div>
                 </div>
                 <div className="rounded-lg border hs-bd hs-bg-2 px-3 py-2.5">

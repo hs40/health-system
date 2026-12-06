@@ -105,8 +105,6 @@ class TaskStatus(StrEnum):
 
 class TaskType(StrEnum):
     GARMIN_SYNC = "garminSync"
-    TREDICT_UPLOAD = "tredictUpload"
-    TREDICT_PULL = "tredictPull"
     QUALITY_CHECK = "qualityCheck"
     STANDARDIZE = "standardize"
     BASELINE = "baseline"

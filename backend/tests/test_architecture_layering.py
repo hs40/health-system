@@ -85,7 +85,7 @@ class TestSchedulerImportsAreExplicit:
             "generate_weekly",
             "generate_monthly",
             "analyze_monthly",
-            "run_tredict_sync",
+            "run_local_evening_sync",
             "report_fault",
         ]
         missing = [name for name in required if name not in source]

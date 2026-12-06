@@ -99,43 +99,6 @@ def check_activity_records(
     return _result("garmin_activity_record", activity_id, problems, local_hash)
 
 
-def check_tredict_activity(
-    tredict_id: str,
-    payload: dict[str, Any],
-    stored_sha256: str,
-    *,
-    utc_datetime: dt.datetime,
-    local_date: dt.date,
-    matched_garmin_id: str | None,
-    match_confidence: str,
-    garmin_ids: set[str],
-    tz_offset: dt.timedelta,
-) -> CheckResult:
-    """``tredict_activity``：哈希 + 本地日期 + 匹配指向。"""
-    sha = canonical_sha256(payload)
-    problems: dict[str, Any] = {}
-
-    if not stored_sha256:
-        problems["payload_sha256"] = "empty"
-    elif sha != stored_sha256:
-        problems["payload_sha256"] = {"db": stored_sha256[:12], "recomputed": sha[:12]}
-
-    want_date = (utc_datetime + tz_offset).date()
-    if want_date != local_date:
-        problems["local_date"] = {"db": local_date.isoformat(), "recomputed": want_date.isoformat()}
-
-    if matched_garmin_id and matched_garmin_id not in garmin_ids:
-        problems["matched_garmin_id"] = {
-            "value": matched_garmin_id,
-            "reason": "not_in_garmin_activity",
-        }
-
-    if match_confidence == "high" and not matched_garmin_id:
-        problems["match_confidence"] = {"value": "high", "reason": "no_matched_garmin_id"}
-
-    return _result("tredict_activity", tredict_id, problems, sha)
-
-
 # ============================================================
 # 健康链路
 # ============================================================

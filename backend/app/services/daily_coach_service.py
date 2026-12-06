@@ -469,6 +469,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         atl=float(lm["atl"] or 0.0),
         ctl=float(lm["ctl"] or 0.0),
         tsb=float(lm["tsb"] or 0.0),
+        monotony_7d=float(lm["monotony_7d"]) if lm.get("monotony_7d") is not None else None,
         rest_days_streak=int(lm["rest_days_streak"] or 0),
         planned_session=planned,
         yesterday_sport=yest_sport,

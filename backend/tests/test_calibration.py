@@ -51,7 +51,7 @@ def _seed(session: Session, days: list[tuple[dt.date, float, str]]) -> None:
                 body_battery_morning=80,
             )
         )
-        session.add(AcwrRow(date=day, acute=ratio * 100, chronic=100.0, ratio=ratio))
+        session.add(AcwrRow(date=day, atl_7d=ratio * 100, ctl_42d=100.0, acwr_42d=ratio))
         session.add(DailyReportRow(date=day, payload={"date": day.isoformat(), "version": 1}))
     session.commit()
 

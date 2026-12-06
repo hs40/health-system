@@ -72,28 +72,11 @@ class Step:
 
 STEPS_HEALTH: tuple[Step, ...] = (
     Step("health_pull", "拉取 Garmin 健康数据（5 天滚动）", ("pull_garmin_health.py",)),
-    Step("health_upload", "健康数据 → Tredict", ("sync_tredict.py",)),
 )
 
 STEPS_ACTIVITY: tuple[Step, ...] = (
     Step("garmin_pull", "拉取 Garmin 活动 FIT", ("pull_garmin_fit.py",), critical=True),
     Step("fit_parse", "解析 FIT → jsonl + 逐秒表", ("parse_fit.py",), critical=True),
-    Step(
-        "activity_upload",
-        "活动 → Tredict（只传缺失）",
-        ("upload_tredict_activity.py", "--only-missing", "--apply"),
-    ),
-    Step("tredict_pull", "拉取 Tredict 自生成数据", ("pull_tredict_generated.py",)),
-    Step(
-        "tredict_match",
-        "刷新 Tredict 清单 + 重算匹配",
-        ("backfill_tredict_activity.py", "--list-only"),
-    ),
-    # 活动数据最终落地后重算派生层：分类表 / 负荷算法一改，历史日报不会自动跟着变
-    #
-    # 2026-10-20：原 ``recompute_reports.py`` 已在负荷重构中**删除**
-    # （需求 10.1：不设独立手动重算入口，改由 ``POST /api/data/change`` 自动触发）。
-    # 这里改为调用应用内的重算编排，否则每天固定在这一步 exit 2 失败。
     Step(
         "recompute_reports",
         "重算负荷/ACWR（复用重算编排）",
@@ -102,21 +85,10 @@ STEPS_ACTIVITY: tuple[Step, ...] = (
 )
 
 STEPS_VERIFY: tuple[Step, ...] = (
-    Step(
-        "verify_cloud",
-        "云端校验（活动 + 健康，三路）",
-        ("verify_cloud.py", "--scope", "all"),
-        repair=("activity_upload", "health_upload"),
-    ),
     Step("md_report", "更新同步状态文档", ("render_status_doc.py", "--profile", "verify")),
 )
 
 STEPS_WEEKLY: tuple[Step, ...] = (
-    Step(
-        "verify_activity_full",
-        "云端校验（活动全量）",
-        ("verify_cloud.py", "--scope", "activity"),
-    ),
     Step(
         "verify_health_full",
         "云端校验（健康全量 473 天）",

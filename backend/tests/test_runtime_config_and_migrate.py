@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
-from contextlib import contextmanager
 from types import SimpleNamespace
 
 from alembic import command
@@ -27,9 +26,7 @@ from app.services.coach_service import build_today_plan
 from app.services.local_evening_sync import run_local_evening_sync
 from app.storage.config_store import (
     effective_llm_config,
-    is_tredict_sync_enabled,
     save_llm_config,
-    set_tredict_sync_enabled,
 )
 
 
@@ -138,7 +135,6 @@ def test_config_store_masks_key_and_preserves_existing(tmp_path, monkeypatch):
                     model_reasoning="deepseek-reasoner",
                     api_key="",
                 ),
-                tredict_sync_enabled=False,
                 hr_max_bpm=182,
                 hr_rest_bpm=50,
             ),
@@ -146,33 +142,8 @@ def test_config_store_masks_key_and_preserves_existing(tmp_path, monkeypatch):
         )
         cfg = effective_llm_config(sess, s)
         assert cfg.api_key == "sk-db-secret-9999"
-        assert is_tredict_sync_enabled(sess, s) is False
         h = health(sess)
-        tredict_dep = next(d for d in h.deps if d.name == "tredict")
-        assert tredict_dep.ok is True
-        assert "disabled" in (tredict_dep.detail or "")
-
-
-def test_tredict_sync_job_skips_when_disabled(tmp_path, monkeypatch):
-    with _mem_session() as sess:
-        s = _settings(tmp_path)
-        set_tredict_sync_enabled(sess, False)
-
-        @contextmanager
-        def _scope():
-            yield sess
-
-        monkeypatch.setattr(sched, "session_scope", _scope)
-        monkeypatch.setattr(sched, "get_settings", lambda: s)
-        monkeypatch.setattr(
-            sched,
-            "run_tredict_sync",
-            lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not run")),
-        )
-
-        res = sched.run_tredict_sync_job()
-        assert res["ok"] is True
-        assert res["skipped"] is True
+        assert h.status in ("ok", "degraded")
 
 
 def test_local_evening_sync_runs_without_tredict(tmp_path):

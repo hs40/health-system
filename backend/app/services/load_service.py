@@ -26,7 +26,7 @@ from app.storage.activity_source import load_fit_messages, load_laps
 from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_range
 
-SERIES_WARMUP_DAYS = 56
+SERIES_WARMUP_DAYS = 84
 
 
 def _load_records_for_activity(
@@ -146,6 +146,14 @@ def build_load_series(
                 "acwr": round(st.ratio, 3) if st and st.ratio is not None else None,
                 "acwr_state": st.zone if st else "not_available",
                 "acwr_note": (st.note or None) if st else None,
+                "ctl_42d": round(st.chronic_ewma, 2) if st else 0.0,
+                "atl_7d": round(st.acute_ewma, 2) if st else 0.0,
+                "tsb_42d": round(st.tsb_42d, 2) if st else 0.0,
+                "acwr_42d": round(st.ratio, 3) if st and st.ratio is not None else None,
+                "monotony_7d": st.monotony_7d if st else None,
+                "weekly_strain": st.weekly_strain if st else None,
+                "acwr_uncertain": st.acwr_uncertain if st else True,
+                "iwvl_load": row.iwvl_load if row else None,
                 "not_computable": list(row.not_computable) if row else [],
                 "unverified_sports": dict(row.unverified_sports) if row else {},
             }

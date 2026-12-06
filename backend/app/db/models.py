@@ -92,6 +92,7 @@ class TrainingLoadRow(SQLModel, table=True):
     load_model_version: str | None = None
     hrss_load: float | None = None
     iwvl_load: float | None = None
+    estimated_srpe: float | None = None
     effective_hard_sets_json: str | None = Field(default=None, sa_type=Text)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -103,13 +104,13 @@ class AcwrRow(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     date: dt.date = Field(index=True)
-    acute: float
-    chronic: float
-    # 需求 8.4：慢性 EWMA 为 0 → 不可计算，存 NULL（不得填 0 伪造比值）。
-    # 迁移 d5f3a1c9e7b2 把该列从 NOT NULL 改为可空。
-    ratio: float | None = None
-    # G-16（2026-10-24）：口径版本号。**历史行保持 NULL（= legacy），不回填**——
-    # 重算会抹掉「当时用旧口径」的事实；只有新写入/显式重算才盖当前版本。
+    ctl_42d: float
+    atl_7d: float
+    tsb_42d: float = 0.0
+    acwr_42d: float | None = None
+    monotony_7d: float | None = None
+    weekly_strain: float | None = None
+    acwr_uncertain: bool = False
     acwr_version: str | None = None
 
 
@@ -434,61 +435,6 @@ class GarminActivityRecordRow(SQLModel, table=True):
     cadence: float | None = None  # cadence + fractional_cadence
     altitude: float | None = None
     distance: float | None = None
-
-
-class TredictActivityRow(SQLModel, table=True):
-    """Tredict 活动精简版（Q17）。
-
-    仅用于**上传校验与追溯**，不参与任何计算。
-    不落 ``seriesSampled``（时间序列），只留可匹配的元数据。
-    """
-
-    __tablename__ = "tredict_activity"
-
-    tredict_id: str = Field(primary_key=True)
-    # Tredict 的 date 是**真 UTC**（Tredict 解析 FIT 得到），
-    # local_date 是 +8h 还原后的本地日期，用于与 Garmin startTimeLocal 对齐。
-    utc_datetime: dt.datetime = Field(sa_type=DateTime)
-    local_date: dt.date = Field(index=True)
-    sport_type: str = Field(index=True)  # running|cycling|swimming|misc
-    sub_sport_type: str = ""
-    title: str = ""
-    # Tredict 有 durationTotal 与 duration 两个时长，二者差值实测最大 188s，
-    # 匹配用哪个留待 P5 实测决定，故两个都存。
-    duration_total_sec: int | None = None
-    duration_sec: int | None = None
-    distance_m: float | None = None
-    has_notes: bool = False
-    training_type: str = "file"  # file=设备上传 | planned=Tredict 内手工创建
-    matched_garmin_id: str | None = Field(default=None, index=True)
-    match_confidence: str = "none"  # high|medium|ambiguous|none
-    payload_sha256: str = ""
-    fetched_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
-
-
-class TredictGeneratedRow(SQLModel, table=True):
-    """Tredict 自有 / 自算数据（Q23=A：**只存档 + 可查，不进计算层**）。
-
-    覆盖注册表中的 ``capacity`` / ``zones`` / ``training_effort`` /
-    ``planned_workout`` / ``equipment`` / ``activity_metrics`` 等类别。
-    新增类别只需在注册表加一行，无需改表结构。
-
-    ``content_hash`` 用于内容去重：内容未变则不写新行。
-    """
-
-    __tablename__ = "tredict_generated"
-    __table_args__ = (
-        UniqueConstraint("entity", "entity_key", "version", name="uq_tredict_generated"),
-    )
-
-    id: int | None = Field(default=None, primary_key=True)
-    entity: str = Field(index=True)
-    entity_key: str = Field(index=True)  # 复合键字符串化（如 "running|2026-09-01T13:41:46Z"）
-    version: int = 1  # 同一 (entity, entity_key) 的内容版本，内容变则 +1
-    content_hash: str = Field(index=True)
-    remote_updated_at: dt.datetime | None = Field(default=None, sa_type=DateTime)
-    payload: dict = Field(default_factory=dict, sa_column=_json_col())
-    fetched_at: dt.datetime = Field(default_factory=dt.datetime.now, sa_type=DateTime)
 
 
 class SyncLedgerRow(SQLModel, table=True):

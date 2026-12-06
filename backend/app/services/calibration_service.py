@@ -32,7 +32,7 @@ def calibrate(
         select(DailyReportRow).order_by(DailyReportRow.date.asc())  # type: ignore[attr-defined]
     ).all()
     standards = {r.date: r for r in session.exec(select(StandardDailyRow)).all()}
-    acwr = {r.date: r.ratio for r in session.exec(select(AcwrRow)).all()}
+    acwr = {r.date: r.acwr_42d for r in session.exec(select(AcwrRow)).all()}
 
     shifts: list[DayShift] = []
     for rep in records[-limit:]:

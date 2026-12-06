@@ -18,7 +18,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.config import Settings
-from app.db.models import SyncLedgerRow, TredictActivityRow
+from app.db.models import SyncLedgerRow
 from app.schemas.enums import MessageCategory, MessageImportance
 from app.services.notify_service import send_message
 
@@ -51,7 +51,7 @@ def verification_message(
     return send_message(
         session,
         category=MessageCategory.NEED_ACTION,
-        title="云端校验失败：本地与 Garmin/Tredict 存在差异",
+        title="数据校验失败：本地与 Garmin 存在差异",
         body=body,
         ref_type=REF_TYPE,
         ref_id=ref_id,
@@ -85,14 +85,12 @@ def build_sync_status(raw_root: Path) -> dict[str, Any]:
 
 
 def get_full_sync_status(session: Session, settings: Settings) -> dict[str, Any]:
-    """完整运维台同步状态（本地 raw 覆盖 + Tredict 镜像 + 账本 + 最近云端校验）。"""
+    """完整运维台同步状态（本地 raw 覆盖 + 账本 + 最近校验）。"""
     raw_root = Path(settings.raw_data_dir) / "garmin"
     status = build_sync_status(raw_root)
 
-    with_mirror = len(session.exec(select(TredictActivityRow)).all())
     ledger = session.exec(select(SyncLedgerRow)).all()
     fail_states = ("mismatch", "missing_local", "missing_remote")
-    status["tredict_activity_mirror"] = with_mirror
     status["sync_ledger"] = {
         "rows": len(ledger),
         "failed": sum(1 for r in ledger if r.state in fail_states),

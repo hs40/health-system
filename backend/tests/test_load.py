@@ -29,7 +29,7 @@ from app.domain.load import (
     sport_tier,
 )
 from app.domain.load import sports as sports_mod
-from app.domain.load.acwr import ACUTE_DAYS, CHRONIC_DAYS, alpha, ewma_series
+from app.domain.load.acwr import ACUTE_DAYS, CHRONIC_CTL_DAYS, alpha, ewma_series
 from app.domain.load.sports import running as run_mod
 from app.domain.load.sports import strength as str_mod
 from app.domain.load.standardize import standardize
@@ -516,7 +516,7 @@ def test_to_dict_carries_verification_status() -> None:
 # ============================================================
 def test_alpha_matches_time_constant() -> None:
     assert alpha(7) == pytest.approx(0.25)
-    assert alpha(28) == pytest.approx(2 / 29)
+    assert alpha(42) == pytest.approx(2 / 43)
 
 
 def test_missing_day_counts_as_zero() -> None:
@@ -537,7 +537,7 @@ def test_acwr_none_when_chronic_is_zero() -> None:
 
 
 def test_acwr_ratio_is_ewma_based() -> None:
-    loads = {D - dt.timedelta(days=i): 40.0 for i in range(CHRONIC_DAYS)}
+    loads = {D - dt.timedelta(days=i): 40.0 for i in range(CHRONIC_CTL_DAYS)}
     state = acwr_for(loads, D)
     assert state.ratio == pytest.approx(1.0, abs=0.05), "稳定负荷下 ACWR 应接近 1"
 

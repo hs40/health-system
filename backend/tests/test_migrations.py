@@ -71,16 +71,19 @@ V4_TABLES = {"fitness_benchmark", "exercise_e1rm_history"}
 # 阶段⑪删除表（2026-10-25）：rule_version 零生产读写、实测 0 行（唯一事实源是常量）
 # → 由迁移 b3f7c1d8e6a2 / d4e6f8a1b3c5 删除。PHASE1_TABLES 保留 initial 迁移的
 # 历史事实（16 张），head 表集合在此扣掉。
-DROPPED_TABLES = {"data_quality", "rule_version"}
+DROPPED_TABLES = {"data_quality", "rule_version", "tredict_activity", "tredict_generated"}
 
 HEAD_TABLES = (
-    (PHASE1_TABLES - DROPPED_TABLES)
-    | STAGE2_TABLES
-    | STAGE3_TABLES
-    | STAGE5_TABLES
-    | STAGE6_TABLES
-    | STAGE7_TABLES
-    | V4_TABLES
+    (
+        PHASE1_TABLES
+        | STAGE2_TABLES
+        | STAGE3_TABLES
+        | STAGE5_TABLES
+        | STAGE6_TABLES
+        | STAGE7_TABLES
+        | V4_TABLES
+    )
+    - DROPPED_TABLES
 )
 
 # initial 迁移的版本号（供分阶段断言引用）

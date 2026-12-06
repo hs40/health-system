@@ -63,15 +63,7 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
         garmin_ready, garmin_detail = False, "not configured"
     deps.append(DepStatus(name="garmin", ok=garmin_ready, detail=garmin_detail))
 
-    from app.storage.config_store import effective_llm_config, is_tredict_sync_enabled
-
-    tredict_enabled = is_tredict_sync_enabled(session, settings)
-    if not tredict_enabled:
-        tredict_ok, tredict_detail = True, "disabled (optional bypass)"
-    else:
-        tredict_ok = settings.tredict_ready
-        tredict_detail = "token configured" if tredict_ok else "not configured"
-    deps.append(DepStatus(name="tredict", ok=tredict_ok, detail=tredict_detail))
+    from app.storage.config_store import effective_llm_config
 
     try:
         llm_cfg = effective_llm_config(session, settings)
@@ -266,27 +258,6 @@ def fault_confirm(fault_id: str, session: Session = Depends(get_session)) -> Fau
         raise
 
 
-@router.post("/validation/load")
-def validate_load(
-    start: dt_date | None = Query(default=None, alias="from", description="起始日期（含）"),
-    end: dt_date | None = Query(default=None, alias="to", description="结束日期（含）"),
-    session: Session = Depends(get_session),
-) -> dict:
-    """Tredict 指标 ↔ 项目负荷 验证（需求 6.4 / 开发计划 4.10）。
-
-    手动触发、只读：不联网、不写库、不保存运行历史（需求 6.4）。
-    结果按指标逐项报告，不设统一通过阈值、不做排名（需求 7.3）。
-    """
-    from app.services import validation_service
-
-    return validation_service.run_validation(
-        session,
-        get_settings(),
-        start=start,
-        end=end,
-    )
-
-
 @router.post("/backfill-health")
 def backfill_health(
     req: HealthBackfillRequest,
@@ -321,40 +292,11 @@ def backfill_health(
     )
 
 
-@router.post("/tredict-sync")
-def trigger_tredict_sync(
-    refresh_health: bool = Query(default=True, description="同步前是否先刷新近 5 天健康数据"),
-    session: Session = Depends(get_session),
-) -> dict:
-    """手动触发一次完整 Tredict 同步（活动刷新 + 近 5 天健康刷新 + 上传 + 镜像对账 + 三路校验）。"""
-    from app.adapters.garmin import GarminAdapter
-    from app.services.health_backfill import refresh_rolling_health
-    from app.services.tredict_sync_service import refresh_today_activities, run_tredict_sync
-
-    settings = get_settings()
-    garmin = GarminAdapter(settings)
-
-    def _today_refresher(day: dt_date) -> dict:
-        return refresh_today_activities(garmin, settings, day)
-
-    def _health_refresher(day: dt_date) -> dict:
-        return refresh_rolling_health(session, garmin, day, settings)
-
-    return run_tredict_sync(
-        session,
-        settings,
-        garmin=garmin,
-        today_refresher=_today_refresher,
-        health_refresher=_health_refresher if refresh_health else None,
-    )
-
-
 def _build_config_response(session: Session) -> SystemConfigResponse:
     from app.domain.training_profile import hr_zones_for
     from app.storage.config_store import (
         effective_llm_config,
         effective_training_profile,
-        is_tredict_sync_enabled,
         mask_secret,
     )
 
@@ -380,7 +322,6 @@ def _build_config_response(session: Session) -> SystemConfigResponse:
             has_api_key=bool(llm_cfg.api_key),
             api_key_masked=mask_secret(llm_cfg.api_key),
         ),
-        tredict_sync_enabled=is_tredict_sync_enabled(session, settings),
         hr_max_bpm=prof.max_hr,
         hr_rest_bpm=prof.rest_hr,
         hr_zones=zones,
@@ -400,7 +341,7 @@ def _build_config_response(session: Session) -> SystemConfigResponse:
 
 @router.get("/config", response_model=SystemConfigResponse)
 def get_runtime_config(session: Session = Depends(get_session)) -> SystemConfigResponse:
-    """读取运行时系统配置（脱敏返回 LLM Key、Tredict 旁路开关、心率靶区）。"""
+    """读取运行时系统配置（脱敏返回 LLM Key 与心率靶区）。"""
     return _build_config_response(session)
 
 
@@ -409,7 +350,7 @@ def update_runtime_config(
     req: SystemConfigUpdateRequest,
     session: Session = Depends(get_session),
 ) -> SystemConfigResponse:
-    """更新运行时系统配置（支持前端热切换通用大模型、Tredict 开关与心率靶区）。"""
+    """更新运行时系统配置（支持前端热切换通用大模型与心率靶区）。"""
     from app.errors import AppError
     from app.schemas.enums import ErrorCode
     from app.storage.config_store import (
@@ -418,7 +359,6 @@ def update_runtime_config(
         save_hr_calibration,
         save_llm_config,
         save_profile_settings,
-        set_tredict_sync_enabled,
     )
 
     settings = get_settings()
@@ -432,8 +372,6 @@ def update_runtime_config(
             api_key=req.llm.api_key,
             clear_api_key=req.llm.clear_api_key,
         )
-    if req.tredict_sync_enabled is not None:
-        set_tredict_sync_enabled(session, req.tredict_sync_enabled)
     if req.hr_max_bpm is not None or req.hr_rest_bpm is not None:
         cur = effective_training_profile(session, settings)
         nxt_max = req.hr_max_bpm if req.hr_max_bpm is not None else cur.max_hr

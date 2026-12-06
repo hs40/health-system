@@ -1,0 +1,225 @@
+"""全量历史负荷与单轨 42d/7d ACWR 重算流水线（Raw SSOT Recompute Pipeline）。
+
+用法（在 ``backend/`` 下运行）：
+    .venv/Scripts/python.exe scripts/recompute_all_history.py --full-rebuild --batch-size 200
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import sys
+from pathlib import Path
+
+from sqlmodel import Session, create_engine, delete, select
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.config import Settings, get_settings  # noqa: E402
+from app.db.models import (  # noqa: E402
+    AcwrRow,
+    DailyReportRow,
+    MonthlyReportRow,
+    StandardDailyRow,
+    TrainingLoadRow,
+    WeeklyReportRow,
+)
+from app.domain.algo_version import ACWR_VERSION  # noqa: E402
+from app.domain.load.acwr import acwr_series  # noqa: E402
+from app.schemas.domain import StandardDaily  # noqa: E402
+from app.services import benchmark_service, report_service  # noqa: E402
+from app.services.reports.daily_load import compute_day_load  # noqa: E402
+from app.storage.derived_store import load_range  # noqa: E402
+from app.storage.standard_store import get_standard  # noqa: E402
+
+
+def _discover_activity_dates(raw_garmin_dir: Path) -> list[dt.date]:
+    act_dir = raw_garmin_dir / "activities"
+    if not act_dir.exists():
+        return []
+    dates: list[dt.date] = []
+    for p in sorted(act_dir.glob("*.json")):
+        try:
+            dates.append(dt.date.fromisoformat(p.stem))
+        except ValueError:
+            continue
+    return dates
+
+
+def recompute_all_history(
+    session: Session,
+    settings: Settings,
+    *,
+    full_rebuild: bool = True,
+    include_reports: bool = False,
+    batch_size: int = 200,
+) -> dict[str, object]:
+    """从 Raw SSOT 全量重算 ``TrainingLoadRow`` 与单轨 42d/7d ``AcwrRow``，可选重建日/周/月报。"""
+    raw_root = Path(settings.raw_data_dir)
+    raw_garmin = raw_root / "garmin"
+    act_dates = _discover_activity_dates(raw_garmin)
+
+    e1rm_res: dict[str, int] | None = None
+    daily_dates: list[dt.date] = []
+    weekly_starts: list[dt.date] = []
+    monthly_keys: list[str] = []
+    std_dates: list[dt.date] = []
+    if include_reports:
+        e1rm_res = benchmark_service.recompute_e1rm_history(session, raw_root)
+        std_dates = sorted(session.exec(select(StandardDailyRow.date)).all())
+        daily_dates = sorted(session.exec(select(DailyReportRow.date)).all())
+        weekly_starts = sorted(session.exec(select(WeeklyReportRow.week_start)).all())
+        monthly_keys = sorted(session.exec(select(MonthlyReportRow.month)).all())
+
+    if full_rebuild:
+        session.exec(delete(AcwrRow))
+        session.exec(delete(TrainingLoadRow))
+        session.commit()
+
+    load_count = 0
+    for idx, day in enumerate(act_dates, start=1):
+        sd = get_standard(session, day) or StandardDaily(date=day)
+        if compute_day_load(session, day, sd, settings) is not None:
+            load_count += 1
+        if idx % batch_size == 0:
+            session.commit()
+    session.commit()
+
+    all_loads = load_range(session, dt.date.min, dt.date.max)
+    if not all_loads:
+        out: dict[str, object] = {
+            "load_rows": 0,
+            "acwr_rows": 0,
+            "start": "",
+            "end": "",
+        }
+        if include_reports:
+            out.update(
+                {
+                    "e1rm": e1rm_res,
+                    "daily_reports": "0/0",
+                    "weekly_reports": "0/0",
+                    "monthly_reports": "0/0",
+                    "errors": [],
+                }
+            )
+        return out
+
+    totals = {row.date: row.combined for row in all_loads}
+    start_d = min(totals)
+    end_candidates = [max(totals)]
+    if include_reports:
+        if std_dates:
+            end_candidates.append(max(std_dates))
+        if daily_dates:
+            end_candidates.append(max(daily_dates))
+    end_d = max(end_candidates)
+    series = acwr_series(totals, start_d, end_d)
+
+    acwr_count = 0
+    for idx, (day, st) in enumerate(sorted(series.items()), start=1):
+        existing = session.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
+        data = {
+            "ctl_42d": round(st.chronic_ewma, 4),
+            "atl_7d": round(st.acute_ewma, 4),
+            "tsb_42d": st.tsb_42d,
+            "acwr_42d": round(st.ratio, 4) if st.ratio is not None else None,
+            "monotony_7d": st.monotony_7d,
+            "weekly_strain": st.weekly_strain,
+            "acwr_uncertain": st.acwr_uncertain,
+            "acwr_version": ACWR_VERSION,
+        }
+        if existing is None:
+            session.add(AcwrRow(date=day, **data))
+        else:
+            for k, v in data.items():
+                setattr(existing, k, v)
+            session.add(existing)
+        acwr_count += 1
+        if idx % batch_size == 0:
+            session.commit()
+    session.commit()
+
+    result: dict[str, object] = {
+        "load_rows": load_count,
+        "acwr_rows": acwr_count,
+        "start": start_d.isoformat(),
+        "end": end_d.isoformat(),
+    }
+
+    if include_reports:
+        errors: list[str] = []
+        daily_ok = 0
+        for d in daily_dates:
+            try:
+                report_service.generate_daily(
+                    session,
+                    d,
+                    settings,
+                    during_recompute=True,
+                    reuse_persisted_load=True,
+                )
+                daily_ok += 1
+            except Exception as exc:  # noqa: BLE001
+                session.rollback()
+                errors.append(f"daily {d}: {exc}")
+
+        weekly_ok = 0
+        for ws in weekly_starts:
+            try:
+                report_service.generate_weekly(session, ws, settings)
+                weekly_ok += 1
+            except Exception as exc:  # noqa: BLE001
+                session.rollback()
+                errors.append(f"weekly {ws}: {exc}")
+
+        monthly_ok = 0
+        for ym in monthly_keys:
+            try:
+                report_service.generate_monthly(session, ym, settings)
+                monthly_ok += 1
+            except Exception as exc:  # noqa: BLE001
+                session.rollback()
+                errors.append(f"monthly {ym}: {exc}")
+
+        result.update(
+            {
+                "e1rm": e1rm_res,
+                "daily_reports": f"{daily_ok}/{len(daily_dates)}",
+                "weekly_reports": f"{weekly_ok}/{len(weekly_starts)}",
+                "monthly_reports": f"{monthly_ok}/{len(monthly_keys)}",
+                "errors_count": len(errors),
+                "errors": errors[:10],
+            }
+        )
+
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="全量重算训练负荷与单轨 42d/7d ACWR")
+    parser.add_argument("--full-rebuild", action="store_true", help="清空并全量重建")
+    parser.add_argument(
+        "--include-reports", action="store_true", help="同步无 LLM 重建历史日/周/月报"
+    )
+    parser.add_argument("--batch-size", type=int, default=200, help="批量提交大小")
+    args = parser.parse_args()
+
+    settings = get_settings()
+    engine = create_engine(settings.sqlite_url)
+    with Session(engine) as session:
+        summary = recompute_all_history(
+            session,
+            settings,
+            full_rebuild=args.full_rebuild,
+            include_reports=args.include_reports,
+            batch_size=args.batch_size,
+        )
+    print(f"重算完成: {summary}")
+    return 0 if not summary.get("errors_count") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

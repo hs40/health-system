@@ -1,5 +1,5 @@
 /**
- * 系统运行参数设置：通用 OpenAI 兼容大模型配置、Tredict 旁路开关、心率阈值校准。
+ * 系统运行参数设置：通用 OpenAI 兼容大模型配置、心率阈值校准与器械档案。
  */
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -63,7 +63,6 @@ export function SystemConfigSection() {
   const [modelReasoning, setModelReasoning] = useState('deepseek-reasoner')
   const [apiKeyInput, setApiKeyInput] = useState('')
   const [clearKey, setClearKey] = useState(false)
-  const [tredictEnabled, setTredictEnabled] = useState(false)
   const [hrMax, setHrMax] = useState(180)
   const [hrRest, setHrRest] = useState(52)
   const [age, setAge] = useState(40)
@@ -86,7 +85,6 @@ export function SystemConfigSection() {
     setBaseUrl(d.llm.base_url)
     setModelDaily(d.llm.model_daily)
     setModelReasoning(d.llm.model_reasoning)
-    setTredictEnabled(d.tredict_sync_enabled)
     setHrMax(d.hr_max_bpm)
     setHrRest(d.hr_rest_bpm)
     setAge(d.age ?? 40)
@@ -120,7 +118,6 @@ export function SystemConfigSection() {
           api_key: apiKeyInput.trim() || null,
           clear_api_key: clearKey,
         },
-        tredict_sync_enabled: tredictEnabled,
         hr_max_bpm: Number(hrMax) || 180,
         hr_rest_bpm: Number(hrRest) || 52,
         dumbbell_weights_kg: parsedWeights.length > 0 ? parsedWeights : undefined,
@@ -169,7 +166,7 @@ export function SystemConfigSection() {
     <Section
       id="ops-config"
       title="模型与数据源配置"
-      hint="本地群晖库为教练唯一数据源；支持热切换兼容 OpenAI 协议大模型与 Tredict 旁路同步开关"
+      hint="本地群晖库为教练唯一数据源；支持热切换兼容 OpenAI 协议大模型与心率/器械档案"
     >
       {cfg.isLoading && <div className="hs-skeleton h-28" />}
       {cfg.error && (
@@ -262,27 +259,7 @@ export function SystemConfigSection() {
             )}
           </div>
 
-          {/* 2. 数据源与Tredict旁路开关 */}
-          <div className="rounded-lg border hs-bd hs-bg-2 p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-sm font-medium hs-text">
-                <input
-                  type="checkbox"
-                  checked={tredictEnabled}
-                  onChange={(e) => setTredictEnabled(e.target.checked)}
-                />
-                启用 Tredict 云端旁路同步（可选）
-              </label>
-              <Chip tone={tredictEnabled ? 'p3' : 'neutral'}>
-                {tredictEnabled ? '旁路已开启' : '纯本地模式（旁路关闭）'}
-              </Chip>
-            </div>
-            <p className="text-xs hs-text-3">
-              教练引擎、12 周滚动规划与每日调课均只读取本地群晖数据库，不依赖 Tredict；确认周计划后按需同步至 Garmin 训练库（不自动排入手表日历）。
-            </p>
-          </div>
-
-          {/* 3. 心率校准与器械档案 */}
+          {/* 2. 心率校准与器械档案 */}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs hs-text-3">
               最大心率 HR_max（bpm）

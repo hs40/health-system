@@ -43,15 +43,11 @@ PUBLIC_API: tuple[str, ...] = (
     "check_activity_records",
     "check_garmin_activity",
     "check_standard_daily",
-    "check_tredict_activity",
-    "compare_activity_coverage",
     "compare_cloud_pair",
     "compare_health_fields",
     "compare_health_raw",
     "compare_online_garmin",
     "compare_online_health",
-    "compare_online_tredict",
-    "compare_tredict_details",
     "deep_diff",
     "diff_fields",
     "duration_fields",
@@ -109,10 +105,10 @@ def test_canonical_sha256_is_stable_across_dict_ordering():
     assert len(a) == 64
 
 
-def test_code_fingerprint_covers_three_algorithms():
+def test_code_fingerprint_covers_two_algorithms():
     """指纹是「算法变了 vs 数据变了」的唯一区分手段（已上移至 services/verify_service）。"""
     from app.services import verify_service
 
     fp = verify_service.code_fingerprint()
-    assert set(fp) == {"standardize", "build_records", "match_activities"}
+    assert set(fp) == {"standardize", "build_records"}
     assert all(len(v) == 16 for v in fp.values())

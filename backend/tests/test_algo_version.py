@@ -66,7 +66,7 @@ def test_acwr_write_stamps_current_version(session) -> None:
     from app.schemas.domain import AcwrSnapshot
     from app.storage.derived_store import upsert_acwr
 
-    upsert_acwr(session, AcwrSnapshot(date=D, acute=1.0, chronic=1.0, ratio=1.0))
+    upsert_acwr(session, AcwrSnapshot(date=D, ctl_42d=1.0, atl_7d=1.0, acwr_42d=1.0))
 
     row = session.exec(select(AcwrRow).where(AcwrRow.date == D)).first()
     assert row is not None
@@ -75,7 +75,7 @@ def test_acwr_write_stamps_current_version(session) -> None:
 
 def test_legacy_acwr_rows_stay_unstamped(session) -> None:
     """迁移前写入的行保持 NULL——「不回填」是决策，不是遗漏。"""
-    session.add(AcwrRow(date=D, acute=1.0, chronic=1.0, ratio=1.0))
+    session.add(AcwrRow(date=D, ctl_42d=1.0, atl_7d=1.0, acwr_42d=1.0))
     session.commit()
 
     row = session.exec(select(AcwrRow).where(AcwrRow.date == D)).first()

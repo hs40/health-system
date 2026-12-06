@@ -260,6 +260,14 @@ class LoadSeriesDay(BaseModel):
     acwr: float | None = None
     acwr_state: str
     acwr_note: str | None = None
+    ctl_42d: float = 0.0
+    atl_7d: float = 0.0
+    tsb_42d: float = 0.0
+    acwr_42d: float | None = None
+    monotony_7d: float | None = None
+    weekly_strain: float | None = None
+    acwr_uncertain: bool = False
+    iwvl_load: float | None = None
     not_computable: list[NotComputableItem] = Field(default_factory=list)
     unverified_sports: dict[str, str] = Field(default_factory=dict)
 
@@ -597,7 +605,6 @@ class SyncVerificationSummary(BaseModel):
 class SyncStatusResponse(BaseModel):
     generated_at: str
     datasets: dict[str, SyncDatasetStatus] = Field(default_factory=dict)
-    tredict_activity_mirror: int = 0
     sync_ledger: SyncLedgerSummary
     last_verification: SyncVerificationSummary | None = None
 
@@ -625,7 +632,6 @@ class LlmConfigView(BaseModel):
 
 class SystemConfigResponse(BaseModel):
     llm: LlmConfigView
-    tredict_sync_enabled: bool = True
     hr_max_bpm: int = 180
     hr_rest_bpm: int = 52
     hr_zones: list[HrZone] = Field(default_factory=list)
@@ -653,7 +659,6 @@ class LlmConfigUpdate(BaseModel):
 
 class SystemConfigUpdateRequest(BaseModel):
     llm: LlmConfigUpdate | None = None
-    tredict_sync_enabled: bool | None = None
     hr_max_bpm: int | None = Field(default=None, ge=120, le=220)
     hr_rest_bpm: int | None = Field(default=None, ge=30, le=100)
     dumbbell_weights_kg: list[float] | None = None

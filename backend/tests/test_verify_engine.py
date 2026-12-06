@@ -24,10 +24,8 @@ from app.domain.verify import (
     check_activity_records,
     check_garmin_activity,
     check_standard_daily,
-    check_tredict_activity,
     compare_online_garmin,
     compare_online_health,
-    compare_online_tredict,
     diff_fields,
     exit_code,
     same_value,
@@ -204,53 +202,6 @@ def test_records_null_vs_value_is_diff() -> None:
 
 
 # ============================================================
-# tredict_activity
-# ============================================================
-def _tredict(payload: dict | None = None, **kw):
-    payload = payload or {"_id": "T1", "sportType": "running"}
-    args = {
-        "utc_datetime": UTC,
-        "local_date": TREDICT_DAY,
-        "matched_garmin_id": "G1",
-        "match_confidence": "high",
-        "garmin_ids": {"G1"},
-        "tz_offset": dt.timedelta(hours=8),
-    }
-    args.update(kw)
-    return check_tredict_activity("T1", payload, canonical_sha256(payload), **args)
-
-
-def test_tredict_ok() -> None:
-    assert _tredict().state == STATE_OK
-
-
-def test_tredict_local_date_must_be_utc_plus_8() -> None:
-    """UTC 20:00 → 本地次日 04:00，local_date 必须是次日。"""
-    out = _tredict(
-        utc_datetime=dt.datetime(2026, 10, 12, 20, 0, 0),
-        local_date=dt.date(2026, 10, 12),
-    )
-    assert out.state == STATE_MISMATCH
-    assert out.detail["problems"]["local_date"]["recomputed"] == "2026-10-13"
-
-
-def test_tredict_matched_id_must_exist_in_garmin() -> None:
-    out = _tredict(garmin_ids={"G-other"})
-    assert out.state == STATE_MISMATCH
-    assert out.detail["problems"]["matched_garmin_id"]["reason"] == "not_in_garmin_activity"
-
-
-def test_tredict_high_without_match_is_problem() -> None:
-    out = _tredict(matched_garmin_id=None, match_confidence="high")
-    assert out.state == STATE_MISMATCH
-
-
-def test_tredict_medium_without_match_is_fine() -> None:
-    out = _tredict(matched_garmin_id=None, match_confidence="none")
-    assert out.state == STATE_OK
-
-
-# ============================================================
 # standard_daily
 # ============================================================
 def test_standard_daily_ok() -> None:
@@ -296,37 +247,6 @@ def test_online_garmin_reports_unverifiable_fields() -> None:
     local = {"1": {"activityId": 1, "duration": 100, "distanceMeters": 1000}}
     out = compare_online_garmin(remote, local)
     assert out["unverifiable_fields"] == ["distanceMeters"]
-
-
-def test_online_tredict_compares_date_and_sport() -> None:
-    from app.adapters.tredict import parse_utc_iso
-
-    remote = [
-        {
-            "id": "T1",
-            "date": "2026-10-12T09:59:32.156Z",
-            "sportType": "running",
-            "subSportType": "generic",
-        }
-    ]
-    local = {"T1": {"utc_datetime": UTC, "sport_type": "misc", "sub_sport_type": "generic"}}
-    out = compare_online_tredict(remote, local, parse_utc=parse_utc_iso)
-    assert out["field_mismatch"][0]["fields"][0]["field"] == "sportType"
-
-
-def test_online_tredict_ok() -> None:
-    from app.adapters.tredict import parse_utc_iso
-
-    remote = [
-        {
-            "id": "T1",
-            "date": "2026-10-12T09:59:32.156Z",
-            "sportType": "running",
-            "subSportType": "generic",
-        }
-    ]
-    local = {"T1": {"utc_datetime": UTC, "sport_type": "running", "sub_sport_type": "generic"}}
-    assert compare_online_tredict(remote, local, parse_utc=parse_utc_iso)["field_mismatch"] == []
 
 
 # ============================================================
@@ -428,7 +348,7 @@ def test_fail_states_excludes_ambiguous_and_ok() -> None:
 # ============================================================
 def test_code_fingerprint_covers_three_modules() -> None:
     fp = code_fingerprint()
-    assert set(fp) == {"standardize", "build_records", "match_activities"}
+    assert set(fp) == {"standardize", "build_records"}
     assert all(len(v) == 16 for v in fp.values())
 
 

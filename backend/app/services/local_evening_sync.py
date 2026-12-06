@@ -1,4 +1,4 @@
-"""晚间本地 Garmin 数据刷新服务（完全独立于 Tredict 旁路）。
+"""晚间本地 Garmin 数据刷新服务。
 
 职责（22:50 定时触发，也可手动调用）：
 1. 刷新当天 Garmin activities（含轻度重试，应对 Garmin 索引延迟）；
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from sqlmodel import Session
@@ -20,10 +21,51 @@ from app.config import Settings
 from app.schemas.enums import AuditCategory
 from app.services.health_backfill import refresh_rolling_health
 from app.services.reports.daily_load import recompute_day_load, refresh_acwr
-from app.services.tredict_sync_service import refresh_today_activities
 from app.storage.audit_store import record as audit
 
 logger = logging.getLogger("hs.services.local_evening_sync")
+
+
+def refresh_today_activities(
+    garmin: Any,
+    settings: Settings | None,
+    today: dt.date,
+    *,
+    attempts: int = 3,
+    sleeper: Callable[[], None] | None = None,
+) -> dict[str, Any]:
+    """刷新「当天」activities 快照，应对 Garmin 索引延迟。"""
+    del settings
+    out: dict[str, Any] = {
+        "date": today.isoformat(),
+        "refreshed": False,
+        "empty": False,
+        "attempts": 0,
+        "errors": [],
+    }
+    for i in range(attempts):
+        out["attempts"] = i + 1
+        try:
+            result = garmin.sync_day(today, datasets=["activities"])
+        except Exception as e:  # noqa: BLE001 — 局部容错
+            out["errors"].append(f"{type(e).__name__}: {e}")
+            logger.warning("刷新当天 activities 第 %d 次异常：%s", i + 1, e)
+            if sleeper is not None:
+                sleeper()
+            continue
+
+        written = list(getattr(result, "written", None) or [])
+        skipped = list(getattr(result, "skipped", None) or [])
+        errors = dict(getattr(result, "errors", None) or {})
+        if errors.get("activities"):
+            out["errors"].append(f"activities: {errors['activities']}")
+        if "activities" in written or "activities" in skipped:
+            out["refreshed"] = True
+            return out
+        if sleeper is not None:
+            sleeper()
+    out["empty"] = True
+    return out
 
 
 def run_local_evening_sync(

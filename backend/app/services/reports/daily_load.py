@@ -17,7 +17,7 @@ import datetime as dt
 from sqlmodel import Session
 
 from app.config import Settings
-from app.domain.load import CHRONIC_DAYS, METHOD_MIXED, acwr_for
+from app.domain.load import CHRONIC_CTL_DAYS, METHOD_MIXED, acwr_for
 from app.schemas.domain import AcwrSnapshot, StandardDaily, TrainingLoad
 from app.services.load_service import standardize_day_activities
 from app.storage.derived_store import load_range, upsert_acwr, upsert_load
@@ -42,11 +42,8 @@ def latest_weight(
 
 
 def refresh_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
-    """按当前负荷序列重算某日 ACWR 并落库（需求 8.x，EWMA τ=7/28）。
-
-    只读已落库的 ``training_load``；缺失日按 0 参与 EWMA（需求 8.3）。
-    """
-    lookback = CHRONIC_DAYS * 2  # 让 EWMA 有足够预热
+    """按当前负荷序列重算某日单轨 42d/7d ACWR 与 Foster 单一性并落库。"""
+    lookback = CHRONIC_CTL_DAYS * 2  # 84 天预热
     start = day - dt.timedelta(days=lookback)
     history = load_range(session, start, day)
     if not history:
@@ -55,9 +52,13 @@ def refresh_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
     state = acwr_for(totals, day, lookback_start=start)
     snap = AcwrSnapshot(
         date=day,
-        acute=state.acute_ewma,
-        chronic=state.chronic_ewma,
-        ratio=state.ratio,
+        ctl_42d=state.chronic_ewma,
+        atl_7d=state.acute_ewma,
+        tsb_42d=state.tsb_42d,
+        acwr_42d=state.ratio,
+        monotony_7d=state.monotony_7d,
+        weekly_strain=state.weekly_strain,
+        acwr_uncertain=state.acwr_uncertain,
         sufficient=state.sufficient,
         note=state.note,
     )
@@ -89,6 +90,7 @@ def compute_day_load(
         load_model_version=daily.load_model_version,
         hrss_load=daily.hrss_load,
         iwvl_load=daily.iwvl_load,
+        estimated_srpe=daily.estimated_srpe,
         effective_hard_sets=daily.effective_hard_sets,
         aerobic_efficiency=daily.aerobic_efficiency,
         decoupling_pct=daily.decoupling_pct,

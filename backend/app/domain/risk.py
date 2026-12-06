@@ -69,6 +69,7 @@ class RiskInput:
     # —— v4.0 统一规则输入（可选，缺省保持兼容）——
     sleep_hours: float | None = None
     tsb: float | None = None
+    monotony_7d: float | None = None
     hrv_baseline_std: float | None = None
     hrv_baseline_mature: bool = True
     rhr_baseline_mature: bool = True
@@ -94,6 +95,7 @@ class RiskInput:
             hrv_balanced_streak=self.hrv_balanced_streak,
             sleep_hours=self.sleep_hours,
             tsb=self.tsb,
+            monotony_7d=self.monotony_7d,
             hrv_low_upper=self.hrv_low_upper,
             hrv_baseline_std=self.hrv_baseline_std,
             hrv_baseline_mature=self.hrv_baseline_mature,
@@ -130,6 +132,8 @@ def evaluate(inp: RiskInput) -> RiskAssessment:
             "acwr_source_date": (
                 inp.acwr_source_date.isoformat() if inp.acwr_source_date else None
             ),
+            "tsb_42d": inp.tsb,
+            "monotony_7d": inp.monotony_7d,
             "hrv_status": inp.hrv_status,
             "hrv_last_night_avg": inp.hrv_last_night_avg,
             "hrv_baseline": inp.hrv_baseline,
@@ -167,7 +171,7 @@ def blocks_generate(assessment: RiskAssessment) -> bool:
 
 
 def blocks_upload(assessment: RiskAssessment) -> bool:
-    """P1 / P2 → 不允许上传到 Tredict（P2 的减量计划需人工确认）。"""
+    """P1 / P2 → 不允许自动上传（P2 的减量计划需人工确认）。"""
     return assessment.priority in (PriorityLevel.REST, PriorityLevel.REDUCE)
 
 

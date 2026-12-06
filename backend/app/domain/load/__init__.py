@@ -26,7 +26,7 @@ from app.domain.load import aggregate as agg_mod
 from app.domain.load import hr as hr_mod
 from app.domain.load import sports
 from app.domain.load import standardize as std_mod
-from app.domain.load.acwr import ACUTE_DAYS, CHRONIC_DAYS
+from app.domain.load.acwr import ACUTE_DAYS, CHRONIC_CTL_DAYS, foster_monotony_strain
 from app.domain.load.running_metrics import analyze_running_dynamics
 from app.domain.load.types import (
     TIER_COUNTED,
@@ -81,6 +81,8 @@ def compute_day(
     has_hrss = False
     iwvl_sum = 0.0
     has_iwvl = False
+    srpe_sum = 0.0
+    has_srpe = False
     hard_sets: dict[str, float] = {}
     ef_vals: list[float] = []
     dec_vals: list[float] = []
@@ -127,6 +129,12 @@ def compute_day(
             elif raw.unit == "iwvl":
                 iwvl_sum += raw.value
                 has_iwvl = True
+                avg_ri = float(raw.inputs.get("avg_ri") or 0.70)
+                sets_counted = int(raw.inputs.get("counted_sets") or 0)
+                dur_min = float(act.get("duration") or 0.0) / 60.0
+                _, _, srpe_est = std_mod.estimate_strength_srpe(avg_ri, sets_counted, dur_min)
+                srpe_sum += srpe_est
+                has_srpe = True
                 for m, cnt in (raw.inputs.get("effective_hard_sets") or {}).items():
                     hard_sets[m] = round(hard_sets.get(m, 0.0) + float(cnt), 1)
 
@@ -145,6 +153,7 @@ def compute_day(
         date,
         hrss_load=round(hrss_sum, 2) if has_hrss else None,
         iwvl_load=round(iwvl_sum, 1) if has_iwvl else None,
+        estimated_srpe=round(srpe_sum, 1) if has_srpe else None,
         effective_hard_sets=dict(sorted(hard_sets.items())),
         aerobic_efficiency=round(sum(ef_vals) / len(ef_vals), 3) if ef_vals else None,
         decoupling_pct=round(sum(dec_vals) / len(dec_vals), 2) if dec_vals else None,
@@ -170,7 +179,7 @@ def acwr_range(
 
 __all__ = [
     "ACUTE_DAYS",
-    "CHRONIC_DAYS",
+    "CHRONIC_CTL_DAYS",
     "AcwrState",
     "DailyLoad",
     "RawLoad",
@@ -179,6 +188,7 @@ __all__ = [
     "acwr_for",
     "acwr_range",
     "compute_day",
+    "foster_monotony_strain",
     "hr_mod",
     "sport_tier",
     "std_mod",

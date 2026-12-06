@@ -13,7 +13,7 @@ Garmin 后来给接口加了 ``numClimbsAttempted`` / ``numClimbsCompleted`` 两
 
 from __future__ import annotations
 
-from app.domain.verify import compare_activity_coverage, compare_tredict_details, deep_diff
+from app.domain.verify import deep_diff
 
 
 def test_new_cloud_field_is_drift_not_mismatch() -> None:
@@ -63,67 +63,3 @@ def test_numeric_tolerance_respected() -> None:
     """浮点**表示**噪声在容差内不算错（项目口径 1e-9，刻意严格）。"""
     mismatches, _, _ = deep_diff({"v": 585.424}, {"v": 585.4240000000001})
     assert mismatches == {}
-
-
-# ------------------------------------------------------------
-# 双向覆盖
-# ------------------------------------------------------------
-def test_coverage_reports_upload_missing() -> None:
-    """Garmin 有 302、Tredict 只有 301 → 必须报出漏传的那条。"""
-    out = compare_activity_coverage({"a", "b", "c"}, {"a", "b"})
-    assert out["only_garmin"] == ["c"]
-    assert out["only_tredict"] == []
-
-
-def test_coverage_reports_extra_in_tredict() -> None:
-    """Tredict 多出的（来源异常/手工上传）也要报。"""
-    out = compare_activity_coverage({"a"}, {"a", "zzz"})
-    assert out["only_tredict"] == ["zzz"]
-
-
-def test_coverage_empty_when_identical() -> None:
-    out = compare_activity_coverage({"a", "b"}, {"b", "a"})
-    assert out == {"only_garmin": [], "only_tredict": []}
-
-
-# ------------------------------------------------------------
-# Tredict 详情快照 ↔ 云端实时（D 环）
-# B 环只比 id 集合 → 详情腐烂不可见。真实风险：capacity/zones
-# 修订后 Tredict 重算历史 effort（summary.effort.* 变），本地快照不变。
-# ------------------------------------------------------------
-def test_tredict_details_identical_snapshots() -> None:
-    local = {"t1": {"summary": {"effort": {"heartrate": 65}, "duration": 2600}}}
-    cloud = {"t1": {"summary": {"effort": {"heartrate": 65}, "duration": 2600}}}
-    out = compare_tredict_details(local, cloud)
-    assert out["sampled"] == 1
-    assert out["value_mismatch"] == {}
-    assert out["drift_paths"] == []
-
-
-def test_tredict_details_detects_recalculated_effort() -> None:
-    """云端 effort 被重算（capacity 修订触发）→ 必须报错并定位到叶子。"""
-    local = {"t1": {"summary": {"effort": {"heartrate": 65, "power": 84}}}}
-    cloud = {"t1": {"summary": {"effort": {"heartrate": 70, "power": 84}}}}
-    out = compare_tredict_details(local, cloud)
-    assert "t1" in out["value_mismatch"]
-    paths = out["value_mismatch"]["t1"]
-    assert "summary.effort.heartrate" in paths
-    assert paths["summary.effort.heartrate"]["local"] == 65
-    assert paths["summary.effort.heartrate"]["remote"] == 70
-
-
-def test_tredict_details_new_cloud_field_is_drift() -> None:
-    """Tredict 新增字段（schema 漂移）不算错——与 A 环同口径。"""
-    local = {"t1": {"summary": {"duration": 2600}}}
-    cloud = {"t1": {"summary": {"duration": 2600, "newMetric": 1}}}
-    out = compare_tredict_details(local, cloud)
-    assert out["value_mismatch"] == {}
-    assert "t1:summary.newMetric" in out["drift_paths"]
-
-
-def test_tredict_details_reports_missing_on_both_sides() -> None:
-    local = {"t1": {"x": 1}, "t2": {"x": 2}}
-    cloud = {"t1": {"x": 1}}
-    out = compare_tredict_details(local, cloud)
-    assert out["missing_remote"] == ["t2"]  # 云端已删 → 本地快照过期
-    assert out["missing_local"] == []       # 本地没有云端有 → 拉取遗漏（由 B 环负责，这里只登记）

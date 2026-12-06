@@ -96,9 +96,10 @@ class DailyLoad:
     total: float                                # 各类型日累计之和，可超 100
     contributions: tuple[StandardScore, ...] = ()
     not_computable: tuple[StandardScore, ...] = ()
-    load_model_version: str = "v3"
+    load_model_version: str = "2.0.0"
     hrss_load: float | None = None
     iwvl_load: float | None = None
+    estimated_srpe: float | None = None
     effective_hard_sets: dict[str, float] = field(default_factory=dict)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -131,12 +132,16 @@ class DailyLoad:
 
 @dataclass(frozen=True, slots=True)
 class AcwrState:
-    """EWMA ACWR 状态（需求 8.1–8.5）。"""
+    """单轨 42d/7d EWMA ACWR 与 Foster 单一性状态。"""
 
     date: dt.date
     acute_ewma: float
     chronic_ewma: float
     ratio: float | None          # 慢性为 0 → None，不伪造数值
+    tsb_42d: float = 0.0
+    monotony_7d: float | None = None
+    weekly_strain: float | None = None
+    acwr_uncertain: bool = False
     sufficient: bool = True
     note: str = ""
 
@@ -159,7 +164,14 @@ class AcwrState:
             "date": self.date.isoformat(),
             "acute_ewma": round(self.acute_ewma, 2),
             "chronic_ewma": round(self.chronic_ewma, 2),
+            "ctl_42d": round(self.chronic_ewma, 2),
+            "atl_7d": round(self.acute_ewma, 2),
+            "tsb_42d": round(self.tsb_42d, 2),
             "ratio": None if self.ratio is None else round(self.ratio, 3),
+            "acwr_42d": None if self.ratio is None else round(self.ratio, 3),
+            "monotony_7d": self.monotony_7d,
+            "weekly_strain": self.weekly_strain,
+            "acwr_uncertain": self.acwr_uncertain,
             "zone": self.zone,
             "sufficient": self.sufficient,
             "note": self.note,

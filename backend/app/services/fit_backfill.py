@@ -25,6 +25,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from app.config import Settings
 from app.parsers.fit import ParsedFit, parse_fit, write_jsonl_gz
@@ -308,6 +309,34 @@ def _send_dingtalk(settings: Settings, reasons: list[str]) -> None:
         logger.warning("推钉钉告警失败：%s", e)
 
 
+def _default_fit_fetcher(garmin: Any) -> Callable[[str], bytes | None]:
+    """生产用：Garmin ``download_activity`` → 解 ZIP 取 .fit → 校验 FIT 头。"""
+
+    def _fetch(aid: str) -> bytes | None:
+        import io
+        import zipfile
+
+        try:
+            client = garmin.client()
+            fmt = client.ActivityDownloadFormat.ORIGINAL
+            blob = client.download_activity(aid, fmt)
+            with zipfile.ZipFile(io.BytesIO(blob)) as z:
+                names = [n for n in z.namelist() if n.lower().endswith(".fit")]
+                if len(names) != 1:
+                    logger.warning("%s ZIP 内 .fit 数=%d，跳过", aid, len(names))
+                    return None
+                fit = z.read(names[0])
+            if len(fit) < 14 or fit[8:12] != b".FIT":
+                logger.warning("%s FIT 头不合法，跳过", aid)
+                return None
+            return fit
+        except Exception as e:  # noqa: BLE001 — 单条失败不阻断
+            logger.warning("下载 FIT %s 失败：%s", aid, e)
+            return None
+
+    return _fetch
+
+
 def run_backfill(
     settings: Settings,
     *,
@@ -321,9 +350,8 @@ def run_backfill(
     """
     if fetcher is None:
         from app.adapters.garmin import GarminAdapter
-        from app.services.tredict_sync_service import default_fit_fetcher
 
-        fetcher = default_fit_fetcher(GarminAdapter(settings))
+        fetcher = _default_fit_fetcher(GarminAdapter(settings))
     day = today or dt.date.today()
 
     garmin_root = Path(settings.raw_data_dir) / "garmin"

@@ -10,15 +10,13 @@ import inspect
 
 
 def code_fingerprint() -> dict[str, str]:
-    """参与校验的三段逻辑的源码指纹（C=A）。"""
+    """参与校验的两段核心逻辑的源码指纹。"""
     from app.domain.garmin_standardize import standardize_day
-    from app.domain.matching import match_activities
     from app.parsers.fit import _build_records
 
     targets = {
         "standardize": standardize_day,
         "build_records": _build_records,
-        "match_activities": match_activities,
     }
     return {
         name: hashlib.sha256(inspect.getsource(fn).encode("utf-8")).hexdigest()[:16]

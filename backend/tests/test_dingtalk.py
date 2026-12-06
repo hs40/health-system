@@ -138,7 +138,7 @@ def _report(day: dt.date = D) -> DailyReport:
             rule_version="0.3.0",
             decided_at=dt.datetime(2026, 10, 26, 7, 30),
         ),
-        acwr=AcwrSnapshot(date=day, acute=20.0, chronic=18.0, ratio=1.09, sufficient=True),
+        acwr=AcwrSnapshot(date=day, atl_7d=20.0, ctl_42d=18.0, acwr_42d=1.09, sufficient=True),
         recovery={
             "resting_heart_rate": 51,
             "hrv_last_night_avg": 60,

@@ -15,7 +15,7 @@ export interface Headline {
 
 export function buildHeadline(d: DailyReport): Headline {
   const p = d.risk?.priority
-  const acwr = d.acwr?.ratio
+  const acwr = d.acwr?.acwr_42d
   const state = d.risk?.data_state
   const reasons: string[] = []
 

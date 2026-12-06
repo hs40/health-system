@@ -39,10 +39,6 @@ class Settings(BaseSettings):
     garmin_is_cn: bool = True
     garmin_tokenstore: Path = Path("./data/garmin_tokens")
 
-    # —— Tredict（可选旁路）——
-    tredict_sync_enabled: bool = True
-    tredict_token: SecretStr | None = None
-    tredict_api_base: str = "https://www.tredict.com/api/oauth/v2"
     user_height_cm: int = 170
 
     # —— LLM ——
@@ -61,7 +57,7 @@ class Settings(BaseSettings):
     # 规则版本号：仅用于报告关联与 /health 展示；**不再作为闸门**约束规则集
     # （E26：2026-10-17 去除版本闸门对规则集的限制）。
     # 2026-10-22 风险引擎重设计：与 ``domain/rule_registry.RULE_VERSION`` 保持一致。
-    risk_rule_version: str = "1.0.0"
+    risk_rule_version: str = "1.1.0"
 
     # —— 和风天气（E3/E20/E21/E22，阶段②使用）——
     qweather_api_host: str = "mh5eggpt58.re.qweatherapi.com"
@@ -110,19 +106,14 @@ class Settings(BaseSettings):
     sleep_deadline_cron: str = "0 12 * * *"  # 12:00 兜底
     sleep_deadline_hour: int = 12
 
-    # —— 晚间本地 Garmin 数据刷新（独立于 Tredict 旁路）——
+    # —— 晚间本地 Garmin 数据刷新 ——
     local_evening_sync_cron: str = "50 22 * * *"  # 每日 22:50 刷新当天活动与近5天健康
-
-    # —— Tredict 同步 + 云端校验（2026-11-04 V42，可选旁路）——
-    # 23:00 跑 Tredict 旁路上传与云端校验（仅当 tredict_sync_enabled=True 时执行）。
-    tredict_sync_cron: str = "0 23 * * *"  # 每日 23:00
 
     # —— 早间日任务是否自动静默上传佳明课程库（默认关闭：改为先给建议、前端一键确认后再同步）——
     auto_upload_daily_plan: bool = False
 
     # —— 逐秒心率明细补齐（v3.4.5）——
-    # 容器自己发现缺 fit_jsonl 的活动 → 下载 .fit → 解析 → 写 gz，
-    # 与本机 daily + 人工搬运解耦；23:30 避开 23:00 tredict_sync 的 Garmin 会话。
+    # 容器自己发现缺 fit_jsonl 的活动 → 下载 .fit → 解析 → 写 gz，与本机 daily + 人工搬运解耦。
     fit_backfill_cron: str = "30 23 * * *"  # 每日 23:30
 
     # —— 钉钉群机器人（日报推送，2026-10-26）——
@@ -147,11 +138,6 @@ class Settings(BaseSettings):
     def llm_ready(self) -> bool:
         """LLM 是否已配置可用（Key 非空）。"""
         return self._secret_present(self.llm_api_key)
-
-    @property
-    def tredict_ready(self) -> bool:
-        """Tredict Token 是否已配置可用（非空）。"""
-        return self._secret_present(self.tredict_token)
 
     @property
     def sqlite_url(self) -> str:

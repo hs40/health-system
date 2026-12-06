@@ -59,6 +59,7 @@ class DataStateInput:
     # —— v4.0 统一扩展维度（可选，缺省向后兼容）——
     sleep_hours: float | None = None
     tsb: float | None = None
+    monotony_7d: float | None = None
     hrv_low_upper: float | None = None
     hrv_baseline_std: float | None = None
     hrv_baseline_mature: bool = True

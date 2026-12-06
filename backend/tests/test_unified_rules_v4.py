@@ -35,10 +35,10 @@ def _healthy_risk(**kw) -> RiskInput:
 
 
 def test_rule_version_is_v1_0_0_across_risk_and_coach():
-    assert rr.RISK_RULE_VERSION == "1.0.0"
-    assert rr.RULE_VERSION == "1.0.0"
+    assert rr.RISK_RULE_VERSION == "1.1.0"
+    assert rr.RULE_VERSION == "1.1.0"
     res = evaluate(_healthy_risk())
-    assert res.rule_version == "1.0.0"
+    assert res.rule_version == "1.1.0"
     assert res.priority is PriorityLevel.PROGRESS
 
 

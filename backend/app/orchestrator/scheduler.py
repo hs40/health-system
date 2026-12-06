@@ -25,7 +25,6 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlmodel import select
 
-from app.adapters.garmin import GarminAdapter
 from app.config import get_settings
 from app.db.models import DailyReportRow
 from app.db.session import init_db, session_scope
@@ -37,7 +36,6 @@ from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
 from app.services.fit_backfill import run_backfill
-from app.services.health_backfill import refresh_rolling_health
 from app.services.local_evening_sync import run_local_evening_sync
 from app.services.plan_service import (
     generate_plan12w,
@@ -47,8 +45,6 @@ from app.services.plan_service import (
 )
 from app.services.recovery_service import report_fault
 from app.services.report_service import analyze_monthly, generate_monthly, generate_weekly
-from app.services.tredict_sync_service import refresh_today_activities, run_tredict_sync
-from app.storage.config_store import is_tredict_sync_enabled
 from app.storage.standard_store import get_standard
 
 logger = logging.getLogger("hs.scheduler")
@@ -246,7 +242,7 @@ def run_weekly_job() -> dict:
 
 
 def run_local_evening_sync_job() -> dict:
-    """晚间本地 Garmin 刷新（每日 22:50）：独立于 Tredict 旁路运行。"""
+    """晚间本地 Garmin 刷新（每日 22:50）。"""
     settings = get_settings()
     try:
         with (
@@ -257,62 +253,6 @@ def run_local_evening_sync_job() -> dict:
     except Exception as e:  # noqa: BLE001
         with log_context(task_id="local_evening_sync", date=dt.date.today()):
             logger.error("晚间本地刷新任务异常: %s", e)
-        return {"ok": False, "errors": [f"{type(e).__name__}: {e}"]}
-
-
-def run_tredict_sync_job() -> dict:
-    """Tredict 同步任务（每日 23:00，V43）——**容器内直接函数调用**。
-
-    V42 起子进程调独立脚本，但镜像只 ``COPY backend/app``，根本没有 scripts 目录
-    → 任务静默失败 10 天。V43 改为调用 ``app/services`` 内的 ``tredict_sync_service``
-    （随 app 包进镜像、路径走 settings、可单测、可观测）。
-
-    2026-11-07 根因修复：上传前先刷新「当天」activities 快照。此前 23:00 只读
-    07:30 日任务写「当天」+ 次日回补「前一天」的快照，当天 07:30 后完成的训练
-    当天不可见、稳定延迟一天。刷新以回调注入服务（不改 build_scheduler 注册拓扑），
-    局部容错、不连坐健康上传。
-
-    执行：当天刷新 + 活动上传（含自动补 FIT / notes）+ 健康差集上传 +
-    云端覆盖校验 → 写 audit + 失败告警。
-    """
-    settings = get_settings()
-    garmin_box: list[GarminAdapter] = []
-
-    def _garmin() -> GarminAdapter:
-        if not garmin_box:
-            garmin_box.append(GarminAdapter(settings))
-        return garmin_box[0]
-
-    def _refresher(day: dt.date) -> dict:
-        return refresh_today_activities(_garmin(), settings, day)
-
-    try:
-        with (
-            log_context(task_id="tredict_sync", date=dt.date.today()),
-            session_scope() as session,
-        ):
-            if not is_tredict_sync_enabled(session, settings):
-                logger.info("Tredict 旁路同步已禁用，跳过本次执行")
-                return {
-                    "ok": True,
-                    "skipped": True,
-                    "reason": "Tredict 旁路同步已禁用",
-                }
-
-            def _health_refresher(day: dt.date) -> dict:
-                return refresh_rolling_health(session, _garmin(), day, settings)
-
-            return run_tredict_sync(
-                session,
-                settings,
-                today_refresher=_refresher,
-                health_refresher=_health_refresher,
-            )
-    except Exception as e:  # noqa: BLE001 — 兜底，绝不崩调度器进程
-        # 日志必须留在上下文块内：``with ... except`` 时 ``__exit__`` 先执行、
-        # contextvar 已被 reset，在 except 里打的日志会丢掉 task_id。
-        with log_context(task_id="tredict_sync", date=dt.date.today()):
-            logger.error("Tredict 同步任务异常: %s", e)
         return {"ok": False, "errors": [f"{type(e).__name__}: {e}"]}
 
 
@@ -445,21 +385,14 @@ def build_scheduler() -> BackgroundScheduler:
         id="sleep_deadline",
         replace_existing=True,
     )
-    # 晚间本地 Garmin 数据刷新（默认 22:50，独立于 Tredict）
+    # 晚间本地 Garmin 数据刷新（默认 22:50）
     sched.add_job(
         run_local_evening_sync_job,
         _crontab_trigger(settings.local_evening_sync_cron, settings.sched_tz),
         id="local_evening_sync",
         replace_existing=True,
     )
-    # Tredict 同步 + 云端校验（2026-11-04 V42）：每日 23:00（可配置旁路开关）
-    sched.add_job(
-        run_tredict_sync_job,
-        _crontab_trigger(settings.tredict_sync_cron, settings.sched_tz),
-        id="tredict_sync",
-        replace_existing=True,
-    )
-    # 逐秒心率明细补齐（v3.4.5）：23:30，避开 23:00 tredict_sync 的 Garmin 会话
+    # 逐秒心率明细补齐（v3.4.5）：每日 23:30
     sched.add_job(
         run_fit_backfill_job,
         _crontab_trigger(settings.fit_backfill_cron, settings.sched_tz),

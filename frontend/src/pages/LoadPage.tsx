@@ -28,7 +28,7 @@ function stateLabel(state: string): string {
 }
 
 export default function LoadPage() {
-  const [from, setFrom] = useState<string>(addDays(todayISO(), -27))
+  const [from, setFrom] = useState<string>(addDays(todayISO(), -41))
   const [to, setTo] = useState<string>(todayISO())
 
   const series = useLoadSeries(from, to)
@@ -58,9 +58,29 @@ export default function LoadPage() {
     data: days.map((d) => d.by_sport?.[sport] ?? 0),
   }))
 
-  // ACWR 折线：不可计算日留 null —— 断线，不连线、不补 0（需求 8.4）
+  // ACWR 折线 + 单轨 42d CTL / 7d ATL / TSB 曲线
   const acwrSeries: EChartsOption['series'] = [
     ...barSeries,
+    {
+      name: 'CTL (42d)',
+      type: 'line',
+      yAxisIndex: 0,
+      smooth: true,
+      symbol: 'none',
+      data: days.map((d) => d.ctl_42d ?? 0),
+      lineStyle: { width: 2, color: '#2563eb' },
+      itemStyle: { color: '#2563eb' },
+    },
+    {
+      name: 'ATL (7d)',
+      type: 'line',
+      yAxisIndex: 0,
+      smooth: true,
+      symbol: 'none',
+      data: days.map((d) => d.atl_7d ?? 0),
+      lineStyle: { width: 1.5, type: 'dashed', color: '#dc2626' },
+      itemStyle: { color: '#dc2626' },
+    },
     {
       name: 'ACWR',
       type: 'line',
@@ -217,7 +237,7 @@ export default function LoadPage() {
             训练负荷与 ACWR
           </h1>
           <p className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-            左轴 = 负荷标准分 · 右轴 = ACWR（EWMA τ=7/28）
+            左轴 = 负荷标准分 / CTL(42d) / ATL(7d) · 右轴 = EWMA ACWR（τ=7/42）
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -244,7 +264,7 @@ export default function LoadPage() {
           <div className="flex gap-1">
             {[
               { label: '近 7 天', days: 6 },
-              { label: '近 28 天', days: 27 },
+              { label: '近 42 天', days: 41 },
               { label: '近 90 天', days: 89 },
             ].map((r) => {
               const today = todayISO()
@@ -280,16 +300,51 @@ export default function LoadPage() {
       )}
 
       {latest && (
-        <div className="grid gap-[var(--hs-gap-sm)] sm:grid-cols-2 lg:grid-cols-4">
-          <Metric
-            label="今日 ACWR"
-            value={latest.acwr == null ? '—' : latest.acwr.toFixed(2)}
-            unit={latest.acwr == null ? '不可计算' : stateLabel(latest.acwr_state)}
-            size="md"
-          />
-          <Metric label="今日负荷" value={latest.total.toFixed(1)} unit="分" size="md" />
-          <Metric label="近 7 天负荷" value={weekly.toFixed(0)} unit="分" size="md" />
-          <Metric label="有训练天数" value={`${trainedDays}/${days.length}`} unit="天" size="md" />
+        <div className="space-y-2">
+          <div className="grid gap-[var(--hs-gap-sm)] sm:grid-cols-2 lg:grid-cols-5">
+            <Metric
+              label="单轨 ACWR (7/42)"
+              value={latest.acwr == null ? '—' : latest.acwr.toFixed(2)}
+              unit={
+                latest.acwr == null
+                  ? '不可计算'
+                  : latest.acwr_uncertain
+                    ? `${stateLabel(latest.acwr_state)} · 样本不足(<14d)`
+                    : stateLabel(latest.acwr_state)
+              }
+              size="md"
+            />
+            <Metric
+              label="体能 CTL(42d) / ATL(7d)"
+              value={`${(latest.ctl_42d ?? 0).toFixed(1)} / ${(latest.atl_7d ?? 0).toFixed(1)}`}
+              unit={`TSB ${(latest.tsb_42d ?? 0) >= 0 ? '+' : ''}${(latest.tsb_42d ?? 0).toFixed(1)}`}
+              size="md"
+            />
+            <Metric label="今日负荷" value={latest.total.toFixed(1)} unit="分" size="md" />
+            <Metric label="近 7 天负荷" value={weekly.toFixed(0)} unit="分" size="md" />
+            <Metric
+              label="Foster 单一性 / 压力"
+              value={latest.monotony_7d == null ? '—' : latest.monotony_7d.toFixed(2)}
+              unit={
+                latest.weekly_strain == null
+                  ? `${trainedDays}/${days.length} 天`
+                  : `Strain ${latest.weekly_strain.toFixed(0)}`
+              }
+              size="md"
+            />
+          </div>
+          {latest.monotony_7d != null && latest.monotony_7d >= 2.0 && (
+            <div
+              className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
+              style={{
+                borderColor: 'var(--hs-p2)',
+                background: 'rgba(183, 89, 10, 0.08)',
+                color: 'var(--hs-p2)',
+              }}
+            >
+              Foster 周单一性告警：当前 7 日 Monotony = {latest.monotony_7d.toFixed(2)}（≥ 2.0），建议插入主动恢复日或降低负荷波动。
+            </div>
+          )}
         </div>
       )}
 
@@ -340,7 +395,7 @@ export default function LoadPage() {
             ))}
           </div>
           <p className="mt-2 text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
-            负荷模型 v3：有氧 HRSS（个体 60min@LTHR=100 标尺，逐秒 TRIMP） / 力量 IWVL（强度加权容量负荷 R=60,000，先标准化再汇总）；Tredict 仅用于旁路比对。
+            负荷模型 v2.0.0：有氧 HRSS（个体 60min@LTHR=100 标尺，逐秒 TRIMP） / 力量 IWVL（Foster sRPE 锚定 R=22,556.8，先标准化再汇总）；单轨 42d CTL / 7d ATL / TSB 与 Foster 单一性监控。
           </p>
         </Section>
       )}

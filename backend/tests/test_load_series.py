@@ -202,7 +202,7 @@ def test_hr_params_and_reference_loads_included(session):
     assert hr["max_hr"] == 180 and hr["rest_hr"] == 52
     assert hr["method"] == "karvonen" and len(hr["zones"]) == 5
     assert out["reference_loads"]["(default)"] == 100.0
-    assert out["reference_loads"]["strength_training"] == 60_000.0
+    assert out["reference_loads"]["strength_training"] == 22556.8
 
 
 def test_acwr_is_independent_of_query_range(session):

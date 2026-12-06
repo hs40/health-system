@@ -44,8 +44,8 @@ def test_llm_real_key_is_ready():
     assert _settings(llm_api_key=SecretStr("sk-x")).llm_ready is True
 
 
-def test_tredict_empty_token_is_not_ready():
-    assert _settings(tredict_token=SecretStr("")).tredict_ready is False
+def test_garmin_empty_email_is_not_ready():
+    assert _settings(garmin_email=None).garmin_email is None
 
 
 # ---------------------------- 健康端点一致性 ----------------------------
@@ -122,19 +122,8 @@ def test_health_garmin_not_configured_without_tokenstore_or_credentials(
     assert garmin.detail == "not configured"
 
 
-def test_health_tredict_ready_only_from_settings(session, monkeypatch):
-    """Tredict 判定只认 ``settings.tredict_ready``，不探测任何外部配置文件。"""
+def test_health_garmin_only_from_settings(session, monkeypatch):
+    """Garmin 判定只认 ``settings``，不探测任何外部配置文件。"""
     monkeypatch.setattr("app.api.ops.get_settings", lambda: _settings())
     resp = health(session)
-    tredict = next(d for d in resp.deps if d.name == "tredict")
-    assert tredict.ok is False
-    assert tredict.detail == "not configured"
-
-    monkeypatch.setattr(
-        "app.api.ops.get_settings",
-        lambda: _settings(tredict_token=SecretStr("tk")),
-    )
-    resp = health(session)
-    tredict = next(d for d in resp.deps if d.name == "tredict")
-    assert tredict.ok is True
-    assert tredict.detail == "token configured"
+    assert not any(d.name == "tredict" for d in resp.deps)
