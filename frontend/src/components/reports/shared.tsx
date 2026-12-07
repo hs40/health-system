@@ -118,8 +118,8 @@ export function LoadAcwrChart({
               markArea: {
                 silent: true,
                 itemStyle: {
-                  color: 'rgba(23,121,74,0.10)',
-                  borderColor: 'rgba(23,121,74,0.28)',
+                  color: 'rgba(22,163,74,0.11)',
+                  borderColor: 'rgba(22,163,74,0.32)',
                   borderWidth: 1,
                 },
                 data: [[{ yAxis: 0.8 }, { yAxis: 1.3 }]] as never,
@@ -132,7 +132,7 @@ export function LoadAcwrChart({
                   color: CHART_COLORS.ink3,
                   position: 'insideStartTop' as const,
                 },
-                lineStyle: { type: 'dashed' as const, color: '#cdd4dc' },
+                lineStyle: { type: 'dashed' as const, color: '#cbd5e1' },
               data: [{ yAxis: 1.5, label: { formatter: '1.5 上限' } }],
             },
       },
@@ -313,8 +313,8 @@ export function MultiRecoveryChart({
         smooth: 0.2,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { color: '#c0271f', width: 2 },
-        itemStyle: { color: '#c0271f' },
+        lineStyle: { color: '#dc2626', width: 2 },
+        itemStyle: { color: '#dc2626' },
       },
       {
         name: 'HRV 夜均 (ms)',
@@ -324,8 +324,8 @@ export function MultiRecoveryChart({
         smooth: 0.2,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { color: '#0f7490', width: 2 },
-        itemStyle: { color: '#0f7490' },
+        lineStyle: { color: '#0284c7', width: 2 },
+        itemStyle: { color: '#0284c7' },
       },
       ...(secondary && secVals
         ? [
@@ -356,17 +356,23 @@ export function MultiRecoveryChart({
   )
 }
 
-/** 五项长期目标进展：紧凑网格 / 叙事单栏自动适配（含四季动态权重） */
+/** 五项长期目标进展：紧凑网格（大屏 5 列均衡排布） / 叙事单栏自动适配（含四季动态权重） */
 export function GoalProgressGrid({
   goals,
   compact,
 }: {
   goals: GoalProgress
-  /** 网格布局用 2×2+1，叙事布局用单列 */
+  /** 网格布局（大屏五列对齐），叙事布局用单列 */
   compact: boolean
 }) {
   return (
-    <div className={compact ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
+    <div
+      className={
+        compact
+          ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5'
+          : 'space-y-2'
+      }
+    >
       {GOAL_ORDER.map((k: GoalKey) => {
         const g = goals[k] ?? (k === 'fatLossMuscle' ? goals['fatLoss'] : undefined)
         if (!g) return null

@@ -101,6 +101,8 @@ export type LlmTestResponse = S['LlmTestResponse']
 export type BenchmarkCreateRequest = S['BenchmarkCreateRequest']
 export type BenchmarkItemResponse = S['BenchmarkItemResponse']
 export type BenchmarkListResponse = S['BenchmarkListResponse']
+export type BenchmarkScheduleTestRequest = S['BenchmarkScheduleTestRequest']
+export type BenchmarkScheduleTestResponse = S['BenchmarkScheduleTestResponse']
 
 /**
  * 策略版本变化。

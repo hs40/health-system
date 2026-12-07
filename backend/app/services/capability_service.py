@@ -22,6 +22,7 @@ from app.domain.capability import summarize_history
 from app.domain.season_policy import build_season_policy
 from app.domain.training_profile import GOAL_LABELS, hr_zones_for
 from app.schemas.api import AthleteProfileResponse
+from app.services.reports.goal_progress import load_goal_progress
 from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_range
 from app.storage.standard_store import load_standard_range
@@ -156,6 +157,9 @@ def get_objective_fitness_snapshot(
         "season_priorities": [GOAL_LABELS.get(k, k) for k in policy.long_term_priority],
         "hr_zones": zones,
     }
+    summary["goal_progress_28d"] = load_goal_progress(
+        session, target - dt.timedelta(days=27), target
+    )
 
     rec = summary.get("recent") or {}
     load_state = rec.get("load_state") or {}

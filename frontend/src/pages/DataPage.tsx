@@ -24,6 +24,13 @@ const METRIC_GROUPS: { key: MetricDef['group']; label: string }[] = [
   { key: 'body', label: '身体与活动' },
 ]
 
+/** 多巴胺方案 B 分组曲线色：恢复=冲刺橙 / 睡眠=电光紫 / 身体活动=翠绿 */
+const GROUP_COLORS: Record<MetricDef['group'], { line: string; area: string }> = {
+  recovery: { line: '#FF5A1F', area: 'rgba(255, 90, 31, 0.12)' },
+  sleep: { line: '#7C3AED', area: 'rgba(124, 58, 237, 0.12)' },
+  body: { line: '#10B981', area: 'rgba(16, 185, 129, 0.12)' },
+}
+
 const METRICS: MetricDef[] = [
   { series: 'restingHeartRate', baseline: 'resting_heart_rate', group: 'recovery', label: '静息心率', unit: 'bpm' },
   {
@@ -132,21 +139,86 @@ export default function DataPage() {
   }, [scaled])
 
   const digits = def.digits ?? 0
+  const groupTheme = GROUP_COLORS[def.group]
+  const unitSuffix = def.unit ? ` ${def.unit}` : ''
   const b = baseline.data
-  // 标线只用**真实判定阈值**（E23）：静息心率=全历史 mean+1σ、睡眠=全历史 mean−1σ。
-  // 不再画 p10/p90 —— 那已不是判定依据，画出来会与实际拦截口径不一致。
+  // 标线包含：区间均值线（带数值标注）+ 真实判定阈值线（静息心率=mean+1σ、睡眠=mean−1σ）
   // HRV 走 Garmin 自带基线带（E24），由下方的基线带序列单独画。
-  const markLines =
+  const thresholdLines =
     b && !def.garminHrvBand
       ? [
           ...(b.threshold_low != null
-            ? [{ yAxis: def.scale ? b.threshold_low * def.scale : b.threshold_low, name: '阈值下' }]
+            ? (() => {
+                const v = def.scale ? b.threshold_low * def.scale : b.threshold_low
+                return [
+                  {
+                    yAxis: v,
+                    name: `阈值下 ${v.toFixed(digits)}${unitSuffix}`,
+                    lineStyle: { type: 'dashed' as const, color: '#EA580C', width: 1.4 },
+                    label: {
+                      show: true,
+                      formatter: '{b}',
+                      fontSize: 10,
+                      fontWeight: 600,
+                      color: '#EA580C',
+                      position: 'insideStartTop' as const,
+                      backgroundColor: 'rgba(255,255,255,0.9)',
+                      padding: [2, 5],
+                      borderRadius: 3,
+                    },
+                  },
+                ]
+              })()
             : []),
           ...(b.threshold_high != null
-            ? [{ yAxis: def.scale ? b.threshold_high * def.scale : b.threshold_high, name: '阈值上' }]
+            ? (() => {
+                const v = def.scale ? b.threshold_high * def.scale : b.threshold_high
+                return [
+                  {
+                    yAxis: v,
+                    name: `阈值上 ${v.toFixed(digits)}${unitSuffix}`,
+                    lineStyle: { type: 'dashed' as const, color: '#EA580C', width: 1.4 },
+                    label: {
+                      show: true,
+                      formatter: '{b}',
+                      fontSize: 10,
+                      fontWeight: 600,
+                      color: '#EA580C',
+                      position: 'insideStartTop' as const,
+                      backgroundColor: 'rgba(255,255,255,0.9)',
+                      padding: [2, 5],
+                      borderRadius: 3,
+                    },
+                  },
+                ]
+              })()
             : []),
         ]
       : []
+
+  const meanLines =
+    stats != null
+      ? [
+          {
+            yAxis: Number(stats.avg.toFixed(digits)),
+            name: `均值 ${stats.avg.toFixed(digits)}${unitSuffix}`,
+            lineStyle: { type: 'dashed' as const, width: 1.8, color: groupTheme.line },
+            label: {
+              show: true,
+              formatter: '{b}',
+              fontSize: 11,
+              fontWeight: 700,
+              color: groupTheme.line,
+              position: 'insideEndTop' as const,
+              backgroundColor: 'rgba(255,255,255,0.92)',
+              padding: [2, 6],
+              borderRadius: 4,
+            },
+          },
+        ]
+      : []
+
+  const markLines = [...meanLines, ...thresholdLines]
 
   // Garmin HRV 基线带（E24）：按日期对齐到当前 x 轴，缺失日留 null（断线不连线）
   const dates = points.map((p) => p.date)
@@ -163,8 +235,8 @@ export default function DataPage() {
           symbol: 'none',
           connectNulls: false,
           data: align(bandLow.data),
-          lineStyle: { width: 1, type: 'dashed', color: '#b7590a' },
-          itemStyle: { color: '#b7590a' },
+          lineStyle: { width: 1.2, type: 'dashed', color: '#EA580C' },
+          itemStyle: { color: '#EA580C' },
         },
         {
           name: '平衡区上沿（加量参考）',
@@ -173,21 +245,21 @@ export default function DataPage() {
           symbol: 'none',
           connectNulls: false,
           data: align(bandHigh.data),
-          lineStyle: { width: 1, type: 'dashed', color: '#0f7490' },
-          itemStyle: { color: '#0f7490' },
+          lineStyle: { width: 1.2, type: 'dashed', color: '#0284C7' },
+          itemStyle: { color: '#0284C7' },
         },
       ]
     : []
 
   const option: EChartsOption = {
     tooltip: { trigger: 'axis' },
-    grid: { left: 52, right: 20, top: 28, bottom: 40 },
+    grid: { left: 52, right: 24, top: 32, bottom: 40 },
     xAxis: {
       type: 'category',
       data: points.map((p) => p.date),
-      axisLabel: { fontSize: 10, rotate: 30, color: '#5b6673' },
+      axisLabel: { fontSize: 10, rotate: 30, color: '#6b7280' },
     },
-    yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 10 } },
+    yAxis: { type: 'value', scale: true, axisLabel: { fontSize: 10, color: '#6b7280' } },
     series: [
       {
         name: def.label,
@@ -196,15 +268,13 @@ export default function DataPage() {
         showSymbol: points.length <= 40,
         symbolSize: 5,
         data: scaled,
-        lineStyle: { width: 2, color: '#22374d' },
-        itemStyle: { color: '#22374d' },
-        areaStyle: { color: 'rgba(34,55,77,0.06)' },
+        lineStyle: { width: 2.2, color: groupTheme.line },
+        itemStyle: { color: groupTheme.line },
+        areaStyle: { color: groupTheme.area },
         markLine: markLines.length
           ? {
               silent: true,
               symbol: 'none',
-              lineStyle: { type: 'dashed', color: '#b7590a' },
-              label: { formatter: '{b}', fontSize: 10, color: '#b7590a', position: 'insideStartTop' },
               data: markLines,
             }
           : undefined,

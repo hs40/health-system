@@ -190,7 +190,7 @@ export default function MonthlyPage() {
 
                 <div className="hs-divider" />
 
-                <div className="hs-label mb-1">四项长期目标进展</div>
+                <div className="hs-label mb-1">五项长期目标进展</div>
                 {goals ? (
                   <GoalProgressGrid goals={goals} compact />
                 ) : (
@@ -251,7 +251,7 @@ export default function MonthlyPage() {
                   secondary={{
                     label: '睡眠时长',
                     unit: 'h',
-                    color: '#1f5eff',
+                    color: '#2563eb',
                     points: sleepPoints,
                     min: 0,
                     max: 11,
@@ -307,7 +307,7 @@ export default function MonthlyPage() {
                     </div>
                   )}
                   <p style={{ color: 'var(--hs-ink-4)' }}>
-                    结论依据：四项长期目标较上月变化、ACWR 与恢复匹配度、计划依从率。阈值均为工程口径，非医学诊断。
+                    结论依据：五项长期目标较上月变化、ACWR 与恢复匹配度、计划依从率。阈值均为工程口径，非医学诊断。
                   </p>
                 </Appendix>
 
@@ -329,8 +329,8 @@ export default function MonthlyPage() {
 
                 <Appendix title="数据限制">
                   <p>· 睡眠无分期；月内缺数据的天不参与均值，也不按 0 填充。</p>
-                  <p>· 最大力量以训练容量（组×次×kg）代理，不等同于 1RM 实测。</p>
-                  <p>· 体重与静息心率为实测，其余目标为训练侧代理指标。</p>
+                  <p>· 最大力量优先取复合动作修正 e1RM（r_eff ≤ 10），无满足条件组次时回退力量 IWVL。</p>
+                  <p>· 体重与静息心率为实测，部分维度在无实测值时标注数据不足或以训练侧指标代理。</p>
                 </Appendix>
               </div>
             </>

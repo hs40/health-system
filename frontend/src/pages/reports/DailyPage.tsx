@@ -16,7 +16,7 @@ import type { DailyReport, WeeklyPlan } from '../../api/types'
 import { addDays as AddDays, mondayOf, todayISO as TodayISO } from '../../lib/date'
 import { findLoadDay, toLoadDays } from '../../lib/loadSeries'
 import { buildHeadline } from '../../lib/headline'
-import { goalsOf, markedSet, numOrNull } from '../../lib/reports'
+import { markedSet, numOrNull } from '../../lib/reports'
 import { sportLabel } from '../../lib/sports'
 import {
   invalidateReport,
@@ -31,7 +31,6 @@ import { TierNav } from '../../components/ui/TierNav'
 import { PointPopover, type PointDetail } from '../../components/ui/PointPopover'
 import {
   ACWR_STATE_LABEL,
-  GoalProgressGrid,
   LoadAcwrChart,
   MultiRecoveryChart,
   TrendLine,
@@ -55,7 +54,6 @@ const TIERS = [
   { id: 'sec-training', label: '训练' },
   { id: 'sec-sleep', label: '睡眠' },
   { id: 'sec-recovery', label: '恢复' },
-  { id: 'sec-goals', label: '目标' },
   { id: 'tier-bottom', label: '详情' },
 ]
 
@@ -147,7 +145,6 @@ export default function DailyPage() {
   })
 
   const headline = useMemo(() => (data ? buildHeadline(data) : null), [data])
-  const goals = goalsOf(data)
   const marked = markedSet(index.data?.items)
 
   const loadDays = useMemo(() => toLoadDays(loadSeries.data), [loadSeries.data])
@@ -456,26 +453,12 @@ export default function DailyPage() {
                   secondary={{
                     label: '晨起电量',
                     unit: '%',
-                    color: '#17794a',
+                    color: '#10b981',
                     points: bbPoints,
                     min: 0,
                     max: 100,
                   }}
                 />
-              </Section>
-
-              <Section id="sec-goals" title="长期目标进展" hint="近 7 天窗口；基线取前一个 7 天区间；无数据标注为数据不足">
-                {goals ? (
-                  <GoalProgressGrid goals={goals} compact />
-                ) : (
-                  <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
-                    该日报未携带目标进展（旧版本报告）。重新生成该日报即可补齐；周报/月报中已提供四项长期目标。
-                  </p>
-                )}
-                <p className="text-[var(--hs-fs-micro)] leading-relaxed" style={{ color: 'var(--hs-ink-4)' }}>
-                  口径：心肺=区间平均静息心率（越低越好）；减脂=平均体重；肌耐力=中等/有氧节奏总时长；
-                  最大力量=力量训练容量（组×次×kg）。体重与静息心率为实测，其余为训练侧代理指标。
-                </p>
               </Section>
 
               {/* ============ 底部：详细分析 / 来源 / 异常 / 调整原因 / 限制 ============ */}

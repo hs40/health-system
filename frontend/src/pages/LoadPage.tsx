@@ -23,13 +23,21 @@ const VERIFY_LABELS: Record<string, string> = {
   unregistered: '无专属公式，可比性待验证',
 }
 
+const REFERENCE_IWVL_DIVISOR = 225.568
+
+function stdIwvl(raw?: number | null): number {
+  if (raw == null || !Number.isFinite(raw)) return 0
+  return Math.round((raw / REFERENCE_IWVL_DIVISOR) * 10) / 10
+}
+
 function stateLabel(state: string): string {
   return ACWR_ZONES.find((z) => z.key === state)?.short ?? state
 }
 
-export default function LoadPage() {
+export function TrainingLoadSection() {
   const [from, setFrom] = useState<string>(addDays(todayISO(), -41))
   const [to, setTo] = useState<string>(todayISO())
+  const [barMode, setBarMode] = useState<'by_sport' | 'cross_modal'>('by_sport')
 
   const series = useLoadSeries(from, to)
   const seriesErr = series.error as ApiError | null
@@ -44,19 +52,49 @@ export default function LoadPage() {
     return [...set].sort((a, b) => sportRank(a) - sportRank(b) || a.localeCompare(b))
   }, [days])
 
-  const barSeries: EChartsOption['series'] = sports.map((sport) => ({
-    name: sportLabel(sport),
-    type: 'bar',
-    stack: 'load',
-    barMaxWidth: 22,
-    itemStyle: {
-      color: sportColor(sport),
-      borderColor: 'rgba(255,255,255,0.85)',
-      borderWidth: 1,
-    },
-    emphasis: { focus: 'series' },
-    data: days.map((d) => d.by_sport?.[sport] ?? 0),
-  }))
+  const barSeries: EChartsOption['series'] =
+    barMode === 'cross_modal'
+      ? [
+          {
+            name: '有氧 HRSS',
+            type: 'bar',
+            stack: 'load',
+            barMaxWidth: 22,
+            itemStyle: {
+              color: '#FF5A1F',
+              borderColor: 'rgba(255,255,255,0.85)',
+              borderWidth: 1,
+            },
+            emphasis: { focus: 'series' },
+            data: days.map((d) => d.hrss_load ?? 0),
+          },
+          {
+            name: '力量 IWVL (标准分)',
+            type: 'bar',
+            stack: 'load',
+            barMaxWidth: 22,
+            itemStyle: {
+              color: '#7C3AED',
+              borderColor: 'rgba(255,255,255,0.85)',
+              borderWidth: 1,
+            },
+            emphasis: { focus: 'series' },
+            data: days.map((d) => stdIwvl(d.iwvl_load)),
+          },
+        ]
+      : sports.map((sport) => ({
+          name: sportLabel(sport),
+          type: 'bar',
+          stack: 'load',
+          barMaxWidth: 22,
+          itemStyle: {
+            color: sportColor(sport),
+            borderColor: 'rgba(255,255,255,0.85)',
+            borderWidth: 1,
+          },
+          emphasis: { focus: 'series' },
+          data: days.map((d) => d.by_sport?.[sport] ?? 0),
+        }))
 
   // ACWR 折线 + 单轨 42d CTL / 7d ATL / TSB 曲线
   const acwrSeries: EChartsOption['series'] = [
@@ -68,8 +106,8 @@ export default function LoadPage() {
       smooth: true,
       symbol: 'none',
       data: days.map((d) => d.ctl_42d ?? 0),
-      lineStyle: { width: 2, color: '#2563eb' },
-      itemStyle: { color: '#2563eb' },
+      lineStyle: { width: 2, color: '#2563EB' },
+      itemStyle: { color: '#2563EB' },
     },
     {
       name: 'ATL (7d)',
@@ -78,8 +116,18 @@ export default function LoadPage() {
       smooth: true,
       symbol: 'none',
       data: days.map((d) => d.atl_7d ?? 0),
-      lineStyle: { width: 1.5, type: 'dashed', color: '#dc2626' },
-      itemStyle: { color: '#dc2626' },
+      lineStyle: { width: 1.8, type: 'dashed', color: '#FF5A1F' },
+      itemStyle: { color: '#FF5A1F' },
+    },
+    {
+      name: 'TSB (42d)',
+      type: 'line',
+      yAxisIndex: 0,
+      smooth: true,
+      symbol: 'none',
+      data: days.map((d) => d.tsb_42d ?? 0),
+      lineStyle: { width: 1.8, color: '#10B981' },
+      itemStyle: { color: '#10B981' },
     },
     {
       name: 'ACWR',
@@ -162,6 +210,14 @@ export default function LoadPage() {
           }
         }
         if (day && day.total > 0) lines.push(`<b>合计：${day.total.toFixed(1)}</b>`)
+        if (day && (day.hrss_load != null || day.iwvl_load != null)) {
+          lines.push(
+            `跨模态标准分：HRSS ${day.hrss_load != null ? day.hrss_load.toFixed(1) : '—'} · 力量 ${stdIwvl(day.iwvl_load).toFixed(1)}（原始 IWVL ${day.iwvl_load != null ? Math.round(day.iwvl_load) : '—'}）`,
+          )
+        }
+        if (day && day.aerobic_efficiency != null) {
+          lines.push(`有氧效率 EF：${day.aerobic_efficiency.toFixed(3)}`)
+        }
         // 需求 4.5：不可计算活动逐日披露原因，不静默丢弃
         for (const nc of day?.not_computable ?? []) {
           lines.push(
@@ -226,18 +282,34 @@ export default function LoadPage() {
     if (days.length === 0) return 0
     return days.slice(-7).reduce((a, d) => a + d.total, 0)
   }, [days])
+  const modalTotals = useMemo(() => {
+    let hrss = 0
+    let iwvl = 0
+    const efs: number[] = []
+    for (const d of days) {
+      if (d.hrss_load != null) hrss += d.hrss_load
+      if (d.iwvl_load != null) iwvl += stdIwvl(d.iwvl_load)
+      if (d.aerobic_efficiency != null) efs.push(d.aerobic_efficiency)
+    }
+    return {
+      hrss,
+      iwvl,
+      avgEf: efs.length > 0 ? efs.reduce((s, v) => s + v, 0) / efs.length : null,
+      efCount: efs.length,
+    }
+  }, [days])
 
   const hr = series.data?.hr_params
 
   return (
-    <Page className="space-y-[var(--hs-gap)] py-[var(--hs-gap)]">
+    <section id="load" className="space-y-[var(--hs-gap)] pt-2">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[var(--hs-fs-h1)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+          <h2 className="text-[var(--hs-fs-h1)] font-bold" style={{ color: 'var(--hs-ink)' }}>
             训练负荷与 ACWR
-          </h1>
+          </h2>
           <p className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-            左轴 = 负荷标准分 / CTL(42d) / ATL(7d) · 右轴 = EWMA ACWR（τ=7/42）
+            左轴 = 负荷标准分 / CTL(42d) / ATL(7d) / TSB · 右轴 = EWMA ACWR（τ=7/42）
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -301,7 +373,7 @@ export default function LoadPage() {
 
       {latest && (
         <div className="space-y-2">
-          <div className="grid gap-[var(--hs-gap-sm)] sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-[var(--hs-gap-sm)] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Metric
               label="单轨 ACWR (7/42)"
               value={latest.acwr == null ? '—' : latest.acwr.toFixed(2)}
@@ -315,13 +387,24 @@ export default function LoadPage() {
               size="md"
             />
             <Metric
-              label="体能 CTL(42d) / ATL(7d)"
+              label="体能 CTL / ATL / TSB"
               value={`${(latest.ctl_42d ?? 0).toFixed(1)} / ${(latest.atl_7d ?? 0).toFixed(1)}`}
               unit={`TSB ${(latest.tsb_42d ?? 0) >= 0 ? '+' : ''}${(latest.tsb_42d ?? 0).toFixed(1)}`}
               size="md"
             />
-            <Metric label="今日负荷" value={latest.total.toFixed(1)} unit="分" size="md" />
-            <Metric label="近 7 天负荷" value={weekly.toFixed(0)} unit="分" size="md" />
+            <Metric label="今日 / 近 7 天负荷" value={`${latest.total.toFixed(1)} / ${weekly.toFixed(0)}`} unit="分" size="md" />
+            <Metric
+              label="区间 HRSS / 力量标准分"
+              value={`${modalTotals.hrss.toFixed(0)} / ${modalTotals.iwvl.toFixed(0)}`}
+              unit="有氧 / 力量(IWVL)"
+              size="md"
+            />
+            <Metric
+              label="有氧效率 EF 均值"
+              value={modalTotals.avgEf == null ? '—' : modalTotals.avgEf.toFixed(3)}
+              unit={modalTotals.efCount > 0 ? `${modalTotals.efCount} 次跑` : '无样本'}
+              size="md"
+            />
             <Metric
               label="Foster 单一性 / 压力"
               value={latest.monotony_7d == null ? '—' : latest.monotony_7d.toFixed(2)}
@@ -338,7 +421,7 @@ export default function LoadPage() {
               className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
               style={{
                 borderColor: 'var(--hs-p2)',
-                background: 'rgba(183, 89, 10, 0.08)',
+                background: 'var(--hs-p2-soft)',
                 color: 'var(--hs-p2)',
               }}
             >
@@ -348,7 +431,28 @@ export default function LoadPage() {
         </div>
       )}
 
-      <Section title="逐日负荷与 ACWR" hint={`${from} ~ ${to} · 点击柱子查看当日明细`}>
+      <Section
+        title="逐日负荷、TSB 与 ACWR"
+        hint={`${from} ~ ${to} · 柱状图支持按运动类型或跨模态 HRSS/IWVL 拆解`}
+        right={
+          <div className="flex gap-1 rounded-[var(--hs-r-sm)] border p-0.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+            <button
+              type="button"
+              className={`hs-btn ${barMode === 'by_sport' ? 'hs-btn-active' : 'border-transparent bg-transparent'}`}
+              onClick={() => setBarMode('by_sport')}
+            >
+              按运动类型
+            </button>
+            <button
+              type="button"
+              className={`hs-btn ${barMode === 'cross_modal' ? 'hs-btn-active' : 'border-transparent bg-transparent'}`}
+              onClick={() => setBarMode('cross_modal')}
+            >
+              HRSS vs IWVL
+            </button>
+          </div>
+        }
+      >
         <Chart option={option} height={380} />
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
           {ACWR_ZONES.map((z) => (
@@ -399,6 +503,14 @@ export default function LoadPage() {
           </p>
         </Section>
       )}
+    </section>
+  )
+}
+
+export default function LoadPage() {
+  return (
+    <Page className="py-[var(--hs-gap)]">
+      <TrainingLoadSection />
     </Page>
   )
 }

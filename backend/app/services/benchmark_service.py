@@ -8,7 +8,6 @@ import logging
 import uuid
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
@@ -16,6 +15,7 @@ from app.config import Settings
 from app.db.models import AthleteProfileRow, ExerciseE1rmHistoryRow, FitnessBenchmarkRow
 from app.domain.strength.assessment import (
     allometric_strength,
+    build_recommended_test_workouts,
     estimate_e1rm,
     evaluate_field_benchmarks,
 )
@@ -26,6 +26,21 @@ from app.domain.strength.exercises import (
     effective_e1rm_load,
     is_compound_key,
 )
+from app.services.benchmark_auto_service import (
+    activity_date_of as _activity_date,
+)
+from app.services.benchmark_auto_service import (
+    auto_derive_benchmarks,
+    schedule_benchmark_test_workout,
+)
+
+__all__ = [
+    "auto_derive_benchmarks",
+    "list_benchmarks",
+    "recompute_e1rm_history",
+    "record_benchmark",
+    "schedule_benchmark_test_workout",
+]
 from app.storage.config_store import KEY_TRAINING_PROFILE, get_config, save_profile_settings
 from app.storage.standard_store import load_standard_range
 
@@ -104,7 +119,7 @@ def list_benchmarks(
     limit: int = 50,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """列出近期体能基准测试，并返回分项评估与最新指标汇总。"""
+    """列出近期体能基准测试与自动推导结果，返回分项评估及缺失项推荐测试课。"""
     stmt = select(FitnessBenchmarkRow)
     if category:
         stmt = stmt.where(FitnessBenchmarkRow.category == category)
@@ -134,12 +149,18 @@ def list_benchmarks(
 
     age = int(getattr(settings, "athlete_age", 40) or 40) if settings else 40
     sex = str(getattr(settings, "athlete_sex", "male") or "male") if settings else "male"
+    auto_derived: dict[str, Any] = {}
     if settings is not None:
         from app.storage.config_store import effective_training_profile
 
         prof = effective_training_profile(session, settings)
         age = prof.age
         sex = prof.sex
+        raw_root = Path(settings.raw_data_dir)
+        auto_derived = auto_derive_benchmarks(session, raw_root, settings=settings)
+        for mk, info in auto_derived.items():
+            if info.get("value") is not None:
+                latest_by_metric.setdefault(mk, float(info["value"]))
         latest_by_metric.setdefault("pullup_stage", float(prof.pullup_stage))
         latest_by_metric.setdefault("pullup_hang_sec", float(prof.pullup_hang_sec))
         if prof.lthr_bpm is not None:
@@ -163,28 +184,14 @@ def list_benchmarks(
     evaluation = evaluate_field_benchmarks(
         latest_by_metric, age=age, sex=sex, body_weight_kg=latest_bw
     )
+    recommended_tests = build_recommended_test_workouts(auto_derived) if auto_derived else []
     return {
         "items": items,
         "latest_by_metric": latest_by_metric,
         "evaluation": evaluation,
+        "auto_derived": auto_derived,
+        "recommended_tests": recommended_tests,
     }
-
-
-def _activity_date(act: dict[str, Any], fallback: dt.date) -> dt.date:
-    start_local = act.get("startTimeLocal")
-    if isinstance(start_local, str) and len(start_local) >= 10:
-        try:
-            return dt.date.fromisoformat(start_local[:10])
-        except ValueError:
-            pass
-    start_gmt = act.get("startTimeGMT")
-    if isinstance(start_gmt, str) and len(start_gmt) >= 10:
-        try:
-            parsed = dt.datetime.fromisoformat(start_gmt.replace("Z", "+00:00"))
-            return parsed.astimezone(ZoneInfo("Asia/Shanghai")).date()
-        except ValueError:
-            pass
-    return fallback
 
 
 def recompute_e1rm_history(

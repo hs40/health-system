@@ -29,29 +29,26 @@ export const SPORT_LABELS: Record<string, string> = {
 }
 
 /**
- * 图表系列配色：**单色阶分层**（2026-10-24 视觉方案）。
+ * 图表系列配色：**多巴胺活力运动撞色「霓虹赛道」（方案 B）**。
  *
- * 负荷图只用一个蓝灰色相，按训练优先级取三档明度：
- *   跑步（最深）→ 力量（中）→ 室内有氧（最浅）
- * 其余运动类型统一用最浅档，避免新增色相抢戏。
- * 深浅不是"数值大小"，而是稳定的类型身份——跨日报/周报/月报/负荷页一致。
+ * 每种运动类型拥有独立鲜明的多巴胺身份色，跨月历、负荷图、周报、月报全站统一。
  */
 export const SPORT_COLORS: Record<string, string> = {
-  running: '#22374d',
-  strength_training: '#4e6b85',
-  strength: '#4e6b85',
-  mobility: '#5f8a75',
-  yoga: '#5f8a75',
-  indoor_cardio: '#8fa6bb',
-  indoorCardio: '#8fa6bb',
-  lap_swimming: '#c2ced9',
-  lapSwimming: '#c2ced9',
-  hiit: '#c2ced9',
-  hiking: '#c2ced9',
-  walking: '#c2ced9',
-  meditation: '#c2ced9',
-  breathwork: '#c2ced9',
-  other: '#c2ced9',
+  running: '#FF5A1F',
+  strength_training: '#7C3AED',
+  strength: '#7C3AED',
+  indoor_cardio: '#10B981',
+  indoorCardio: '#10B981',
+  mobility: '#EAB308',
+  yoga: '#EAB308',
+  lap_swimming: '#06B6D4',
+  lapSwimming: '#06B6D4',
+  hiit: '#F43F5E',
+  hiking: '#65A30D',
+  walking: '#3B82F6',
+  meditation: '#A855F7',
+  breathwork: '#0284C7',
+  other: '#94A3B8',
 }
 
 export function sportLabel(sport: string): string {
@@ -59,7 +56,7 @@ export function sportLabel(sport: string): string {
 }
 
 export function sportColor(sport: string): string {
-  return SPORT_COLORS[sport] ?? '#c2ced9'
+  return SPORT_COLORS[sport] ?? '#94A3B8'
 }
 
 /**

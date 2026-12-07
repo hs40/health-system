@@ -11,20 +11,20 @@
 
 from __future__ import annotations
 
-# typeKey -> (中文 label, Emoji, 日历标识色, 详情模板)
+# typeKey -> (中文 label, Emoji, 日历标识色 [方案 B 霓虹赛道], 详情模板)
 _ACTIVITY_STYLES: dict[str, tuple[str, str, str, str]] = {
-    "running": ("跑步", "🏃", "#E8590C", "running"),
-    "indoor_cardio": ("室内有氧", "🚴", "#2F9E44", "indoor_cardio"),
-    "hiit": ("HIIT", "🔥", "#F03E3E", "hiit"),
-    "strength_training": ("力量训练", "🏋️", "#7048E8", "strength"),
-    "lap_swimming": ("游泳", "🏊", "#1098AD", "swimming"),
-    "walking": ("步行", "🚶", "#868E96", "other"),
-    "hiking": ("徒步", "🥾", "#5C940D", "other"),
-    "meditation": ("冥想", "🧘", "#ADB5BD", "other"),
-    "breathwork": ("呼吸训练", "🌬️", "#ADB5BD", "other"),
+    "running": ("跑步", "🏃", "#FF5A1F", "running"),
+    "indoor_cardio": ("室内有氧", "🚴", "#10B981", "indoor_cardio"),
+    "hiit": ("HIIT", "🔥", "#F43F5E", "hiit"),
+    "strength_training": ("力量训练", "🏋️", "#7C3AED", "strength"),
+    "lap_swimming": ("游泳", "🏊", "#06B6D4", "swimming"),
+    "walking": ("步行", "🚶", "#3B82F6", "other"),
+    "hiking": ("徒步", "🥾", "#65A30D", "other"),
+    "meditation": ("冥想", "🧘", "#A855F7", "other"),
+    "breathwork": ("呼吸训练", "🌬️", "#0284C7", "other"),
 }
 
-_NEUTRAL = ("🏅", "#ADB5BD", "other")
+_NEUTRAL = ("🏅", "#94A3B8", "other")
 
 
 def template_of(type_key: str) -> str:

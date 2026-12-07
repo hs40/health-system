@@ -16,12 +16,18 @@ from app.schemas.api import (
     BenchmarkCreateRequest,
     BenchmarkItemResponse,
     BenchmarkListResponse,
+    BenchmarkScheduleTestRequest,
+    BenchmarkScheduleTestResponse,
     DailyProposalConfirmRequest,
     DailyProposalConfirmResponse,
     DailyProposalResponse,
 )
 from app.schemas.enums import ErrorCode
-from app.services.benchmark_service import list_benchmarks, record_benchmark
+from app.services.benchmark_service import (
+    list_benchmarks,
+    record_benchmark,
+    schedule_benchmark_test_workout,
+)
 from app.services.capability_service import get_objective_fitness_snapshot
 from app.services.daily_coach_service import (
     confirm_daily_proposal,
@@ -94,13 +100,30 @@ def get_benchmarks(
     limit: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_session),
 ) -> BenchmarkListResponse:
-    """获取客观体能/跑力/柔韧基准测试记录与分龄评级评估。"""
+    """获取客观体能/跑力/柔韧基准测试记录、自动推导结果与推荐测试课。"""
     data = list_benchmarks(session, category=category, limit=limit, settings=get_settings())
     return BenchmarkListResponse(
         items=[BenchmarkItemResponse(**it) for it in data["items"]],
         latest_by_metric=data["latest_by_metric"],
         evaluation=data["evaluation"],
+        auto_derived=data.get("auto_derived") or {},
+        recommended_tests=data.get("recommended_tests") or [],
     )
+
+
+@router.post("/benchmarks/schedule-test", response_model=BenchmarkScheduleTestResponse)
+def schedule_benchmark_test(
+    req: BenchmarkScheduleTestRequest,
+    session: Session = Depends(get_session),
+) -> BenchmarkScheduleTestResponse:
+    """把缺失基准对应的测试训练课安排进本周计划草稿。"""
+    res = schedule_benchmark_test_workout(
+        session,
+        get_settings(),
+        test_key=req.test_key,
+        target_date=req.target_date,
+    )
+    return BenchmarkScheduleTestResponse(**res)
 
 
 @router.post("/benchmarks", response_model=BenchmarkItemResponse)

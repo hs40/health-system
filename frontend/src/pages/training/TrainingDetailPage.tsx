@@ -19,6 +19,8 @@ import type {
 } from '../../api/training'
 import { HrSeriesChart, HrZoneChart, StrengthTimelineView } from '../../components/training/TrainingCharts'
 import { MuscleFigure } from '../../components/training/MuscleFigure'
+import { SportIcon } from '../../components/ui/SportIcon'
+import { sportColor } from '../../lib/sports'
 
 function MetricsTable({ rows }: { rows: MetricRow[] }) {
   return (
@@ -383,7 +385,18 @@ export default function TrainingDetailPage() {
       {data && (
         <>
           <div className="hs-card mb-4">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              {data.activity && (
+                <span
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--hs-r-sm)] border"
+                  style={{
+                    borderColor: sportColor(data.activity.type),
+                    background: `${sportColor(data.activity.type)}16`,
+                  }}
+                >
+                  <SportIcon sport={data.activity.type} size={18} color={sportColor(data.activity.type)} />
+                </span>
+              )}
               <h1 className="hs-section-title">{date}</h1>
               <span className="text-[var(--hs-fs-small)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
                 {data.activity?.label ?? '训练'} · {data.activity?.name ?? ''}

@@ -18,7 +18,6 @@ const WeeklyPlanPage = lazy(() => import('./pages/plan/WeeklyPlanPage'))
 const Plan12wPage = lazy(() => import('./pages/Plan12wPage'))
 const OpsPage = lazy(() => import('./pages/OpsPage'))
 const DataPage = lazy(() => import('./pages/DataPage'))
-const LoadPage = lazy(() => import('./pages/LoadPage'))
 const TrainingPage = lazy(() => import('./pages/training/TrainingPage'))
 const TrainingDetailPage = lazy(() => import('./pages/training/TrainingDetailPage'))
 
@@ -29,7 +28,6 @@ const NAV = [
   { to: '/monthly', label: '月报' },
   { to: '/plan12w', label: '12 周计划' },
   { to: '/data', label: '数据趋势' },
-  { to: '/load', label: '训练负荷' },
   { to: '/training', label: '运动训练' },
 ]
 
@@ -48,7 +46,7 @@ export default function App() {
   const location = useLocation()
 
   const currentNavLabel =
-    NAV.find((n) => location.pathname.startsWith(n.to))?.label ??
+    NAV.find((n) => location.pathname === n.to || location.pathname.startsWith(`${n.to}/`))?.label ??
     (location.pathname.startsWith('/ops') ? '运维台' : '导航')
 
   /** 消息里的 link：支持 /ops 等全部前端路由 */
@@ -98,7 +96,7 @@ export default function App() {
                 }
                 style={({ isActive }) => ({
                   color: isActive ? '#fff' : 'var(--hs-ink-3)',
-                  background: isActive ? 'var(--hs-ink)' : undefined,
+                  background: isActive ? 'var(--hs-accent)' : undefined,
                 })}
               >
                 {n.label}
@@ -118,7 +116,7 @@ export default function App() {
               }
               style={({ isActive }) => ({
                 color: isActive ? '#fff' : 'var(--hs-ink-3)',
-                background: isActive ? 'var(--hs-ink)' : undefined,
+                background: isActive ? 'var(--hs-accent)' : undefined,
               })}
               title="运维台"
               aria-label="运维台"
@@ -144,9 +142,9 @@ export default function App() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="rounded-[var(--hs-r-sm)] border px-2.5 py-2 text-center text-[var(--hs-fs-small)] font-semibold transition"
                   style={({ isActive }) => ({
-                    borderColor: isActive ? 'var(--hs-ink)' : 'var(--hs-border)',
+                    borderColor: isActive ? 'var(--hs-accent)' : 'var(--hs-border)',
                     color: isActive ? '#fff' : 'var(--hs-ink-2)',
-                    background: isActive ? 'var(--hs-ink)' : 'var(--hs-surface-2)',
+                    background: isActive ? 'var(--hs-accent)' : 'var(--hs-surface-2)',
                   })}
                 >
                   {n.label}
@@ -168,7 +166,7 @@ export default function App() {
             <Route path="/monthly" element={<MonthlyPage />} />
             <Route path="/plan12w" element={<Plan12wPage />} />
             <Route path="/data" element={<DataPage />} />
-            <Route path="/load" element={<LoadPage />} />
+            <Route path="/load" element={<Navigate to="/training#load" replace />} />
             <Route path="/training" element={<TrainingPage />} />
             <Route path="/training/detail" element={<TrainingDetailPage />} />
             <Route path="/ops" element={<OpsPage />} />

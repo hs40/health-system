@@ -186,13 +186,23 @@ def generate_plan12w(
             f"近两周计划执行率 {pct}%，按当季（{policy.season}）权重每周 {sessions_target} 练推进"
         )
 
-    # 3) 确定性生成 12+1 周宏观大纲
+    # 3) 确定性生成 12+1 周宏观大纲，并将缺失基准测试穿插进评估周（W4/W8/W12）与 W1
     weeks = build_macro_weeks(
         start,
         sessions_per_week=sessions_target,
         night_shift_days=nights_iso,
         adherence_note=adherence_note,
     )
+    from app.services.benchmark_service import list_benchmarks
+
+    rec_tests = list_benchmarks(session, settings=settings).get("recommended_tests") or []
+    if rec_tests:
+        test_names = "、".join(t["name"] for t in rec_tests[:2])
+        for w in weeks:
+            if w.get("evaluation_due") or w.get("week_index") == 1:
+                base_note = str(w.get("adaptation_note") or "").strip()
+                tag = f"自动基准补测建议：{test_names}"
+                w["adaptation_note"] = f"{base_note}；{tag}" if base_note else tag
     roll_summary = (
         adherence_note
         or f"纯确定性科学排课（{policy.season}季权重 · 每周 {sessions_target} 练 · 练2休1防连练）"

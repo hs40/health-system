@@ -153,7 +153,17 @@ def build_load_series(
                 "monotony_7d": st.monotony_7d if st else None,
                 "weekly_strain": st.weekly_strain if st else None,
                 "acwr_uncertain": st.acwr_uncertain if st else True,
+                "hrss_load": (
+                    round(float(row.hrss_load), 2)
+                    if (row and row.hrss_load is not None)
+                    else None
+                ),
                 "iwvl_load": row.iwvl_load if row else None,
+                "aerobic_efficiency": (
+                    round(float(row.aerobic_efficiency), 3)
+                    if (row and row.aerobic_efficiency is not None)
+                    else None
+                ),
                 "not_computable": list(row.not_computable) if row else [],
                 "unverified_sports": dict(row.unverified_sports) if row else {},
             }

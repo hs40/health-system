@@ -1,40 +1,39 @@
 /**
  * 设计 token。
  *
- * 最终版主题：**C1 舒展仪表盘**（密度 = comfortable，结构 = grid）。
- * 四套候选方案（A1/A2/C1/C2）已在 2026-10-23 选定 C1，其余三套定义与
- * 运行时切换机制（data-density / data-layout）已删除，数值直接固化在 :root。
+ * 主题：**多巴胺活力运动撞色「霓虹赛道」（方案 B）**。
+ * 极净雪白底板 + 冲刺橙/赛道蓝/电光紫/翠绿高对比撞色，保持长图表与数字阅读清晰度。
  *
  * 所有颜色/间距/字号只在这里定义，组件不允许写死十六进制色值。
  */
 
 :root {
-  /* —— 中性色（浅底阅读型报告）—— */
-  --hs-bg: #f6f8fa;
+  /* —— 中性色（雪白赛道高对比底板）—— */
+  --hs-bg: #f7f9fc;
   --hs-surface: #ffffff;
-  --hs-surface-2: #f8fafc;
-  --hs-border: #e3e7ec;
-  --hs-border-strong: #cdd4dc;
-  --hs-ink: #10151c;
-  --hs-ink-2: #3d4652;
+  --hs-surface-2: #f1f5f9;
+  --hs-border: #e2e8f0;
+  --hs-border-strong: #cbd5e1;
+  --hs-ink: #111827;
+  --hs-ink-2: #374151;
   /* 正文次级/三级文字：对比度 ≥4.5:1（白底），11px 小字也可读 */
-  --hs-ink-3: #5b6673;
-  --hs-ink-4: #6a7482;
+  --hs-ink-3: #6b7280;
+  --hs-ink-4: #94a3b8;
 
-  /* —— 强调色（运动表现感的克制冷蓝）—— */
-  --hs-accent: #1f5eff;
-  --hs-accent-soft: #eaf0ff;
-  --hs-accent-ink: #143f9e;
+  /* —— 强调色（多巴胺冲刺橙）—— */
+  --hs-accent: #ff5a1f;
+  --hs-accent-soft: #fff0e8;
+  --hs-accent-ink: #c2410c;
 
-  /* —— 交通灯风险色（P1–P4 全站统一）—— */
-  --hs-p1: #c0271f;
-  --hs-p1-soft: #fdeceb;
-  --hs-p2: #b7590a;
-  --hs-p2-soft: #fdf2e4;
-  --hs-p3: #0f7490;
-  --hs-p3-soft: #e7f5f9;
-  --hs-p4: #17794a;
-  --hs-p4-soft: #e8f6ee;
+  /* —— 交通灯风险色（P1–P4 全站统一，高饱和活力版）—— */
+  --hs-p1: #dc2626;
+  --hs-p1-soft: #fee2e2;
+  --hs-p2: #ea580c;
+  --hs-p2-soft: #ffedd5;
+  --hs-p3: #0284c7;
+  --hs-p3-soft: #e0f2fe;
+  --hs-p4: #16a34a;
+  --hs-p4-soft: #dcfce7;
 
   /* —— 字体（数字与中文混排统一现代无衬线 + tabular-nums，避免 Windows monospace 回退新宋体）—— */
   --hs-font: 'Inter', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;

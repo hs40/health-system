@@ -1,22 +1,26 @@
 /**
- * 滚动 12 周计划页：展示实时客观体能与肌群状态，结合季节配比与夜班排班确定性生成/滚动 12 周计划。
+ * 滚动 12 周计划页：展示五项长期目标进展，结合季节配比与夜班排班确定性生成/滚动 12 周计划，
+ * 并基于既往训练数据自动生成客观基准与缺失项测试训练课。
  */
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type {
   AthleteProfileResponse,
-  BenchmarkCreateRequest,
   BenchmarkListResponse,
+  BenchmarkScheduleTestResponse,
   Plan12Week,
   Plan12WeekGenerateRequest,
   WeeklyPlan,
 } from '../api/types'
 import { SessionPrescription } from '../components/plan/weekly/SessionPrescription'
 import type { FullSession } from '../components/plan/weekly/format'
+import { GoalProgressGrid } from '../components/reports/shared'
 import { Chip } from '../components/ui/badges'
 import { Page, Section } from '../components/ui/layout'
+import { SportIcon } from '../components/ui/SportIcon'
 import { WEEKDAYS, addDays, mondayOf, todayISO } from '../lib/date'
+import type { GoalProgress } from '../lib/reports'
 import { sportLabel } from '../lib/sports'
 
 const PHASE: Record<string, { label: string; tone: 'neutral' | 'p3' | 'p2' | 'p4' }> = {
@@ -44,27 +48,10 @@ const GOAL_LABEL: Record<string, string> = {
   recovery: '恢复',
 }
 
-function asStr(v: unknown, fallback = '—'): string {
-  return typeof v === 'string' && v.trim() ? v : fallback
-}
-
-function asNum(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null
-}
-
-function cleanCapText(s: string): string {
-  return s
-    .replace(/（?mobility_count\s*=\s*(\d+)）?/gi, '柔韧训练 $1 次')
-    .replace(/（?rest_days_streak\s*=\s*(\d+)）?/gi, '连续休息 $1 天')
-    .replace(/\((?:[a-z]+_[a-z0-9_]+)=[^)]+\)/gi, '')
-    .trim()
-}
-
 export default function Plan12wPage() {
   const qc = useQueryClient()
   const currentMonday = mondayOf(todayISO())
   const [openWeek, setOpenWeek] = useState<string | null>(null)
-  const [capExpanded, setCapExpanded] = useState(true)
   const [nightShifts, setNightShifts] = useState<string[]>([])
   const [nightInit, setNightInit] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
@@ -118,32 +105,10 @@ export default function Plan12wPage() {
   }
 
   const cap = capability.data
-  const capAi = (cap?.ai_assessment ?? {}) as Record<string, unknown>
   const capMetrics = (cap?.metrics_summary ?? {}) as Record<string, unknown>
-  const capRecent = (capMetrics['recent_84d'] ?? capMetrics['recent'] ?? {}) as Record<string, unknown>
-  const capPeaks = (capMetrics['all_time_peaks'] ?? capMetrics['peaks'] ?? {}) as Record<string, unknown>
-  const recentRun = (capRecent['running'] ?? {}) as Record<string, unknown>
-  const recentStr = (capRecent['strength'] ?? {}) as Record<string, unknown>
-  const recentLoad = (capRecent['load_state'] ?? {}) as Record<string, unknown>
+  const goalProgress28d = (capMetrics['goal_progress_28d'] ?? null) as GoalProgress | null
   const loadV3 = (capMetrics['load_v3'] ?? {}) as Record<string, unknown>
-  const muscleSets8w = (loadV3['muscle_weekly_sets_8w'] ?? {}) as Record<string, unknown>
-
-  const aerobicLevel = cleanCapText(asStr(capAi['aerobic_level'] ?? capAi['cardio_level'] ?? capAi['aerobic_tier']))
-  const strengthLevel = cleanCapText(asStr(capAi['strength_level'] ?? capAi['strength_tier']))
-  const runCount = asNum(recentRun['count'] ?? capRecent['running_sessions'])
-  const runWeeklyKm = asNum(recentRun['weekly_avg_km'])
-  const runAvgHr = asNum(recentRun['avg_hr'])
-  const strCount = asNum(recentStr['count'] ?? capRecent['strength_sessions'])
-  const mobCount = asNum(capRecent['mobility_count'])
-  const weeklyAvg = asNum(capRecent['weekly_avg_sessions'])
-  const ctlVal = asNum(recentLoad['ctl'])
-  const atlVal = asNum(recentLoad['atl'])
-  const tsbVal = asNum(recentLoad['tsb'])
-  const monotonyVal = asNum(recentLoad['monotony_7d'])
-  const seasonTag = asStr(loadV3['season'], '')
-  const longestRunKm = asNum(capPeaks['longest_run_km'])
-  const best28dRhr = asNum(capPeaks['best_28d_rhr'])
-  const capSummary = asStr(capAi['summary'] ?? capAi['narrative'], '')
+  const seasonTag = typeof loadV3['season'] === 'string' ? loadV3['season'] : ''
   const capNotFound = capability.error instanceof ApiError && capability.error.status === 404
 
   const d = plan.data
@@ -152,10 +117,14 @@ export default function Plan12wPage() {
     d?.goal_priorities && d.goal_priorities.length > 0
       ? d.goal_priorities
       : [...GOAL_ORDER]
-  const sortedGoalWeights = Object.entries(d?.goal_weights ?? {}).sort(([a], [b]) => {
-    const ia = GOAL_ORDER.indexOf(a as (typeof GOAL_ORDER)[number])
-    const ib = GOAL_ORDER.indexOf(b as (typeof GOAL_ORDER)[number])
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+  const rawWeights = d?.goal_weights ?? {}
+  const sortedGoalWeights: Array<[string, number]> = priorities.map((key) => {
+    const val =
+      rawWeights[key] ??
+      (key === 'fatLossMuscle' ? rawWeights['fatLoss'] : undefined) ??
+      (key === 'fatLoss' ? rawWeights['fatLossMuscle'] : undefined) ??
+      0
+    return [key, Number(val)]
   })
   const nightWeeks = [twoWeekDates.slice(0, 7), twoWeekDates.slice(7, 14)]
 
@@ -191,105 +160,35 @@ export default function Plan12wPage() {
         </div>
       )}
 
-      {/* 1. 实时客观体能与肌群状态 */}
+      {/* 1. 五项长期目标进展（替换原实时客观体能与肌群状态） */}
       <Section
-        title="实时客观体能与肌群状态"
-        hint="以本地 Garmin 实测与负荷模型实时计算（确定性算法 · 无 AI 主观定档），直接驱动 12 周排课"
+        title="五项长期目标进展"
+        hint="以本地 Garmin 实测与负荷模型按近 28 天滚动窗口计算（对比前 28 天基线 · 含当季动态权重）"
         right={
           cap ? (
-            <button
-              type="button"
-              className="hs-btn"
-              onClick={() => setCapExpanded((v) => !v)}
-            >
-              {capExpanded ? '收起状态 ▴' : '展开状态 ▾'}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {seasonTag && <Chip tone="accent">当季 {seasonTag}</Chip>}
+              <Chip tone="neutral">
+                更新于 {new Date(cap.assessed_at).toLocaleDateString('zh-CN')}
+              </Chip>
+            </div>
           ) : undefined
         }
       >
-        {capability.isLoading && <div className="hs-skeleton h-20" />}
+        {capability.isLoading && <div className="hs-skeleton h-24" />}
         {capability.error && !capNotFound && (
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
-            读取客观体能状态失败：[{(capability.error as ApiError).code}] {(capability.error as ApiError).message}
+            读取长期目标进展失败：[{(capability.error as ApiError).code}] {(capability.error as ApiError).message}
           </p>
         )}
-        {capNotFound && !cap && (
-          <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-            暂无体能快照，点击右上角「制定 / 滚动更新 12 周计划」时将自动按最新 Garmin 实测数据计算。
-          </p>
-        )}
-        {cap && !capExpanded && (
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)]"
-            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
-          >
-            <span>
-              CTL {ctlVal != null ? ctlVal.toFixed(1) : '—'} · TSB {tsbVal != null ? tsbVal.toFixed(1) : '—'} · 近 12 周 {runCount ?? '—'} 次跑 / {strCount ?? '—'} 次力量
-            </span>
-            <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              已收起，点击右上角「展开状态」查看明细
-            </span>
-          </div>
-        )}
-        {cap && capExpanded && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-              <Chip tone="accent">实测窗口 {cap.history_days} 天（近窗 {cap.window_recent_days} 天）</Chip>
-              <Chip tone="neutral">引擎 {cap.model_used || 'deterministic_v42'}</Chip>
-              {seasonTag && <Chip tone="neutral">季节 {seasonTag}</Chip>}
-              <span>更新于 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>负荷状态 (CTL / ATL / TSB)</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
-                  {ctlVal != null ? ctlVal.toFixed(1) : '—'} / {atlVal != null ? atlVal.toFixed(1) : '—'} / {tsbVal != null ? tsbVal.toFixed(1) : '—'}
-                </div>
-                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                  {monotonyVal != null ? `7日单一性 ${monotonyVal.toFixed(2)}` : aerobicLevel}
-                  {runAvgHr != null ? ` · 跑步均心率 ${runAvgHr.toFixed(0)} bpm` : ''}
-                </div>
-              </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 12 周跑量 / 力量</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
-                  {runCount ?? '—'} 次跑{runWeeklyKm != null ? `（周均 ${runWeeklyKm.toFixed(1)} km）` : ''} · {strCount ?? '—'} 次力量
-                </div>
-                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                  {weeklyAvg != null ? `周均 ${weeklyAvg.toFixed(1)} 练` : ''}
-                  {weeklyAvg != null && mobCount != null ? ' · ' : ''}
-                  {mobCount != null ? `柔韧 ${mobCount} 次` : ''}
-                </div>
-              </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 8 周肌群周均有效组数</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
-                  胸 {asNum(muscleSets8w['chest'])?.toFixed(1) ?? '—'} · 背 {asNum(muscleSets8w['back'])?.toFixed(1) ?? '—'} · 腿 {asNum(muscleSets8w['quads'])?.toFixed(1) ?? '—'}
-                </div>
-                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                  三头 {asNum(muscleSets8w['triceps'])?.toFixed(1) ?? '—'} · 臀 {asNum(muscleSets8w['glutes'])?.toFixed(1) ?? '—'} · {strengthLevel}
-                </div>
-              </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>历史实测峰值</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
-                  最长跑 {longestRunKm != null ? `${longestRunKm.toFixed(1)} km` : '—'}
-                </div>
-                {best28dRhr != null && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                    最佳 28 天静息心率 {best28dRhr.toFixed(1)} bpm
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {capSummary && (
-              <p className="text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                {cleanCapText(capSummary)}
-              </p>
-            )}
-          </div>
+        {!capability.isLoading && goalProgress28d ? (
+          <GoalProgressGrid goals={goalProgress28d} compact />
+        ) : (
+          !capability.isLoading && (
+            <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
+              暂无近 28 天实测目标进展，点击右上角「制定 / 滚动更新 12 周计划」将按最新 Garmin 数据计算。
+            </p>
+          )
         )}
       </Section>
 
@@ -365,7 +264,7 @@ export default function Plan12wPage() {
 
       {d && (
         <>
-          <Section title="目标资源权重" hint="根据五项长期目标严格降序分配每周心肺 / 力量减脂增肌 / 柔韧占比">
+          <Section title="目标资源权重" hint="与五项长期目标严格顺序一致，按当季动态权重分配每周心肺 / 力量减脂增肌 / 柔韧占比">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               {sortedGoalWeights.map(([k, v], idx) => (
                 <div key={k} className="flex items-baseline gap-1.5">
@@ -507,110 +406,214 @@ export default function Plan12wPage() {
         </>
       )}
 
-      <BenchmarkQuickCard />
+      <AutoBenchmarkCard />
     </Page>
   )
 }
 
-function BenchmarkQuickCard() {
+const DERIVED_LABELS: Array<{ key: string; label: string }> = [
+  { key: 'lthr_bpm', label: '乳酸阈值心率 (LTHR)' },
+  { key: 'lt_pace_sec_per_km', label: '乳酸阈值配速' },
+  { key: 'vo2max_field', label: '有氧跑力 (VO2max)' },
+  { key: 'cooper_12min_m', label: '12min Cooper 跑距' },
+  { key: 'pushups_reps', label: '标准俯卧撑单组力竭' },
+  { key: 'plank_sec', label: '俯卧平板支撑时长' },
+  { key: 'dead_hang_sec', label: '单杠静止悬吊时长' },
+  { key: 'pullup_stage', label: '居家引体四阶阶段' },
+  { key: 'flexibility_sessions_4w', label: '近 4 周柔韧拉伸频次' },
+  { key: 'flexibility_min_weekly', label: '周均柔韧拉伸时长' },
+]
+
+const GRADE_MAP: Record<string, { label: string; tone: 'p4' | 'p3' | 'p2' | 'p1' | 'neutral' }> = {
+  excellent: { label: '优秀', tone: 'p4' },
+  good: { label: '良好', tone: 'p3' },
+  fair: { label: '达标', tone: 'p2' },
+  below_target: { label: '待提升', tone: 'p1' },
+}
+
+const SOURCE_MAP: Record<string, { label: string; tone: 'p4' | 'p3' | 'p2' | 'neutral' }> = {
+  auto_derived: { label: '训练自动推导', tone: 'p4' },
+  historical_record: { label: '历史实测', tone: 'p3' },
+  profile_config: { label: '档案基线', tone: 'neutral' },
+  missing: { label: '待测定', tone: 'p2' },
+}
+
+interface RecommendedTest {
+  test_key: string
+  category: string
+  name: string
+  sport: string
+  duration_min: number
+  target_metrics: string[]
+  reason: string
+  protocol_steps: string[]
+}
+
+interface DerivedEntry {
+  value: number | null
+  unit: string
+  test_date: string | null
+  source: string
+  derived_from: string
+  stale: boolean
+}
+
+function fmtBenchmarkVal(key: string, val: number | null, unit: string): string {
+  if (val == null) return '暂无数据'
+  if (key === 'lt_pace_sec_per_km') {
+    const m = Math.floor(val / 60)
+    const s = Math.round(val % 60)
+    return `${m}'${String(s).padStart(2, '0')}"/km`
+  }
+  if (key === 'pullup_stage') return `Stage ${Math.round(val)}`
+  return `${val}${unit ? ` ${unit}` : ''}`
+}
+
+function AutoBenchmarkCard() {
   const qc = useQueryClient()
-  const [metricKey, setMetricKey] = useState('lthr_bpm')
-  const [val, setVal] = useState('')
-  const [msg, setMsg] = useState<string | null>(null)
+  const [schedMsg, setSchedMsg] = useState<string | null>(null)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+
   const bmQ = useQuery<BenchmarkListResponse, ApiError>({
     queryKey: ['coachBenchmarks'],
     queryFn: () => api.get<BenchmarkListResponse>('/api/coach/benchmarks'),
   })
-  const submit = useMutation({
-    mutationFn: () => {
-      const catMap: Record<string, [string, string]> = {
-        lthr_bpm: ['aerobic', 'bpm'],
-        cooper_12min_m: ['aerobic', 'm'],
-        pullup_stage: ['pullup', 'stage'],
-        dead_hang_sec: ['muscular_endurance', 'sec'],
-        pushups_reps: ['muscular_endurance', 'reps'],
-        plank_sec: ['muscular_endurance', 'sec'],
-        sit_and_reach_cm: ['flexibility', 'cm'],
-        ankle_dorsiflexion_cm: ['flexibility', 'cm'],
-      }
-      const [category, unit] = catMap[metricKey] ?? ['aerobic', '']
-      const payload: BenchmarkCreateRequest = {
-        category,
-        metric_key: metricKey,
-        value: Number(val),
-        unit,
-      }
-      return api.post('/api/coach/benchmarks', payload)
+
+  const scheduleMut = useMutation<BenchmarkScheduleTestResponse, ApiError, string>({
+    mutationFn: (testKey: string) =>
+      api.post<BenchmarkScheduleTestResponse>('/api/coach/benchmarks/schedule-test', {
+        test_key: testKey,
+      }),
+    onSettled: () => setBusyKey(null),
+    onSuccess: (res) => {
+      setSchedMsg(res.message)
+      void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
+      void qc.invalidateQueries({ queryKey: ['plan12w'] })
     },
-    onSuccess: () => {
-      setVal('')
-      setMsg('已保存并自动校准阈值/阶段参数')
-      void qc.invalidateQueries({ queryKey: ['coachBenchmarks'] })
-      void qc.invalidateQueries({ queryKey: ['opsConfig'] })
-    },
-    onError: (e: ApiError) => setMsg(`保存失败：${e.message}`),
+    onError: (e) => setSchedMsg(`安排失败：[${e.code}] ${e.message}`),
   })
-  const evalData = bmQ.data?.evaluation as Record<string, unknown> | undefined
-  const pullupInfo = (evalData?.['pullup'] ?? {}) as Record<string, unknown>
-  const items = bmQ.data?.items ?? []
+
+  const evalData = (bmQ.data?.evaluation ?? {}) as Record<string, unknown>
+  const autoDerived = (bmQ.data?.auto_derived ?? {}) as Record<string, DerivedEntry>
+  const recTests = (bmQ.data?.recommended_tests ?? []) as unknown as RecommendedTest[]
+  const aeroEval = (evalData['aerobic'] ?? {}) as Record<string, unknown>
+  const meEval = (evalData['muscular_endurance'] ?? {}) as Record<string, unknown>
+  const flexEval = (evalData['flexibility'] ?? {}) as Record<string, unknown>
+  const aeroGrade = GRADE_MAP[String(aeroEval['grade'] ?? '')]
+  const flexGrade = GRADE_MAP[String(flexEval['grade'] ?? '')]
+  const meTier = typeof meEval['composite_tier'] === 'number' ? Number(meEval['composite_tier']) : null
 
   return (
     <Section
-      title="客观基准测试录入与 Tier 1 进阶跟踪"
-      hint={`引体四阶当前 Stage ${String(pullupInfo['stage'] ?? 1)} · 录入 LTHR/悬吊/柔韧后自动同步到运动档案`}
+      title="自动客观基准与测试训练项目"
+      hint="已取消手动录入，全部客观基准直接从既往 Garmin 运动数据自动推导；无法推导或过期项自动生成测试课并支持排入本周计划"
+      right={
+        <div className="flex flex-wrap gap-1.5">
+          {aeroGrade && <Chip tone={aeroGrade.tone}>有氧 {aeroGrade.label}</Chip>}
+          {meTier != null && <Chip tone="p3">肌耐力均分 {meTier.toFixed(1)}/4</Chip>}
+          {flexGrade && <Chip tone={flexGrade.tone}>柔韧 {flexGrade.label}</Chip>}
+        </div>
+      }
     >
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-          指标项
-          <select
-            className="ml-1.5 rounded border px-2 py-1 text-[var(--hs-fs-small)]"
-            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
-            value={metricKey}
-            onChange={(e) => setMetricKey(e.target.value)}
-          >
-            <option value="lthr_bpm">30min 乳酸阈值心率 (LTHR, bpm)</option>
-            <option value="cooper_12min_m">12min 跑测试距离 (m)</option>
-            <option value="pullup_stage">居家引体四阶阶段 (1–4)</option>
-            <option value="dead_hang_sec">单杠静止悬吊秒数 (sec)</option>
-            <option value="pushups_reps">标准俯卧撑连续次数 (reps)</option>
-            <option value="plank_sec">平板支撑秒数 (sec)</option>
-            <option value="sit_and_reach_cm">坐位体前屈 (cm)</option>
-            <option value="ankle_dorsiflexion_cm">靠墙踝背屈测试 (cm)</option>
-          </select>
-        </label>
-        <label className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-          实测数值
-          <input
-            type="number"
-            step="0.1"
-            className="ml-1.5 w-28 rounded border px-2 py-1 text-[var(--hs-fs-small)]"
-            style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
-            value={val}
-            onChange={(e) => setVal(e.target.value)}
-            placeholder="数值"
-          />
-        </label>
-        <button
-          type="button"
-          className="hs-btn hs-btn-primary"
-          disabled={!val || !Number.isFinite(Number(val)) || submit.isPending}
-          onClick={() => submit.mutate()}
-        >
-          {submit.isPending ? '录入中…' : '录入测试'}
-        </button>
-        {msg && <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>{msg}</span>}
-      </div>
-      {items.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2 text-[var(--hs-fs-micro)]">
-          {items.slice(0, 6).map((it) => (
-            <span
-              key={it.id}
-              className="rounded border px-2 py-1 tabular-nums"
-              style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+      {bmQ.isLoading && <div className="hs-skeleton h-28" />}
+
+      {bmQ.data && (
+        <div className="space-y-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            {DERIVED_LABELS.map(({ key, label }) => {
+              const info = autoDerived[key]
+              const src = SOURCE_MAP[info?.source ?? 'missing'] ?? SOURCE_MAP.missing
+              return (
+                <div
+                  key={key}
+                  className="rounded-[var(--hs-r-sm)] border p-2.5"
+                  style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
+                      {label}
+                    </span>
+                    <Chip tone={src.tone}>{src.label}</Chip>
+                  </div>
+                  <div
+                    className="mt-1 text-[var(--hs-fs-h3)] font-bold tabular-nums"
+                    style={{ color: info?.value != null ? 'var(--hs-ink)' : 'var(--hs-ink-4)' }}
+                  >
+                    {fmtBenchmarkVal(key, info?.value ?? null, info?.unit ?? '')}
+                  </div>
+                  <div className="mt-1 text-[11px] leading-snug" style={{ color: 'var(--hs-ink-4)' }}>
+                    {info?.test_date ? `${info.test_date} · ` : ''}
+                    {info?.derived_from || '等待实测触发推导'}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {schedMsg && (
+            <div
+              className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)] font-medium"
+              style={{ borderColor: 'var(--hs-p4)', background: 'var(--hs-p4-soft)', color: 'var(--hs-p4)' }}
             >
-              {it.test_date} · {it.metric_key}: <b>{it.value}</b> {it.unit}
-            </span>
-          ))}
+              {schedMsg}
+            </div>
+          )}
+
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[var(--hs-fs-small)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                待测定项目推荐测试训练课
+              </span>
+              {recTests.length === 0 ? (
+                <Chip tone="p4">全部核心客观基准已由既往训练自动推导就绪</Chip>
+              ) : (
+                <Chip tone="p2">共 {recTests.length} 项待测定（第 4/8/12 评估周已自动标注，也可立即排入本周）</Chip>
+              )}
+            </div>
+
+            {recTests.length > 0 && (
+              <div className="grid gap-3 md:grid-cols-2">
+                {recTests.map((t) => (
+                  <div
+                    key={t.test_key}
+                    className="flex flex-col justify-between rounded-[var(--hs-r-sm)] border p-3"
+                    style={{ borderColor: 'var(--hs-border-strong)', background: 'var(--hs-surface)' }}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SportIcon sport={t.sport} size={18} />
+                        <span className="text-[var(--hs-fs-body)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+                          {t.name}
+                        </span>
+                        <Chip tone="accent">{t.duration_min} min</Chip>
+                      </div>
+                      <p className="mt-1.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p2)' }}>
+                        触发原因：{t.reason}
+                      </p>
+                      <ol className="mt-2 list-inside list-decimal space-y-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-2)' }}>
+                        {(t.protocol_steps ?? []).map((st, idx) => (
+                          <li key={idx}>{st}</li>
+                        ))}
+                      </ol>
+                    </div>
+                    <div className="mt-3 flex items-center justify-end">
+                      <button
+                        type="button"
+                        className="hs-btn hs-btn-primary"
+                        disabled={busyKey !== null}
+                        onClick={() => {
+                          setBusyKey(t.test_key)
+                          scheduleMut.mutate(t.test_key)
+                        }}
+                      >
+                        {busyKey === t.test_key ? '安排中…' : '一键安排到本周计划'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </Section>

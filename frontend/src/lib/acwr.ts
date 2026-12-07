@@ -30,8 +30,8 @@ export const ACWR_ZONES: AcwrZone[] = [
     short: '训练不足',
     from: 0,
     to: 0.8,
-    fill: 'rgba(31,94,255,0.035)',
-    fg: '#1f5eff',
+    fill: 'rgba(37,99,235,0.05)',
+    fg: '#2563EB',
   },
   {
     key: 'sweet_spot',
@@ -39,8 +39,8 @@ export const ACWR_ZONES: AcwrZone[] = [
     short: '最佳区',
     from: 0.8,
     to: 1.3,
-    fill: 'rgba(23,121,74,0.10)',
-    fg: '#17794a',
+    fill: 'rgba(22,163,74,0.11)',
+    fg: '#16A34A',
     emphasize: true,
   },
   {
@@ -49,8 +49,8 @@ export const ACWR_ZONES: AcwrZone[] = [
     short: '加量慎行',
     from: 1.3,
     to: 1.5,
-    fill: 'rgba(183,89,10,0.05)',
-    fg: '#b7590a',
+    fill: 'rgba(234,88,12,0.07)',
+    fg: '#EA580C',
   },
   {
     key: 'danger',
@@ -58,8 +58,8 @@ export const ACWR_ZONES: AcwrZone[] = [
     short: '高风险',
     from: 1.5,
     to: 2.4,
-    fill: 'rgba(192,39,31,0.05)',
-    fg: '#c0271f',
+    fill: 'rgba(220,38,38,0.07)',
+    fg: '#DC2626',
   },
 ]
 
@@ -67,5 +67,5 @@ export function acwrZone(state?: string | null): AcwrZone | undefined {
   return ACWR_ZONES.find((z) => z.key === state)
 }
 
-/** ACWR 折线/圆点：唯一强调色（状态由背景区间与 tooltip 表达） */
-export const ACWR_LINE_COLOR = '#b45309'
+/** ACWR 折线/圆点：炭黑粗线压场（多巴胺方案 B） */
+export const ACWR_LINE_COLOR = '#111827'

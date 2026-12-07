@@ -129,13 +129,13 @@ body {
   }
 
   .hs-btn-active {
-    background: var(--hs-ink);
-    border-color: var(--hs-ink);
+    background: var(--hs-accent);
+    border-color: var(--hs-accent);
     color: #fff;
   }
   .hs-btn-active:hover:not(:disabled) {
-    background: var(--hs-ink-2);
-    border-color: var(--hs-ink-2);
+    background: var(--hs-accent-ink);
+    border-color: var(--hs-accent-ink);
     color: #fff;
   }
 
@@ -179,6 +179,11 @@ body {
   outline: 2px solid var(--hs-accent);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--hs-accent);
 }
 
 /* 拖动中的卡片：略微抬起 */

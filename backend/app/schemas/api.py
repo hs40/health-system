@@ -267,7 +267,9 @@ class LoadSeriesDay(BaseModel):
     monotony_7d: float | None = None
     weekly_strain: float | None = None
     acwr_uncertain: bool = False
+    hrss_load: float | None = None
     iwvl_load: float | None = None
+    aerobic_efficiency: float | None = None
     not_computable: list[NotComputableItem] = Field(default_factory=list)
     unverified_sports: dict[str, str] = Field(default_factory=dict)
 
@@ -768,6 +770,21 @@ class BenchmarkListResponse(BaseModel):
     items: list[BenchmarkItemResponse] = Field(default_factory=list)
     latest_by_metric: dict[str, float] = Field(default_factory=dict)
     evaluation: dict = Field(default_factory=dict)
+    auto_derived: dict[str, Any] = Field(default_factory=dict)
+    recommended_tests: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class BenchmarkScheduleTestRequest(BaseModel):
+    test_key: str
+    target_date: date | None = None
+
+
+class BenchmarkScheduleTestResponse(BaseModel):
+    week_start: str
+    scheduled_date: str
+    test_key: str
+    session_name: str
+    message: str
 
 
 __all__ = [
@@ -780,6 +797,8 @@ __all__ = [
     "BenchmarkCreateRequest",
     "BenchmarkItemResponse",
     "BenchmarkListResponse",
+    "BenchmarkScheduleTestRequest",
+    "BenchmarkScheduleTestResponse",
     "CalendarDay",
     "CalendarItem",
     "CalendarResponse",

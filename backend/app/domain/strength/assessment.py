@@ -222,7 +222,25 @@ def evaluate_field_benchmarks(
 
     sit_reach = benchmarks.get("sit_and_reach_cm")
     ankle_cm = benchmarks.get("ankle_dorsiflexion_cm")
+    flex_sessions = benchmarks.get("flexibility_sessions_4w")
+    flex_min_wk = benchmarks.get("flexibility_min_weekly")
+    flex_auto_grade: str | None = None
+    if flex_sessions is not None:
+        fs = float(flex_sessions)
+        fm = float(flex_min_wk or 0.0)
+        if fs >= 8 and fm >= 30.0:
+            flex_auto_grade = "excellent"
+        elif fs >= 4 or fm >= 20.0:
+            flex_auto_grade = "good"
+        elif fs >= 2 or fm >= 10.0:
+            flex_auto_grade = "fair"
+        else:
+            flex_auto_grade = "below_target"
+
     flexibility_eval = {
+        "sessions_4w": int(round(float(flex_sessions))) if flex_sessions is not None else 0,
+        "min_weekly": round(float(flex_min_wk), 1) if flex_min_wk is not None else 0.0,
+        "grade": flex_auto_grade,
         "sit_and_reach_cm": {
             "value": float(sit_reach) if sit_reach is not None else None,
             "grade": _norm_band(
@@ -257,3 +275,97 @@ def evaluate_field_benchmarks(
         "muscular_endurance": endurance,
         "flexibility": flexibility_eval,
     }
+
+
+def build_recommended_test_workouts(
+    auto_derived: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """根据自动推导结果，为缺失或过期(>84天)的基准维度生成可执行测试训练课。"""
+    tests: list[dict[str, Any]] = []
+
+    def _missing_or_stale(key: str) -> bool:
+        entry = auto_derived.get(key)
+        if not entry or entry.get("value") is None:
+            return True
+        return bool(entry.get("stale"))
+
+    if _missing_or_stale("lthr_bpm"):
+        tests.append(
+            {
+                "test_key": "lthr_30min_test",
+                "category": "aerobic",
+                "name": "30min 乳酸阈值跑测定课",
+                "sport": "running",
+                "duration_min": 45,
+                "target_metrics": ["lthr_bpm", "lt_pace_sec_per_km"],
+                "reason": "近 84 天无 ≥20min 高强度持续跑记录，无法自动标定 LTHR 与阈值配速",
+                "protocol_steps": [
+                    "10min Z1–Z2 慢跑热身 + 3×20s 节奏加速",
+                    "30min 全程均匀全力巡航跑（取后 20min 均心率作 LTHR，全程均配速作阈值配速）",
+                    "5min 慢走冷身与下肢静力拉伸",
+                ],
+            }
+        )
+
+    if _missing_or_stale("vo2max_field") and _missing_or_stale("cooper_12min_m"):
+        tests.append(
+            {
+                "test_key": "cooper_12min_test",
+                "category": "aerobic",
+                "name": "12min Cooper 最大有氧跑力测定课",
+                "sport": "running",
+                "duration_min": 32,
+                "target_metrics": ["cooper_12min_m", "vo2max_field"],
+                "reason": "近 84 天缺少极限 12min 跑段或 1mi 次极量 eVO2max 记录",
+                "protocol_steps": [
+                    "12min 动态 RAMP 热身（含高抬腿与 2×20s 神经激活）",
+                    "12min 稳定全力跑（完赛后自动读取 12min 最远距离估算 VO2max）",
+                    "8min 慢跑恢复与小腿/腘绳肌拉伸",
+                ],
+            }
+        )
+
+    me_missing = sum(
+        1 for k in ("pushups_reps", "plank_sec", "dead_hang_sec") if _missing_or_stale(k)
+    )
+    if me_missing >= 2:
+        tests.append(
+            {
+                "test_key": "muscular_endurance_test",
+                "category": "muscular_endurance",
+                "name": "上肢与核心肌耐力综合自测课",
+                "sport": "strength",
+                "duration_min": 35,
+                "target_metrics": ["pushups_reps", "plank_sec", "dead_hang_sec", "pullup_stage"],
+                "reason": "近 84 天力量明细缺少标准俯卧撑 / 平板支撑 / 单杠悬吊力竭组记录",
+                "protocol_steps": [
+                    "6min 肩髋动态激活与热身",
+                    "标准俯卧撑单组规范力竭次数（组休 3min）",
+                    "俯卧平板支撑单组最长保持秒数（组休 3min）",
+                    "单杠静止悬吊单组最长保持秒数（组休 2min）",
+                    "10min 上肢胸背静态拉伸收尾",
+                ],
+            }
+        )
+
+    flex_entry = auto_derived.get("flexibility_sessions_4w") or {}
+    flex_val = flex_entry.get("value")
+    if flex_val is None or float(flex_val) <= 0:
+        tests.append(
+            {
+                "test_key": "flexibility_mobility_test",
+                "category": "flexibility",
+                "name": "全身柔韧度与关节活动度评估拉伸课",
+                "sport": "mobility",
+                "duration_min": 30,
+                "target_metrics": ["flexibility_sessions_4w", "flexibility_min_weekly"],
+                "reason": "近 28 天柔韧拉伸记录为 0 次，需建立周期柔韧训练基线",
+                "protocol_steps": [
+                    "5min 胸椎旋转与猫牛式脊柱动态灵活性",
+                    "15min 髋屈肌 / 腘绳肌 / 胸肩 / 踝背屈 30s×3 组静态拉伸",
+                    "10min 泡沫轴放松与副交感呼吸再生",
+                ],
+            }
+        )
+
+    return tests

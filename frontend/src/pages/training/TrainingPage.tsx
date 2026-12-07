@@ -4,12 +4,77 @@
  * 状态全部由 URL query 驱动：ym（月份）+ type（筛选）。从详情返回时带上
  * 这两个参数即可恢复原月份与筛选；重新从导航进入（无 query）默认全部类型。
  */
-import { useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api, ApiError } from '../../api/client'
+import type { AthleteProfileResponse } from '../../api/types'
 import { WEEKDAYS, todayISO } from '../../lib/date'
 import { useTrainingCalendar } from '../../hooks/trainingQueries'
 import type { CalendarDay, CalendarItem } from '../../api/training'
-import { Metric } from '../../components/ui/layout'
+import { Chip } from '../../components/ui/badges'
+import { Metric, Section } from '../../components/ui/layout'
+import { SportIcon } from '../../components/ui/SportIcon'
+import { TrainingLoadSection } from '../LoadPage'
+
+const MUSCLE_17_META: Array<{ code: string; label: string; floor?: number }> = [
+  { code: 'CHEST', label: '胸大肌', floor: 10 },
+  { code: 'LATS', label: '背阔肌', floor: 10 },
+  { code: 'QUADS', label: '股四头肌', floor: 10 },
+  { code: 'GLUTES', label: '臀肌', floor: 8 },
+  { code: 'HAMSTRINGS', label: '腘绳肌', floor: 6 },
+  { code: 'SHOULDERS', label: '三角肌', floor: 8 },
+  { code: 'TRICEPS', label: '肱三头肌', floor: 6 },
+  { code: 'BICEPS', label: '肱二头肌', floor: 6 },
+  { code: 'TRAPS', label: '斜方肌' },
+  { code: 'LOWER_BACK', label: '下背部' },
+  { code: 'ABS', label: '腹直肌' },
+  { code: 'OBLIQUES', label: '腹斜肌' },
+  { code: 'FOREARM', label: '前臂肌' },
+  { code: 'HIPS', label: '髋屈肌' },
+  { code: 'ABDUCTORS', label: '髋外展肌' },
+  { code: 'ADDUCTORS', label: '髋内收肌' },
+  { code: 'CALVES', label: '小腿肌' },
+]
+
+const EXERCISE_NAME_ZH: Record<string, string> = {
+  'BENCH_PRESS/DUMBBELL_BENCH_PRESS': '哑铃卧推',
+  'BENCH_PRESS/DUMBBELL_FLOOR_PRESS': '哑铃地板卧推',
+  'BENCH_PRESS/BARBELL_FLOOR_PRESS': '杠铃地板卧推',
+  'SQUAT/WEIGHTED_SQUAT': '负重深蹲',
+  'SQUAT/GOBLET_SQUAT': '高脚杯深蹲',
+  'SQUAT/DUMBBELL_SQUAT': '哑铃深蹲',
+  'SQUAT/SUMO_SQUAT': '相扑深蹲',
+  'DEADLIFT/ROMANIAN_DEADLIFT': '罗马尼亚硬拉',
+  'DEADLIFT/DUMBBELL_ROMANIAN_DEADLIFT': '哑铃罗马尼亚硬拉',
+  'DEADLIFT/DUMBBELL_DEADLIFT': '哑铃硬拉',
+  'DEADLIFT/BARBELL_DEADLIFT': '杠铃硬拉',
+  'DEADLIFT/ONE_ARM_ONE_LEG_DEADLIFT': '单臂单腿硬拉',
+  'ROW/DUMBBELL_ROW': '哑铃划船',
+  'ROW/BENT_OVER_ROW_WITH_DUMBELL': '俯身哑铃划船',
+  'ROW/INVERTED_ROW': '反向划船',
+  'SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS': '哑铃过顶推举',
+  'LUNGE/OVERHEAD_BULGARIAN_SPLIT_SQUAT': '过顶保加利亚分腿蹲',
+  'LUNGE/SIDE_LUNGE': '侧弓步',
+  'LUNGE/LUNGE': '弓箭步',
+  'PUSH_UP/PUSH_UP': '俯卧撑',
+  'PUSH_UP/DIAMOND_PUSH_UP': '钻石俯卧撑',
+  'HIP_RAISE/BARBELL_HIP_THRUST_ON_FLOOR': '杠铃臀推',
+}
+
+function formatExerciseName(key: string): string {
+  if (EXERCISE_NAME_ZH[key]) return EXERCISE_NAME_ZH[key]
+  const [cat, sub] = key.split('/')
+  return (sub || cat || key).replace(/_/g, ' ')
+}
+
+interface E1rmEntry {
+  date: string
+  e1rm_kg: number
+  allometric_score?: number | null
+  source_weight_kg?: number | null
+  source_reps?: number | null
+}
 
 const WEEK_HEAD = WEEKDAYS.map((w) => w.replace('周', ''))
 
@@ -49,10 +114,24 @@ function pillText(item: CalendarItem): string {
 export default function TrainingPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const ym = params.get('ym') ?? currentYm()
   const type = params.get('type') ?? 'all'
   const view = params.get('view') === 'list' ? 'list' : 'calendar'
+  const [strengthOpen, setStrengthOpen] = useState(true)
+
+  useEffect(() => {
+    if (location.hash === '#load') {
+      const el = document.getElementById('load')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [location.hash])
   const { data, isLoading, isError } = useTrainingCalendar(ym, type)
+  const capability = useQuery<AthleteProfileResponse, ApiError>({
+    queryKey: ['coachCapability'],
+    queryFn: () => api.get<AthleteProfileResponse>('/api/coach/capability'),
+    retry: false,
+  })
   const today = todayISO()
 
   const setParam = (next: Record<string, string>) => {
@@ -97,6 +176,26 @@ export default function TrainingPage() {
   }, [data])
 
   const [year, month] = ym.split('-').map(Number)
+  const loadV3 = ((capability.data?.metrics_summary ?? {})['load_v3'] ?? {}) as Record<string, unknown>
+  const e1rmLatest = (loadV3['e1rm_latest'] ?? {}) as Record<string, E1rmEntry>
+  const muscleSets8w = (loadV3['muscle_weekly_sets_8w'] ?? {}) as Record<string, number>
+  const e1rmList = useMemo(
+    () =>
+      Object.entries(e1rmLatest).sort(([, a], [, b]) => (b.e1rm_kg ?? 0) - (a.e1rm_kg ?? 0)),
+    [e1rmLatest],
+  )
+  const muscleRows = useMemo(
+    () =>
+      MUSCLE_17_META.map((m) => ({
+        ...m,
+        sets: Number(muscleSets8w[m.code] ?? 0),
+      })),
+    [muscleSets8w],
+  )
+  const maxMuscleSets = useMemo(
+    () => Math.max(12, ...muscleRows.map((m) => m.sets)),
+    [muscleRows],
+  )
 
   return (
     <div className="mx-auto space-y-[var(--hs-gap)] px-4 sm:px-6" style={{ maxWidth: 'var(--hs-content-max)' }}>
@@ -109,21 +208,26 @@ export default function TrainingPage() {
             按 Garmin 实际训练日期查看历史训练；点击单次训练进入心率、配速分段与肌群详情。
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-[var(--hs-r-sm)] border p-1" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}>
-          <button
-            type="button"
-            className={`hs-btn ${view === 'calendar' ? 'hs-btn-active' : 'border-transparent'}`}
-            onClick={() => setParam({ view: 'calendar' })}
-          >
-            月历视图
-          </button>
-          <button
-            type="button"
-            className={`hs-btn ${view === 'list' ? 'hs-btn-active' : 'border-transparent'}`}
-            onClick={() => setParam({ view: 'list' })}
-          >
-            列表视图
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#load" className="hs-btn">
+            ↓ 训练负荷
+          </a>
+          <div className="flex items-center gap-1 rounded-[var(--hs-r-sm)] border p-1" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}>
+            <button
+              type="button"
+              className={`hs-btn ${view === 'calendar' ? 'hs-btn-active' : 'border-transparent'}`}
+              onClick={() => setParam({ view: 'calendar' })}
+            >
+              月历视图
+            </button>
+            <button
+              type="button"
+              className={`hs-btn ${view === 'list' ? 'hs-btn-active' : 'border-transparent'}`}
+              onClick={() => setParam({ view: 'list' })}
+            >
+              列表视图
+            </button>
+          </div>
         </div>
       </div>
 
@@ -134,6 +238,117 @@ export default function TrainingPage() {
           <Metric label="累计跑步距离" value={monthStats.runKm.toFixed(1)} unit="km" size="md" />
           <Metric label="力量训练" value={monthStats.strengthCount} unit="次" size="md" />
         </div>
+      )}
+
+      {capability.data && (
+        <Section
+          title="力量 e1RM 与近 8 周 17 肌群有效硬组数"
+          hint="v4.2 复合动作修正 e1RM（r_eff ≤ 10 · 含体重 0.67 次方缩放力量）与 17 肌群周均有效刺激容量"
+          right={
+            <button
+              type="button"
+              className="hs-btn"
+              onClick={() => setStrengthOpen((v) => !v)}
+            >
+              {strengthOpen ? '收起明细 ▴' : '展开明细 ▾'}
+            </button>
+          }
+        >
+          {strengthOpen && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[var(--hs-fs-small)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                    复合力量修正 e1RM 档案
+                  </span>
+                  <Chip tone="accent">共 {e1rmList.length} 项复合动作</Chip>
+                </div>
+                {e1rmList.length === 0 ? (
+                  <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
+                    暂无满足 r_eff ≤ 10 门控的复合力量 e1RM 记录。
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[var(--hs-fs-small)]">
+                      <thead>
+                        <tr style={{ color: 'var(--hs-ink-4)', borderBottom: '1px solid var(--hs-border)' }}>
+                          <th className="py-1.5 pr-2 font-semibold">复合动作</th>
+                          <th className="py-1.5 pr-2 font-semibold">修正 e1RM</th>
+                          <th className="py-1.5 pr-2 font-semibold">体重缩放力</th>
+                          <th className="py-1.5 pr-2 font-semibold">实测来源</th>
+                          <th className="py-1.5 text-right font-semibold">日期</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {e1rmList.slice(0, 8).map(([key, row]) => (
+                          <tr key={key} className="border-b" style={{ borderColor: 'var(--hs-border)' }}>
+                            <td className="py-1.5 pr-2 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                              {formatExerciseName(key)}
+                            </td>
+                            <td className="py-1.5 pr-2 font-bold tabular-nums" style={{ color: 'var(--hs-accent-ink)' }}>
+                              {row.e1rm_kg.toFixed(1)} kg
+                            </td>
+                            <td className="py-1.5 pr-2 tabular-nums" style={{ color: 'var(--hs-ink-2)' }}>
+                              {row.allometric_score != null ? row.allometric_score.toFixed(2) : '—'}
+                            </td>
+                            <td className="py-1.5 pr-2 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
+                              {row.source_weight_kg != null ? `${row.source_weight_kg}kg` : '—'}
+                              {row.source_reps != null ? ` × ${row.source_reps}` : ''}
+                            </td>
+                            <td className="py-1.5 text-right text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-4)' }}>
+                              {row.date.slice(5)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[var(--hs-fs-small)] font-semibold" style={{ color: 'var(--hs-ink)' }}>
+                    近 8 周 17 肌群周均有效硬组数
+                  </span>
+                  <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+                    橙标提示低于增肌推荐下限
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                  {muscleRows.map((m) => {
+                    const low = m.floor != null && m.sets < m.floor
+                    const pct = Math.min(100, Math.round((m.sets / maxMuscleSets) * 100))
+                    return (
+                      <div key={m.code} className="space-y-1">
+                        <div className="flex items-baseline justify-between text-[var(--hs-fs-micro)]">
+                          <span className="font-medium" style={{ color: 'var(--hs-ink-2)' }}>
+                            {m.label}
+                          </span>
+                          <span
+                            className="font-bold tabular-nums"
+                            style={{ color: low ? 'var(--hs-p2)' : 'var(--hs-ink)' }}
+                          >
+                            {m.sets.toFixed(1)} 组
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--hs-surface-2)' }}>
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${pct}%`,
+                              background: low ? 'var(--hs-p2)' : 'var(--hs-accent)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </Section>
       )}
 
       <div className="hs-card space-y-4">
@@ -248,7 +463,7 @@ export default function TrainingPage() {
                           goDetail(day.date, item.seq)
                         }}
                       >
-                        <span className="shrink-0">{item.emoji}</span>
+                        <SportIcon sport={item.type} size={14} color={item.color} />
                         <span className="hidden truncate tabular-nums sm:inline">{pillText(item)}</span>
                       </button>
                     ))}
@@ -288,10 +503,11 @@ export default function TrainingPage() {
                     </td>
                     <td className="py-2 pr-3 whitespace-nowrap">
                       <span
-                        className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[var(--hs-fs-micro)] font-medium"
+                        className="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[var(--hs-fs-micro)] font-medium"
                         style={{ borderColor: item.color, background: `${item.color}14`, color: 'var(--hs-ink)' }}
                       >
-                        {item.emoji} {item.label}
+                        <SportIcon sport={item.type} size={14} color={item.color} />
+                        <span>{item.label}</span>
                       </span>
                     </td>
                     <td className="py-2 pr-3 font-semibold" style={{ color: 'var(--hs-ink)' }}>
@@ -316,6 +532,10 @@ export default function TrainingPage() {
           </div>
         )}
       </div>
+
+      <div className="hs-divider" />
+
+      <TrainingLoadSection />
     </div>
   )
 }

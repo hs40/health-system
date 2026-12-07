@@ -263,7 +263,7 @@ export default function WeeklyPage() {
                   secondary={{
                     label: '睡眠时长',
                     unit: 'h',
-                    color: '#1f5eff',
+                    color: '#2563eb',
                     points: sleepPoints,
                     min: 0,
                     max: 11,

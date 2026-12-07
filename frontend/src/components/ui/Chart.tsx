@@ -5,19 +5,19 @@ import type { EChartsOption } from 'echarts'
 import { echarts } from './echarts'
 
 export const CHART_COLORS = {
-  ink: '#10151c',
-  ink3: '#5b6673',
-  grid: '#e8ecf1',
-  accent: '#1f5eff',
-  accentSoft: 'rgba(31,94,255,0.14)',
-  p1: '#c0271f',
-  p2: '#b7590a',
-  p3: '#0f7490',
-  p4: '#17794a',
-  run: '#1f5eff',
-  indoor: '#0f7490',
-  strength: '#b7590a',
-  sleep: '#4b5fa8',
+  ink: '#111827',
+  ink3: '#6b7280',
+  grid: '#e2e8f0',
+  accent: '#ff5a1f',
+  accentSoft: 'rgba(255,90,31,0.14)',
+  p1: '#dc2626',
+  p2: '#ea580c',
+  p3: '#0284c7',
+  p4: '#16a34a',
+  run: '#ff5a1f',
+  indoor: '#10b981',
+  strength: '#7c3aed',
+  sleep: '#2563eb',
 }
 
 const BASE: EChartsOption = {
