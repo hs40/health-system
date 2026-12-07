@@ -1,13 +1,13 @@
-/** 周计划表头：星期一…日 + 日期 + 夜班开关（固定行，不随拖动改变）。 */
+/** 周计划表头：星期一…日 + 日期 + 只读夜班标记（固定行，不随拖动改变）。 */
 import type { WeekPlanDay } from '../../../api/types'
+import { Chip } from '../../../components/ui/badges'
 import { parseISO, todayISO, WEEKDAYS } from '../../../lib/date'
 
 interface Props {
   days: WeekPlanDay[]
-  onToggleNight: (date: string) => void
 }
 
-export function WeekHeader({ days, onToggleNight }: Props) {
+export function WeekHeader({ days }: Props) {
   const today = todayISO()
 
   return (
@@ -36,19 +36,11 @@ export function WeekHeader({ days, onToggleNight }: Props) {
             >
               {parsed.getMonth() + 1}月{parsed.getDate()}日
             </div>
-            <label
-              className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[var(--hs-fs-micro)]"
-              style={{ color: d.is_night_shift ? 'var(--hs-accent-ink)' : 'var(--hs-ink-4)' }}
-              title="夜班日：次日安排高强度会被规则阻断"
-            >
-              <input
-                type="checkbox"
-                checked={d.is_night_shift}
-                onChange={() => onToggleNight(d.date)}
-                className="h-3 w-3"
-              />
-              夜班
-            </label>
+            {d.is_night_shift && (
+              <div className="mt-1">
+                <Chip tone="p2">夜班</Chip>
+              </div>
+            )}
           </div>
         )
       })}

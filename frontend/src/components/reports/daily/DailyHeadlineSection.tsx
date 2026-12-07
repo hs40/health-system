@@ -102,8 +102,8 @@ export function DailyHeadlineSection({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Link to="/plan" className="hs-btn">
-              前往本周计划 →
+            <Link to="/plan12w" className="hs-btn">
+              前往 12 周计划 →
             </Link>
             {report.today_plan_id && (
               <button className="hs-btn" onClick={onReanalyze} disabled={busy}>
@@ -152,14 +152,14 @@ export function DailyHeadlineSection({
               {String(report.today_plan_id)}
             </div>
             <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              完整处方见「周计划」页；此处展示当日计划编号。
+              完整处方见「12 周计划」页；此处展示当日计划编号。
             </p>
           </div>
         ) : (
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
             {report.adjustment_reason
               ? `今日不生成计划：${report.adjustment_reason}`
-              : '今日暂无训练计划，可前往「周计划」查看或生成当周课表。'}
+              : '今日暂无训练计划，可前往「12 周计划」查看或生成当周课表。'}
           </p>
         )}
       </div>

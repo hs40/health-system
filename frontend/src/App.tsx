@@ -14,7 +14,6 @@ import { Chip, StatusDot } from './components/ui/badges'
 const DailyPage = lazy(() => import('./pages/reports/DailyPage'))
 const WeeklyPage = lazy(() => import('./pages/reports/WeeklyPage'))
 const MonthlyPage = lazy(() => import('./pages/reports/MonthlyPage'))
-const WeeklyPlanPage = lazy(() => import('./pages/plan/WeeklyPlanPage'))
 const Plan12wPage = lazy(() => import('./pages/Plan12wPage'))
 const OpsPage = lazy(() => import('./pages/OpsPage'))
 const DataPage = lazy(() => import('./pages/DataPage'))
@@ -23,7 +22,6 @@ const TrainingDetailPage = lazy(() => import('./pages/training/TrainingDetailPag
 
 const NAV = [
   { to: '/daily', label: '日报' },
-  { to: '/plan', label: '周计划' },
   { to: '/weekly', label: '周报' },
   { to: '/monthly', label: '月报' },
   { to: '/plan12w', label: '12 周计划' },
@@ -161,7 +159,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/daily" replace />} />
             <Route path="/daily" element={<DailyPage />} />
             <Route path="/reports/daily" element={<DailyPage />} />
-            <Route path="/plan" element={<WeeklyPlanPage />} />
+            <Route path="/plan" element={<Navigate to="/plan12w" replace />} />
             <Route path="/weekly" element={<WeeklyPage />} />
             <Route path="/monthly" element={<MonthlyPage />} />
             <Route path="/plan12w" element={<Plan12wPage />} />

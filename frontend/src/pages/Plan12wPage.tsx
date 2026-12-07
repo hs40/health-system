@@ -11,17 +11,20 @@ import type {
   BenchmarkScheduleTestResponse,
   Plan12Week,
   Plan12WeekGenerateRequest,
+  WeekPlanDay,
   WeeklyPlan,
+  WeeklySyncGarminResponse,
 } from '../api/types'
+import { DayCard } from '../components/plan/weekly/DayCard'
 import { SessionPrescription } from '../components/plan/weekly/SessionPrescription'
-import type { FullSession } from '../components/plan/weekly/format'
+import { WeekHeader } from '../components/plan/weekly/WeekHeader'
+import { STATUS_LABEL, type FullSession } from '../components/plan/weekly/format'
 import { GoalProgressGrid } from '../components/reports/shared'
 import { Chip } from '../components/ui/badges'
 import { Page, Section } from '../components/ui/layout'
 import { SportIcon } from '../components/ui/SportIcon'
 import { WEEKDAYS, addDays, mondayOf, todayISO } from '../lib/date'
 import type { GoalProgress } from '../lib/reports'
-import { sportLabel } from '../lib/sports'
 
 const PHASE: Record<string, { label: string; tone: 'neutral' | 'p3' | 'p2' | 'p4' }> = {
   base: { label: '基础期', tone: 'neutral' },
@@ -51,10 +54,13 @@ const GOAL_LABEL: Record<string, string> = {
 export default function Plan12wPage() {
   const qc = useQueryClient()
   const currentMonday = mondayOf(todayISO())
-  const [openWeek, setOpenWeek] = useState<string | null>(null)
+  const [openWeeks, setOpenWeeks] = useState<string[]>([currentMonday])
   const [nightShifts, setNightShifts] = useState<string[]>([])
   const [nightInit, setNightInit] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  const toggleWeek = (ws: string) =>
+    setOpenWeeks((prev) => (prev.includes(ws) ? prev.filter((x) => x !== ws) : [...prev, ws]))
 
   const twoWeekDates = useMemo(
     () => Array.from({ length: 14 }, (_, i) => addDays(currentMonday, i)),
@@ -91,9 +97,10 @@ export default function Plan12wPage() {
       return api.post<Plan12Week>('/api/reports/plan12w/generate', body)
     },
     onSuccess: (res) => {
-      setOpenWeek(res.start_date)
+      setOpenWeeks((prev) => (prev.includes(res.start_date) ? prev : [res.start_date, ...prev]))
       setStatusMsg('已完成 12 周计划制定/滚动更新（仅更新本地计划与前两周草案，未写入佳明）')
       void qc.invalidateQueries({ queryKey: ['plan12w'] })
+      void qc.invalidateQueries({ queryKey: ['plan12w', 'week'] })
       void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
       void qc.invalidateQueries({ queryKey: ['coachCapability'] })
     },
@@ -290,7 +297,7 @@ export default function Plan12wPage() {
 
           <Section
             title="12+1 周双层周期化安排"
-            hint="W1–W2 生成精细日课表，W3–W12 宏观大纲 + W13 过渡休整周；点击任一周查看 7 天明细"
+            hint="W1–W2 生成精细日课表，W3–W12 宏观大纲 + W13 过渡休整周；可同时展开多周对比，拖动卡片同周内换位并确认或同步佳明"
           >
             <div className="overflow-x-auto">
               <table className="w-full text-[var(--hs-fs-small)]">
@@ -311,7 +318,7 @@ export default function Plan12wPage() {
                 <tbody>
                   {(d.weeks ?? []).map((w) => {
                     const isCurrent = w.week_start === currentMonday
-                    const open = openWeek === w.week_start
+                    const open = openWeeks.includes(w.week_start)
                     const phase = PHASE[w.phase] ?? { label: w.phase, tone: 'neutral' as const }
                     return (
                       <Fragment key={w.week_index}>
@@ -325,7 +332,7 @@ export default function Plan12wPage() {
                                 ? 'var(--hs-surface-2)'
                                 : undefined,
                           }}
-                          onClick={() => setOpenWeek(open ? null : w.week_start)}
+                          onClick={() => toggleWeek(w.week_start)}
                           aria-expanded={open}
                         >
                           <td className="py-2.5 pr-3 whitespace-nowrap font-semibold tabular-nums" style={{ color: 'var(--hs-ink)' }}>
@@ -489,6 +496,7 @@ function AutoBenchmarkCard() {
       setSchedMsg(res.message)
       void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
       void qc.invalidateQueries({ queryKey: ['plan12w'] })
+      void qc.invalidateQueries({ queryKey: ['plan12w', 'week'] })
     },
     onError: (e) => setSchedMsg(`安排失败：[${e.code}] ${e.message}`),
   })
@@ -620,18 +628,93 @@ function AutoBenchmarkCard() {
   )
 }
 
-/** 展开区：读取该周周计划并渲染 7 天（只读，不触发生成） */
+/** 展开区：读取该周周计划，支持同周内卡片拖动换位、处方查看、直接确认与同步佳明课程库 */
 function WeekDays({ weekStart }: { weekStart: string }) {
-  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const qc = useQueryClient()
+  const [days, setDays] = useState<WeekPlanDay[] | null>(null)
+  const [expandedDay, setExpandedDay] = useState<string | null>(null)
+  const [dragFrom, setDragFrom] = useState<string | null>(null)
+  const [dragOver, setDragOver] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'save' | 'confirm' | 'garmin' | null>(null)
+  const [msg, setMsg] = useState<{ text: string; isError?: boolean } | null>(null)
+  const [syncResult, setSyncResult] = useState<WeeklySyncGarminResponse | null>(null)
+
   const q = useQuery<WeeklyPlan, ApiError>({
     queryKey: ['plan12w', 'week', weekStart],
     queryFn: () => api.get<WeeklyPlan>(`/api/plan/weekly/${weekStart}`),
     retry: false,
   })
 
-  if (q.isLoading) return <div className="hs-skeleton h-20" />
+  useEffect(() => {
+    if (q.data) {
+      setDays((q.data.days ?? []).map((item) => ({ ...item })))
+    }
+  }, [q.data])
 
-  if (q.error) {
+  const reloadWeek = () => {
+    void qc.invalidateQueries({ queryKey: ['plan12w', 'week', weekStart] })
+    void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
+  }
+
+  const saveDraft = useMutation<WeeklyPlan, ApiError, WeekPlanDay[]>({
+    mutationFn: (next) =>
+      api.put<WeeklyPlan>(`/api/plan/weekly/${weekStart}`, {
+        week_start: weekStart,
+        days: next,
+        status: 'draft',
+        version: q.data?.version ?? 1,
+      }),
+    onSettled: () => setBusy(null),
+    onSuccess: () => {
+      setMsg({ text: '调整已保存为草稿（未覆盖最终计划）' })
+      reloadWeek()
+    },
+    onError: (e) => {
+      setMsg({ text: `保存草稿失败：[${e.code}] ${e.message}`, isError: true })
+      reloadWeek()
+    },
+  })
+
+  const confirm = useMutation<WeeklyPlan, ApiError>({
+    mutationFn: () => api.post<WeeklyPlan>(`/api/plan/weekly/${weekStart}/confirm`, {}),
+    onSettled: () => setBusy(null),
+    onSuccess: () => {
+      setMsg({ text: '已保存为最终周计划' })
+      reloadWeek()
+    },
+    onError: (e) => setMsg({ text: `确认失败：[${e.code}] ${e.message}`, isError: true }),
+  })
+
+  const syncGarmin = useMutation<WeeklySyncGarminResponse, ApiError>({
+    mutationFn: () => api.post<WeeklySyncGarminResponse>(`/api/plan/weekly/${weekStart}/sync-garmin`, {}),
+    onSettled: () => setBusy(null),
+    onSuccess: (res) => {
+      setSyncResult(res)
+      setMsg({
+        text: `佳明课程库同步完成：本次写入 ${res.synced_count} 节课程（仅放入佳明课程库，不排手表日历、不删除旧课程）`,
+      })
+      reloadWeek()
+    },
+    onError: (e) => setMsg({ text: `同步佳明课程库失败：[${e.code}] ${e.message}`, isError: true }),
+  })
+
+  /** 同周内拖动互换：仅互换 session（同步更新 session.date），不互换夜班日历标记 */
+  const swap = (fromDate: string, toDate: string) => {
+    if (!days || fromDate === toDate || !days.some((item) => item.date === fromDate)) return
+    const next = days.map((item) => {
+      if (item.date !== fromDate && item.date !== toDate) return item
+      const other = days.find((x) => x.date === (item.date === fromDate ? toDate : fromDate))
+      const sess = other?.session ? { ...other.session, date: item.date } : null
+      return { ...item, session: sess }
+    })
+    setDays(next)
+    setBusy('save')
+    saveDraft.mutate(next)
+  }
+
+  if (q.isLoading && !days) return <div className="hs-skeleton h-20" />
+
+  if (q.error && !days) {
     const notFound = q.error instanceof ApiError && q.error.status === 404
     return (
       <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
@@ -642,85 +725,153 @@ function WeekDays({ weekStart }: { weekStart: string }) {
     )
   }
 
-  const days = q.data?.days ?? []
-  const picked = days.find((d) => d.date === selectedDay)?.session as FullSession | undefined
+  const weekDays = days ?? []
+  const picked = weekDays.find((d) => d.date === expandedDay)?.session as FullSession | undefined
+  const status = q.data?.status ?? 'draft'
+  const isBusy = busy !== null
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        {days.map((day) => {
-          const s = day.session
-          const active = selectedDay === day.date && Boolean(s)
-          return (
-            <div
-              key={day.date}
-              onClick={() => s && setSelectedDay((cur) => (cur === day.date ? null : day.date))}
-              className={`rounded-[var(--hs-r-sm)] border p-2 ${s ? 'cursor-pointer' : ''}`}
-              style={{
-                borderColor: active ? 'var(--hs-accent)' : 'var(--hs-border)',
-                background: active
-                  ? 'var(--hs-accent-soft)'
-                  : s
-                    ? 'var(--hs-surface)'
-                    : 'var(--hs-surface-2)',
-              }}
-            >
-              <div className="flex items-baseline justify-between gap-1">
-                <span className="text-[var(--hs-fs-micro)] font-bold" style={{ color: 'var(--hs-ink-2)' }}>
-                  {WEEKDAYS[day.weekday] ?? ''}
-                </span>
-                <span className="text-[10px]" style={{ color: 'var(--hs-ink-4)' }}>
-                  {day.date.slice(5)}
-                </span>
-              </div>
-              {s ? (
-                <>
-                  <div
-                    className="mt-1 text-[var(--hs-fs-small)] font-semibold leading-snug"
-                    style={{ color: 'var(--hs-ink)' }}
+    <div className="space-y-2.5">
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[720px]">
+          <WeekHeader days={weekDays} />
+
+          <div
+            className="mt-2 grid items-stretch"
+            style={{
+              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+              gap: 'var(--hs-gap-sm)',
+            }}
+          >
+            {weekDays.map((day) => (
+              <DayCard
+                key={day.date}
+                day={day}
+                card={q.data?.cards?.[day.date]}
+                isOpen={expandedDay === day.date}
+                isDragging={dragFrom === day.date}
+                isDragOver={dragOver === day.date}
+                hasDragSource={Boolean(dragFrom) && dragFrom !== day.date}
+                onDragStart={setDragFrom}
+                onDragEnd={() => {
+                  setDragFrom(null)
+                  setDragOver(null)
+                }}
+                onDragOver={setDragOver}
+                onDragLeave={(date) => setDragOver((cur) => (cur === date ? null : cur))}
+                onDrop={(from, to) => {
+                  setDragOver(null)
+                  setDragFrom(null)
+                  if (dragFrom && from !== to && weekDays.some((x) => x.date === from)) {
+                    swap(from, to)
+                  }
+                }}
+                onClick={(date) => setExpandedDay((cur) => (cur === date ? null : date))}
+              />
+            ))}
+
+            {picked && (
+              <div
+                className="rounded-[var(--hs-r-sm)] border p-3 text-[var(--hs-fs-small)]"
+                style={{
+                  gridColumn: '1 / -1',
+                  borderColor: 'var(--hs-accent)',
+                  background: 'var(--hs-accent-soft)',
+                }}
+              >
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="font-bold" style={{ color: 'var(--hs-accent-ink)' }}>
+                    {picked.name} · 结构化处方明细
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded border px-2 py-0.5 text-[var(--hs-fs-micro)] font-semibold"
+                    style={{
+                      borderColor: 'var(--hs-border-strong)',
+                      background: 'var(--hs-surface)',
+                      color: 'var(--hs-ink-2)',
+                    }}
+                    onClick={() => setExpandedDay(null)}
                   >
-                    {s.name}
-                  </div>
-                  <div className="mt-1 text-[10px] leading-relaxed" style={{ color: 'var(--hs-ink-3)' }}>
-                    {sportLabel(s.sport)}
-                    {s.target_hr_zone ? ` · ${s.target_hr_zone}` : ''}
-                    {s.duration_min ? ` · ${s.duration_min}min` : ''}
-                  </div>
-                </>
-              ) : (
-                <div className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
-                  休息
+                    收起
+                  </button>
                 </div>
-              )}
-              {day.is_night_shift && (
-                <div className="mt-1">
-                  <Chip tone="p2">夜班</Chip>
-                </div>
-              )}
-            </div>
-          )
-        })}
+                <SessionPrescription s={picked} />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {picked && (
+      {/* 本周局部操作条：仅保留确认与同步佳明（无 AI 评估、无撤销） */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2"
+        style={{
+          borderColor: msg?.isError ? 'var(--hs-p1)' : 'var(--hs-border)',
+          background: msg?.isError ? 'var(--hs-p1-soft)' : 'var(--hs-surface-2)',
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {q.data && (
+            <Chip tone={status === 'confirmed' ? 'p4' : 'neutral'}>
+              {STATUS_LABEL[status] ?? status} · v{q.data.version}
+            </Chip>
+          )}
+          <span
+            className="text-[var(--hs-fs-micro)]"
+            style={{ color: msg?.isError ? 'var(--hs-p1)' : 'var(--hs-ink-3)' }}
+          >
+            {msg?.text ?? '拖动同周内卡片可互换位置并自动存草稿'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="hs-btn hs-btn-primary"
+            disabled={isBusy || status === 'confirmed' || weekDays.length === 0}
+            onClick={() => {
+              setBusy('confirm')
+              confirm.mutate()
+            }}
+          >
+            {busy === 'confirm' ? '保存中…' : status === 'confirmed' ? '已保存为最终计划' : '保存为最终计划'}
+          </button>
+          <button
+            type="button"
+            className="hs-btn"
+            disabled={isBusy || weekDays.length === 0}
+            onClick={() => {
+              setBusy('garmin')
+              syncGarmin.mutate()
+            }}
+            title="将本周课表同步至佳明课程库（不排手表日历，不删除旧课程）"
+          >
+            {busy === 'garmin' ? '同步中…' : '同步本周至佳明课程库'}
+          </button>
+        </div>
+      </div>
+
+      {syncResult && (
         <div
-          className="rounded-[var(--hs-r-sm)] border p-2.5 text-[var(--hs-fs-small)]"
-          style={{ borderColor: 'var(--hs-accent)', background: 'var(--hs-accent-soft)' }}
+          className="rounded-[var(--hs-r-sm)] border p-2.5 text-[var(--hs-fs-micro)]"
+          style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
         >
-          <div className="mb-1 flex items-center justify-between">
-            <span className="font-bold" style={{ color: 'var(--hs-accent-ink)' }}>
-              {picked.name} · 结构化处方明细
-            </span>
-            <button
-              type="button"
-              className="text-[var(--hs-fs-micro)]"
-              style={{ color: 'var(--hs-ink-3)' }}
-              onClick={() => setSelectedDay(null)}
-            >
-              收起
-            </button>
+          <div className="mb-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }}>
+            佳明课程库同步明细（共写入 {syncResult.synced_count} 节 · 不排手表日历、不删旧课程）
           </div>
-          <SessionPrescription s={picked} />
+          <div className="flex flex-wrap gap-1.5" style={{ color: 'var(--hs-ink-2)' }}>
+            {(syncResult.items ?? []).map((it) => (
+              <span
+                key={`${it.date}-${it.session_id ?? 'x'}`}
+                className="rounded border px-2 py-0.5"
+                style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}
+              >
+                {it.date.slice(5)} {it.name ?? '—'} · {it.status}
+                {it.garmin_workout_id ? ` #${it.garmin_workout_id}` : ''}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>
