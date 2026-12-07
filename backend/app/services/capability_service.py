@@ -1,9 +1,8 @@
-"""AI 历史运动能力回溯与基线评估服务。
+"""实时客观体能与肌群状态快照服务（v4.2：彻底移除历史能力大模型评估）。
 
-仅以群晖本地 SQLite 与 ``data/raw/garmin/activities`` 为事实源，
-先做分层聚合（近 12 周起步窗口 + 全历史峰值），再调用通用大模型推理模型
-（默认 DeepSeek ``deepseek-reasoner``）生成能力评估档案；大模型不可用时自动
-降级为确定性规则评估，保证链路不断档。
+仅以本地 SQLite（``standard_daily``、``training_load``、``acwr``、``exercise_e1rm_history``、
+``fitness_benchmark``）与 ``data/raw/garmin/activities`` 为唯一事实源，纯确定性实时聚合，
+直接供前端展示与新确定性排课引擎消费，不调用大模型。
 """
 
 from __future__ import annotations
@@ -11,31 +10,23 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
-import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.adapters.llm import LlmAdapter
 from app.config import Settings
 from app.db.models import AthleteProfileRow, ExerciseE1rmHistoryRow, FitnessBenchmarkRow
-from app.domain.capability import build_fallback_capability_assessment, summarize_history
+from app.domain.capability import summarize_history
+from app.domain.season_policy import build_season_policy
 from app.domain.training_profile import GOAL_LABELS, hr_zones_for
 from app.schemas.api import AthleteProfileResponse
-from app.schemas.enums import AuditCategory
-from app.storage.audit_store import record as audit
-from app.storage.config_store import effective_llm_config, effective_training_profile
+from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_range
 from app.storage.standard_store import load_standard_range
 
 logger = logging.getLogger("hs.services.capability")
-
-_CAPABILITY_SYSTEM = (
-    "你是一名资深运动生理学与体能教练。请基于用户提供的历史运动聚合统计，"
-    "评估用户当前真实的有氧心肺、居家哑铃/自重力量与柔韧恢复水平，并给出"
-    "未来 12 周训练计划的起步建议。只输出合法 JSON 对象，不给出医学诊断。"
-)
 
 
 def _load_activities_by_day(raw_dir: Path, as_of: dt.date) -> dict[dt.date, list[dict[str, Any]]]:
@@ -81,15 +72,14 @@ def latest_athlete_profile(session: Session) -> AthleteProfileResponse | None:
     return _to_response(row) if row is not None else None
 
 
-def assess_athlete_capability(
+def get_objective_fitness_snapshot(
     session: Session,
     settings: Settings,
     *,
     as_of: dt.date | None = None,
     recent_days: int = 84,
-    use_llm: bool = True,
 ) -> AthleteProfileResponse:
-    """回溯本地历史运动与健康数据，生成并落库个人运动能力基线档案。"""
+    """纯确定性实时聚合当前体能状态、肌群组数分布、修正 e1RM 与当季策略权重（不调 LLM）。"""
     target = as_of or dt.date.today()
     dailies = load_standard_range(session, dt.date(1970, 1, 1), target)
     loads_rows = load_range(session, dt.date(1970, 1, 1), target)
@@ -104,16 +94,30 @@ def assess_athlete_capability(
         recent_days=recent_days,
     )
     profile = effective_training_profile(session, settings)
+    policy = build_season_policy(target)
     zones = [
         {"zone": z.name, "low_bpm": z.low_bpm, "high_bpm": z.high_bpm}
         for z in hr_zones_for(profile)
     ]
+
     recent_loads = [r for r in loads_rows if r.date >= target - dt.timedelta(days=recent_days - 1)]
+    loads_56d = [r for r in loads_rows if r.date >= target - dt.timedelta(days=55)]
     efs = [float(r.aerobic_efficiency) for r in recent_loads if r.aerobic_efficiency is not None]
+
+    # 近 8 周（56 天）17 肌群周均有效硬组数
+    muscle_sets_8w: Counter[str] = Counter()
+    for lr in loads_56d:
+        for m_code, sets_val in (lr.effective_hard_sets or {}).items():
+            muscle_sets_8w[str(m_code)] += float(sets_val or 0.0)
+    muscle_weekly_sets = {
+        m: round(total / 8.0, 2)
+        for m, total in sorted(muscle_sets_8w.items(), key=lambda kv: -kv[1])
+    }
+
     e1rm_rows = session.exec(
         select(ExerciseE1rmHistoryRow).order_by(  # type: ignore[attr-defined]
             ExerciseE1rmHistoryRow.date.desc()
-        ).limit(50)
+        ).limit(80)
     ).all()
     e1rm_latest: dict[str, dict[str, Any]] = {}
     for er in e1rm_rows:
@@ -122,7 +126,10 @@ def assess_athlete_capability(
                 "date": er.date.isoformat(),
                 "e1rm_kg": er.e1rm_kg,
                 "allometric_score": er.allometric_score,
+                "source_weight_kg": er.source_weight_kg,
+                "source_reps": er.source_reps,
             }
+
     bm_rows = session.exec(
         select(FitnessBenchmarkRow).order_by(  # type: ignore[attr-defined]
             FitnessBenchmarkRow.test_date.desc()
@@ -136,96 +143,105 @@ def assess_athlete_capability(
                 "value": bm.value,
                 "unit": bm.unit,
             }
+
     summary["load_v3"] = {
         "recent_hrss_sum": round(sum(float(r.hrss_load or 0.0) for r in recent_loads), 1),
         "recent_iwvl_sum": round(sum(float(r.iwvl_load or 0.0) for r in recent_loads), 1),
         "running_ef_avg": round(sum(efs) / len(efs), 3) if efs else None,
         "e1rm_latest": e1rm_latest,
         "benchmarks_latest": benchmarks_latest,
+        "muscle_weekly_sets_8w": muscle_weekly_sets,
+        "season": policy.season,
+        "season_weights": dict(policy.goal_weights),
+        "season_priorities": [GOAL_LABELS.get(k, k) for k in policy.long_term_priority],
+        "hr_zones": zones,
     }
 
-    llm_cfg = effective_llm_config(session, settings)
-    adapter = LlmAdapter(settings, runtime=llm_cfg)
-    assessment: dict[str, Any]
-    model_used = "fallback_rule"
+    rec = summary.get("recent") or {}
+    load_state = rec.get("load_state") or {}
+    ctl_val = float(load_state.get("ctl") or 0.0)
+    atl_val = float(load_state.get("atl") or 0.0)
+    tsb_val = float(load_state.get("tsb") or 0.0)
+    mono_val = float(load_state.get("monotony_7d") or 0.0)
+    chest_wk = muscle_weekly_sets.get("CHEST", 0.0)
+    triceps_wk = muscle_weekly_sets.get("TRICEPS", 0.0)
 
-    if use_llm and adapter.ready:
-        priorities_txt = " > ".join(GOAL_LABELS[g] for g in profile.goal_priorities)
-        prompt = {
-            "goal_priorities": priorities_txt,
-            "equipment": (
-                f"户外跑步 + 居家徒手 + 成对可调哑铃单只 {list(profile.dumbbell_weights_kg)} kg"
+    objective_summary = {
+        "source": "deterministic_v42",
+        "aerobic_level": (
+            f"近期平均有氧效率 EF {summary['load_v3']['running_ef_avg']:.3f}，"
+            f"42 天体能 CTL={ctl_val:.1f}"
+            if summary["load_v3"]["running_ef_avg"] is not None
+            else f"42 天体能基线 CTL={ctl_val:.1f}"
+        ),
+        "strength_level": (
+            f"近 8 周胸部 {chest_wk:.1f} 组/周 · 肱三头 {triceps_wk:.1f} 组/周"
+            "（新课表已通过 A/B/C 三分化拉升至 10–12 / 6–8 组/周）"
+        ),
+        "flexibility_level": "每节力量与有氧冷身固定嵌入 8–10min 静态拉伸",
+        "starting_guidelines": {
+            "weekly_sessions_target": profile.weekly_days_min,
+            "easy_run_duration_min": 42,
+            "interval_ready": ctl_val >= 12.0,
+            "dumbbell_start_note": (
+                f"当前器材梯队 {profile.equipment_tier}"
+                f"（单只哑铃 {list(profile.dumbbell_weights_kg)} kg），"
+                "增肌组休 90–120s 控均心率 <110 bpm"
             ),
-            "schedule_constraint": (
-                "可持续每周 4–5 练（2–3 跑 + 2 力量，留足 2–3 天恢复；"
-                "力量课后附带拉伸且建议 19:30 前完成、组间休 60–90s），"
-                f"每次 {profile.session_min_minutes}-{profile.session_max_minutes} 分钟，"
-                "夜班轮班自适应"
+        },
+        "strengths": [
+            (
+                f"实时体能状态：CTL={ctl_val:.1f} / ATL={atl_val:.1f} / "
+                f"TSB={tsb_val:+.1f} / 单一性={mono_val:.2f}"
             ),
-            "hr_zones_karvonen": zones,
-            "history_summary": summary,
-        }
-        ask = (
-            "请输出 JSON，字段："
-            "aerobic_level(string)、strength_level(string)、flexibility_level(string)、"
-            "starting_guidelines({weekly_sessions_target:int, easy_run_duration_min:int, "
-            "interval_ready:bool, dumbbell_start_note:string})、"
-            "strengths(string[])、weaknesses(string[])、summary(string)、recommendations(string[])。"
-        )
-        try:
-            data = adapter.chat_json(
-                [
-                    {"role": "system", "content": _CAPABILITY_SYSTEM},
-                    {
-                        "role": "user",
-                        "content": json.dumps(prompt, ensure_ascii=False) + "\n" + ask,
-                    },
-                ],
-                model=llm_cfg.model_reasoning,
-                max_tokens=8192,
-                required_keys=("aerobic_level", "strength_level", "summary"),
-            )
-            assessment = {**data, "source": "llm"}
-            model_used = llm_cfg.model_reasoning
-        except Exception as exc:  # noqa: BLE001 — 大模型失败平滑退回规则评估
-            logger.warning("AI 运动能力评估调用失败，降级本地规则评估: %s", exc)
-            assessment = build_fallback_capability_assessment(summary)
-    else:
-        assessment = build_fallback_capability_assessment(summary)
+            f"当季策略（{policy.season}）：{policy.focus}",
+        ],
+        "weaknesses": [
+            w
+            for w in [
+                (
+                    f"近 8 周胸部周均 {chest_wk:.1f} 组（低于 10 组增肌阈值）"
+                    if chest_wk < 10.0
+                    else ""
+                ),
+                (
+                    f"近 8 周肱三头周均 {triceps_wk:.1f} 组（低于 6 组阈值）"
+                    if triceps_wk < 6.0
+                    else ""
+                ),
+            ]
+            if w
+        ],
+        "summary": (
+            f"截至 {target.isoformat()} 实时客观快照（不调用大模型）："
+            f"CTL={ctl_val:.1f}、TSB={tsb_val:+.1f}、单一性={mono_val:.2f}；"
+            f"排课严格遵循当季（{policy.season}）权重约束。"
+        ),
+        "recommendations": list(policy.limitations),
+    }
 
-    prev = latest_athlete_profile(session)
-    next_ver = (prev.version + 1) if prev is not None else 1
-    row = AthleteProfileRow(
-        id=f"profile-{target.isoformat()}-{uuid.uuid4().hex[:8]}",
+    return AthleteProfileResponse(
+        id=f"snapshot-{target.isoformat()}",
         assessed_at=dt.datetime.now(),
         window_recent_days=recent_days,
         history_days=int(summary.get("history_days") or 0),
         metrics_summary=summary,
-        ai_assessment=assessment,
-        model_used=model_used,
-        version=next_ver,
-        equipment_tier=profile.equipment_tier,
-        has_pullup_bar=profile.has_pullup_bar,
-        lthr_bpm=profile.lthr_bpm,
-        lt_pace_sec_per_km=profile.lt_pace_sec_per_km,
-        vo2max_field=profile.vo2max_field,
-        profile_calibrated_at=dt.datetime.now(),
+        ai_assessment=objective_summary,
+        model_used="deterministic_v42",
+        version=1,
     )
-    session.add(row)
-    session.commit()
-    session.refresh(row)
 
-    audit(
-        session,
-        AuditCategory.MODEL_CHANGE,
-        ref=row.id,
-        detail={
-            "purpose": "capability_assessment",
-            "scope": "aggregated_history_summary",
-            "model": model_used,
-            "result": "ok",
-            "version": next_ver,
-        },
-        audit_dir=settings.audit_dir,
+
+def assess_athlete_capability(
+    session: Session,
+    settings: Settings,
+    *,
+    as_of: dt.date | None = None,
+    recent_days: int = 84,
+    use_llm: bool = False,
+) -> AthleteProfileResponse:
+    """兼容入口：历史能力 AI 评估已退役，直接返回实时确定性客观体能快照。"""
+    _ = use_llm
+    return get_objective_fitness_snapshot(
+        session, settings, as_of=as_of, recent_days=recent_days
     )
-    return _to_response(row)

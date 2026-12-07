@@ -48,8 +48,9 @@ __all__ = [
 # ============================================================
 # 规则版本
 # ============================================================
-# 2026-12-06 v4.1：接入 Foster Monotony >= 2.0 与单轨 42d TSB < -20.0 减荷规则
-RISK_RULE_VERSION = "1.1.0"
+# 2026-12-07 v4.2：移除夜间最低血氧硬风控规则；HRV 降级阈值升级为 1.0 倍个人 28 天标准差；
+# 新增高单一性叠加连续训练主动插休护栏
+RISK_RULE_VERSION = "1.2.0"
 RULE_VERSION = RISK_RULE_VERSION
 """四级优先级规则族与统一调课引擎版本（v4.0 唯一事实来源）。"""
 
@@ -65,9 +66,13 @@ ACWR_PROGRESS_HIGH = 1.1
 ACWR_STALE_WINDOW_DAYS = 3
 TSB_FATIGUE_THRESHOLD = -20.0
 MONOTONY_HIGH_THRESHOLD = 2.0
+MONOTONY_REST_THRESHOLD = 1.8
+STREAK_REST_GUARD_DAYS = 3
 
 # —— HRV ——
 HRV_LOW_DELTA_MS = 5.0
+HRV_LOW_SIGMA_MULTIPLIER = 1.0
+HRV_STD_FLOOR_MS = 3.0
 HRV_BALANCED_DAYS_FOR_PROGRESS = 3
 
 # —— 睡眠 ——
@@ -149,9 +154,9 @@ STRENGTH_REST_MIN_SEC = 30
 STRENGTH_REST_MAX_SEC = 240
 STRENGTH_REST_MAX_ALLOWED_SEC = 300
 STRENGTH_ANTI_INSOMNIA_NOTE = (
-    "力量防失眠提示：必须于 19:30 前完课（预留 3–4h 让交感神经与核心体温回落），"
-    "严禁连续两天安排力量训练或高强度跑次日力量；"
-    "最大力量主项组休 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s。"
+    "力量防失眠提示：工作日须于 19:30 前完课（预留 3–4h 让交感神经与核心体温回落），"
+    "严禁连续两天安排力量训练或高强度跑次日力量，并避免连续 3 天及以上无休训练；"
+    "最大力量主项组休 120–180s，减脂增肌/辅助动作组休 90–120s，控制均心率 < 110 bpm。"
 )
 SPO2_LOW_THRESHOLD = 80
 PRESCRIPTION_STRENGTH_EXERCISES = (

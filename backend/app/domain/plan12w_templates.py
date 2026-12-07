@@ -66,14 +66,14 @@ def phase_of_week(index: int) -> str:
 
 
 def _seasonal_session_split(season: str, phase: str, avail: int) -> tuple[int, int, int]:
-    """保证每周三模块不缺席，同时随季节动态偏重有氧与力量配比。"""
+    """严格遵循四季目标权重动态分配有氧与力量课次配比。"""
     if phase == "transition":
         return 2, 1, 1
     if phase == "deload":
         return 2, 1, 1
     if season == Season.WINTER.value:
-        # 冬季倾向力量与室内/保底有氧
-        return (2, 3, 0) if avail >= 5 else (2, 2, 0)
+        # 冬季向力量与减脂增肌倾斜：4练=3力+1有氧（练2休1+练2休2），5练=3力+2有氧
+        return (2, 3, 0) if avail >= 5 else (1, 3, 0)
     if season == Season.AUTUMN.value:
         # 秋季心肺冲高（0.46），力量精简维持
         return (3, 2, 0) if avail >= 5 else (3, 1, 0)
@@ -116,8 +116,8 @@ def build_macro_weeks(
             )
         elif phase == "build":
             key_wo = (
-                f"阈值巡航/渐进长跑（系数 {lf:.2f}）+ Session A/B 分化力量 ×{str_n}"
-                "（3-1-1 增肌与短休肌耐力）"
+                f"阈值巡航/渐进长跑（系数 {lf:.2f}）+ A/B/C 三分化力量 ×{str_n}"
+                "（90-120s 组休控均心率 <110 bpm）"
             )
         else:
             key_wo = (
@@ -400,44 +400,53 @@ def build_week_days_template(
             3: ("mobility", 40),
             5: ("run_easy", 40),
         }
-    elif sessions_target >= 5 and is_winter:
-        # 冬季 5 练：3 力量（隔天：一/三/六）+ 2 有氧（二/日）
-        chosen[0] = ("strength_max", 48) if dates[0] not in post_night_set else ("strength_b", 45)
+    elif is_winter:
+        # 冬季主线 4 练：严格「练2休1 + 练2休2」
+        # （一力A / 二有氧 / 三休 / 四力B / 五休 / 六力C），杜绝连练>=3天
+        # 冬季 5 练：周日弹性追加第 2 次二区有氧长跑或室内长课
+        chosen[0] = ("strength_a", 46)
         chosen[1] = ("indoor_easy" if prefer_indoor_winter else "run_easy_strides", easy_min)
-        chosen[2] = ("strength_b", 45)
+        chosen[3] = ("strength_b", 46)
         chosen[5] = (
-            ("strength_max", 48)
-            if (chosen[0][0] != "strength_max" and dates[5] not in post_night_set)
-            else ("strength", 45)
+            ("strength_c_max", 48)
+            if dates[5] not in post_night_set
+            else ("strength_c", 46)
         )
-        chosen[6] = ("indoor_long" if prefer_indoor_winter else "run_long", long_min)
+        if sessions_target >= 5:
+            chosen[6] = ("indoor_long" if prefer_indoor_winter else "run_long", long_min)
     elif sessions_target >= 5:
         run_slots = [1, 3, 6]
         iv_cands = [i for i in (3, 1) if dates[i] not in post_night_set]
         iv_idx = iv_cands[0] if iv_cands else None
         for i in run_slots:
             if i == iv_idx:
-                chosen[i] = ("run_interval", _clamp_dur(46 * min(1.12, eff_factor), prof))
+                chosen[i] = (
+                    "indoor_interval" if prefer_indoor_winter else "run_interval",
+                    _clamp_dur(46 * min(1.12, eff_factor), prof),
+                )
             elif i == 6:
-                chosen[i] = ("run_long", long_min)
+                chosen[i] = ("indoor_long" if prefer_indoor_winter else "run_long", long_min)
             else:
-                chosen[i] = ("run_easy_strides", easy_min)
-        str_slots = [0, 5]
-        max_idx = next((i for i in str_slots if dates[i] not in post_night_set), 5)
-        for i in str_slots:
-            chosen[i] = ("strength_max", 48) if i == max_idx else ("strength_b", 45)
-    else:
-        # 4 练：2 跑 + 2 力 + 3 休（休息日补 15min 柔韧微处方）
-        chosen[1] = (
-            ("run_interval", 45)
-            if dates[1] not in post_night_set
-            else ("run_easy_strides", easy_min)
+                chosen[i] = (
+                    "indoor_easy" if prefer_indoor_winter else "run_easy_strides",
+                    easy_min,
+                )
+        chosen[0] = ("strength_a", 46)
+        chosen[5] = (
+            ("strength_c_max", 48)
+            if dates[5] not in post_night_set
+            else ("strength_b", 46)
         )
-        chosen[5] = ("run_long", long_min)
-        str_slots = [0, 3]
-        max_idx = next((i for i in str_slots if dates[i] not in post_night_set), 3)
-        for i in str_slots:
-            chosen[i] = ("strength_max", 48) if i == max_idx else ("strength_b", 45)
+    else:
+        # 非冬季 4 练：2 有氧 + 2 力 + 3 休（严格练2休1+练2休2）
+        chosen[0] = ("strength_a", 46)
+        chosen[1] = (
+            ("indoor_easy" if prefer_indoor_winter else "run_interval", 45)
+            if (dates[1] not in post_night_set and eff_phase != "base")
+            else ("indoor_easy" if prefer_indoor_winter else "run_easy_strides", easy_min)
+        )
+        chosen[3] = ("strength_b", 46)
+        chosen[5] = ("indoor_long" if prefer_indoor_winter else "run_long", long_min)
 
     days: list[WeekPlanDay] = []
     for i, d in enumerate(dates):
@@ -455,18 +464,27 @@ def build_week_days_template(
                 ts = _session_run_easy(d, mins, prof, with_strides=True)
             elif kind == "run_long":
                 ts = _session_run_easy(
-                    d, mins, prof, progressive_long=(eff_phase in ("build", "peak"))
+                    d,
+                    mins,
+                    prof,
+                    progressive_long=(eff_phase in ("build", "peak") and d not in post_night_set),
                 )
-            elif kind in ("indoor_easy", "indoor_long"):
+            elif kind in ("indoor_easy", "indoor_long", "indoor_interval"):
+                mode_hint = (
+                    "long_indoor"
+                    if kind == "indoor_long"
+                    else ("fartlek_esd" if kind == "indoor_interval" else None)
+                )
+                target_z = "Z3" if (kind == "indoor_interval" and d not in post_night_set) else "Z2"
                 ts = build_no_equipment_indoor_cardio(
                     d,
                     duration_min=mins,
                     profile=prof,
-                    target_zone="Z2",
+                    target_zone=target_z,
                     adjusted=False,
-                    mode_hint="long_indoor" if kind == "indoor_long" else None,
+                    mode_hint=mode_hint,
                 )
-            elif kind == "strength":
+            elif kind in ("strength", "strength_a"):
                 ts = _session_strength(
                     d, eff_phase, prof, focus_max=False, session_variant="A", load_factor=eff_factor
                 )
@@ -474,17 +492,18 @@ def build_week_days_template(
                 ts = _session_strength(
                     d, eff_phase, prof, focus_max=False, session_variant="B", load_factor=eff_factor
                 )
-            elif kind == "strength_max":
+            elif kind in ("strength_c", "strength_c_max", "strength_max"):
+                is_max_c = kind in ("strength_c_max", "strength_max") and (
+                    prof.equipment_tier != EquipmentTier.TIER1_HOME
+                    or eff_phase in ("build", "peak")
+                    or policy.goal_weights.get("maxStrength", 0) >= 0.15
+                )
                 ts = _session_strength(
                     d,
                     eff_phase,
                     prof,
-                    focus_max=(
-                        prof.equipment_tier != EquipmentTier.TIER1_HOME
-                        or eff_phase in ("build", "peak")
-                        or policy.goal_weights.get("maxStrength", 0) >= 0.15
-                    ),
-                    session_variant="A",
+                    focus_max=is_max_c,
+                    session_variant="C",
                     load_factor=eff_factor,
                 )
             elif kind == "mobility":
@@ -496,8 +515,8 @@ def build_week_days_template(
             note = "下夜班次日：已避开高强度间歇与大重量，下班后可优先 20min 或 90min 暗室补觉"
         elif ts is not None and ts.sport is Sport.STRENGTH:
             note = (
-                "力量日：必须 19:30 前完课，按目标分层控制组休"
-                "（最大力量 120–240s / 增肌 60–90s / 肌耐力 30–60s）"
+                "力量日：工作日须 19:30 前完课，增肌组休 90–120s / 最大力量 120–180s，"
+                "控均心率 <110 bpm"
             )
         elif ts is None:
             note = build_rest_day_flexibility_note()

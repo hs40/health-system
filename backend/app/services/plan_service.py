@@ -23,14 +23,11 @@ from sqlmodel import Session, select
 
 from app.adapters.llm import LlmAdapter
 from app.config import Settings
-from app.db.models import RiskAssessmentRow, TrainingSessionRow, WeeklyPlanRow
-from app.domain import equipment
-from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
+from app.db.models import TrainingSessionRow, WeeklyPlanRow
+from app.domain.load.acwr import load_metrics_on
 from app.domain.plan12w_templates import build_week_days_template
 from app.domain.plan_rules import check_plan, has_hard_block
-from app.domain.plan_rules import valid_zone as _valid_zone
 from app.domain.prescription import complete_steps as _complete_steps
-from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, GOAL_LABELS
 from app.errors import AppError
 from app.schemas.api import (
     PlanConflict,
@@ -39,18 +36,18 @@ from app.schemas.api import (
     WeeklySyncGarminItem,
     WeeklySyncGarminResponse,
 )
-from app.schemas.domain import TrainingSession, WeekPlanDay
 from app.schemas.enums import (
     AuditCategory,
     ErrorCode,
     SessionStatus,
     Sport,
 )
-from app.services.plan_context import baseline_desc, environment_context, strategy_link
+from app.services.capability_service import get_objective_fitness_snapshot
+from app.services.plan12w_service import _prefer_indoor_for_week
+from app.services.plan_context import baseline_desc, strategy_link
 from app.storage.audit_store import record as audit
-from app.storage.config_store import effective_llm_config, effective_training_profile
-from app.storage.derived_store import all_latest_baselines
-from app.storage.standard_store import load_standard_range
+from app.storage.config_store import effective_training_profile
+from app.storage.derived_store import all_latest_baselines, load_range
 
 logger = logging.getLogger("hs.services.plan")
 
@@ -65,9 +62,8 @@ WEEK_SYSTEM = (
     "遵守：默认每周 4–5 练（2–3 跑 + 2 力量，留足 2–3 天休息）；"
     "夜班当日可正常训练（建议 19:30 前完成），下夜班次日禁止安排高强度间歇或大重量力量；"
     "力量防失眠硬护栏：禁止连续两天安排力量，禁止高强度跑步（Z3+/间歇）次日紧接力量；"
-    "力量日默认建议 19:30 前完成且组间休息 60–90 秒；"
+    "力量日默认建议 19:30 前完成且组间休息 90–120 秒；"
     "高风险日不安排强度课；同一天只安排一次主要训练。"
-    f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "不要给出医学诊断。输出必须是 JSON 对象。"
 )
 
@@ -147,150 +143,56 @@ def generate_weekly_plan(
     *,
     night_shift_days: list[dt.date] | None = None,
 ) -> WeeklyPlan:
-    """生成周计划草稿（D17 周起始=周一；D18 夜班由用户手动告知）。"""
+    """用新确定性科学排课引擎生成周计划草稿（已移除旧自由 LLM 排课）。"""
     if week_start.weekday() != 0:
         raise AppError(ErrorCode.VALIDATION, "week_start 必须是周一（D17）")
     nights = {d.isoformat() for d in (night_shift_days or [])}
     week_end = week_start + dt.timedelta(days=6)
 
-    baselines = all_latest_baselines(session)
-    risk_rows = session.exec(
-        select(RiskAssessmentRow).where(
-            RiskAssessmentRow.date >= week_start, RiskAssessmentRow.date <= week_end
-        )
-    ).all()
-    # Q14b：改读新表的 priority / data_state；无记录时显式标 None（不伪装成正常）
-    risk_by_date = {
-        r.date.isoformat(): {"priority": r.priority, "data_state": r.data_state}
-        for r in risk_rows
-    }
-    dailies = load_standard_range(session, week_start - dt.timedelta(days=7), week_end)
-    recent = [
-        {
-            "date": d.date.isoformat(),
-            "rhr": d.resting_heart_rate,
-            "hrv": d.hrv_last_night_avg,
-            "sleep_h": round(d.sleep_duration_sec / 3600, 1) if d.sleep_duration_sec else None,
-        }
-        for d in dailies[-14:]
-    ]
-
-    days_desc = []
-    for i in range(7):
-        ds = (week_start + dt.timedelta(days=i)).isoformat()
-        days_desc.append(
-            {
-                "date": ds,
-                "weekday": i,
-                "is_night_shift": ds in nights,
-                "risk": risk_by_date.get(ds),
-            }
-        )
-
-    llm_cfg = effective_llm_config(session, settings)
-    llm = LlmAdapter(settings, runtime=llm_cfg)
     prof = effective_training_profile(session, settings)
-    base_desc = baseline_desc(baselines)
-    equip = equipment.describe(prof.dumbbell_weights_kg, is_pair=prof.dumbbell_is_pair)
-    # 季节策略 + 环境硬约束（T2.7 / T2.4）：作为生成上下文注入；
-    # 硬性约束（雨雪/<5°C → 室内）**不得被季节策略覆盖**。
-    env_ctx = environment_context(session, week_start, settings)
-    priorities_txt = " > ".join(GOAL_LABELS[k] for k in DEFAULT_GOAL_PRIORITIES)
     p12 = latest_plan12w(session)
-    p12_ctx = ""
+    phase = "base"
+    week_index = 1
+    load_factor: float | None = None
     if p12 is not None:
         hit = next((w for w in p12.weeks if w.week_start == week_start), None)
         if hit is not None:
-            p12_ctx = (
-                f"12周周期进度：第{hit.week_index}周（{hit.phase}）· {hit.focus} · "
-                f"关键课型：{hit.key_workout or '按周期推进'}\n"
-            )
-    ask = (
-        "请输出 JSON：{\"days\":[{\"date\":\"YYYY-MM-DD\","
-        "\"sport\":\"running|indoorCardio|strength|mobility|null\","
-        "\"name\":\"...\",\"duration_min\":int,"
-        "\"target_hr_zone\":\"Z1|Z2|Z3|Z4|Z5\","
-        "\"warmup\":[{\"name\":\"...\",\"duration_sec\":int}],"
-        "\"main\":[{\"name\":\"...\",\"duration_sec\":int,\"hr_zone\":1-5}],"
-        "\"cooldown\":[{\"name\":\"...\",\"duration_sec\":int}],"
-        "\"note\":\"...\"}],"
-        "\"rationale\":\"...\"}；"
-        "target_hr_zone 为该训练**主阶段**的目标心率区间（Karvonen 心率储备法五区，"
-        "热身/冷身不计入；强度日如间歇选 Z4/Z5，恢复日选 Z1/Z2）；"
-        "warmup/main/cooldown 为可选处方步骤（秒级），main 的 hr_zone 与 target_hr_zone 一致，"
-        "三步时长之和应约等于 duration_min×60；省略时由系统按规则合成"
+            phase = hit.phase
+            week_index = hit.week_index
+            load_factor = hit.target_load_factor
+
+    loads_rows = load_range(session, week_start - dt.timedelta(days=56), week_start)
+    loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
+    load_state = load_metrics_on(loads, week_start)
+    snapshot = get_objective_fitness_snapshot(session, settings, as_of=week_start)
+    recent_freq = float(
+        ((snapshot.metrics_summary or {}).get("recent") or {}).get("weekly_avg_sessions") or 0.0
     )
-    messages = [
-        {"role": "system", "content": WEEK_SYSTEM},
-        {
-            "role": "user",
-            "content": (
-                f"训练目标优先级：{priorities_txt}（每周 4-5 练，每次 40-60 分钟）\n"
-                f"{p12_ctx}"
-                f"本周日期与状态：{json.dumps(days_desc, ensure_ascii=False)}\n"
-                f"近期恢复数据（末 14 天）：{json.dumps(recent, ensure_ascii=False)}\n"
-                f"个人基线：{json.dumps(base_desc, ensure_ascii=False)}\n"
-                f"可用器材：{equip}（力量日只使用上述器材）\n"
-                f"{env_ctx}\n"
-                f"{ask}"
-            ),
-        },
-    ]
-    used_fallback = False
-    try:
-        data = llm.chat_json(messages, required_keys=("days",))
-    except AppError as exc:
-        logger.warning("周计划 LLM 调用失败，回退本地确定性模板: %s", exc.message)
-        used_fallback = True
-        data = {}
-
-    if used_fallback:
-        phase = "base"
-        if p12 is not None:
-            hit = next((w for w in p12.weeks if w.week_start == week_start), None)
-            if hit is not None:
-                phase = hit.phase
-        plan_days = build_week_days_template(
-            week_start,
-            phase=phase,
-            night_shift_days=nights,
-            sessions_target=min(5, max(4, prof.weekly_days_max)),
-            profile=prof,
+    acwr_val = load_state.get("acwr")
+    sessions_target = (
+        5
+        if (
+            prof.weekly_days_max >= 5
+            and recent_freq >= 4.5
+            and (acwr_val is None or float(acwr_val) < 1.25)
         )
-    else:
-        by_date = {d.get("date"): d for d in (data.get("days") or [])}
+        else min(5, max(4, prof.weekly_days_min))
+    )
 
-        plan_days = []
-        for i in range(7):
-            d = week_start + dt.timedelta(days=i)
-            ds = d.isoformat()
-            spec = by_date.get(ds) or {}
-            sport_raw = spec.get("sport")
-            ts = None
-            if sport_raw in _SPORTS and spec.get("name"):
-                ts = _complete_steps(
-                    TrainingSession(
-                        id=f"session-{ds}",
-                        date=d,
-                        sport=_SPORTS[sport_raw],
-                        name=str(spec["name"]),
-                        target_hr_zone=_valid_zone(spec.get("target_hr_zone")),
-                        duration_min=int(spec.get("duration_min") or 0) or None,
-                        status=SessionStatus.DRAFT,
-                        warmup=list(spec.get("warmup") or []),
-                        main=list(spec.get("main") or []),
-                        cooldown=list(spec.get("cooldown") or []),
-                    )
-                )
-            plan_days.append(
-                WeekPlanDay(
-                    date=d,
-                    weekday=i,
-                    session=ts,
-                    is_night_shift=ds in nights,
-                    note=spec.get("note"),
-                )
-            )
+    prefer_indoor = _prefer_indoor_for_week(session, week_start)
+    plan_days = build_week_days_template(
+        week_start,
+        phase=phase,
+        night_shift_days=nights,
+        sessions_target=sessions_target,
+        profile=prof,
+        week_index=week_index,
+        load_factor=load_factor,
+        acwr=float(acwr_val) if acwr_val is not None else None,
+        tsb=float(load_state["tsb"]) if load_state.get("tsb") is not None else None,
+        rest_days_streak=int(load_state.get("rest_days_streak") or 0),
+        prefer_indoor_winter=prefer_indoor,
+    )
 
     plan = WeeklyPlan(week_start=week_start, days=plan_days, status="draft", version=1)
     plan.strategy = strategy_link(session, settings, week_start, week_end)
@@ -300,10 +202,13 @@ def generate_weekly_plan(
         AuditCategory.PLAN_VERSION,
         ref=f"weekly:{week_start.isoformat()}",
         detail={
-            "op": "generate",
+            "op": "generate_deterministic",
+            "phase": phase,
+            "week_index": week_index,
+            "sessions_target": sessions_target,
+            "prefer_indoor_winter": prefer_indoor,
             "night_shift_days": sorted(nights),
             "sessions": sum(1 for d in plan_days if d.session),
-            "rationale": data.get("rationale"),
         },
         audit_dir=settings.audit_dir,
     )

@@ -91,10 +91,10 @@ def _core_sets_for_phase(
     if phase == "deload" or phase == "transition":
         return [
             StrengthSet(
-                exercise="死虫式核心抗伸展（每侧）", sets=2, reps=10, load_kg=None, rest_sec=45
+                exercise="死虫式核心抗伸展（每侧）", sets=2, reps=10, load_kg=None, rest_sec=60
             ),
             StrengthSet(
-                exercise="侧桥支撑（每侧 20s 等长）", sets=2, reps=20, load_kg=None, rest_sec=45
+                exercise="侧桥支撑（每侧 20s 等长）", sets=2, reps=20, load_kg=None, rest_sec=60
             ),
         ]
     if phase == "peak":
@@ -113,14 +113,14 @@ def _core_sets_for_phase(
             ]
         return [
             StrengthSet(
-                exercise="单腿直腿臀桥（每侧）", sets=3, reps=10, load_kg=None, rest_sec=45
+                exercise="单腿直腿臀桥（每侧）", sets=3, reps=10, load_kg=None, rest_sec=60
             ),
             StrengthSet(
                 exercise="侧桥下腿内收屈膝抗侧屈（每侧 30s）",
                 sets=3,
                 reps=30,
                 load_kg=None,
-                rest_sec=45,
+                rest_sec=60,
             ),
         ]
     if phase == "build":
@@ -143,10 +143,10 @@ def _core_sets_for_phase(
             ]
         return [
             StrengthSet(
-                exercise="毛巾滑地仰卧屈膝（后链+核心）", sets=3, reps=10, load_kg=None, rest_sec=45
+                exercise="毛巾滑地仰卧屈膝（后链+核心）", sets=3, reps=10, load_kg=None, rest_sec=60
             ),
             StrengthSet(
-                exercise="侧桥抬上侧腿（每侧 30s 等长）", sets=3, reps=30, load_kg=None, rest_sec=45
+                exercise="侧桥抬上侧腿（每侧 30s 等长）", sets=3, reps=30, load_kg=None, rest_sec=60
             ),
         ]
     # base
@@ -156,13 +156,13 @@ def _core_sets_for_phase(
                 exercise="死虫式核心抗伸展（每侧）", sets=3, reps=12, load_kg=None, rest_sec=60
             ),
             StrengthSet(
-                exercise="基础侧桥支撑（每侧 20s 等长）", sets=2, reps=20, load_kg=None, rest_sec=45
+                exercise="基础侧桥支撑（每侧 20s 等长）", sets=2, reps=20, load_kg=None, rest_sec=60
             ),
         ]
     return [
-        StrengthSet(exercise="夹巾臀桥（髋柱协同）", sets=3, reps=12, load_kg=None, rest_sec=45),
+        StrengthSet(exercise="夹巾臀桥（髋柱协同）", sets=3, reps=12, load_kg=None, rest_sec=60),
         StrengthSet(
-            exercise="仰卧屈膝夹巾 90° 转髋（每侧）", sets=2, reps=8, load_kg=None, rest_sec=45
+            exercise="仰卧屈膝夹巾 90° 转髋（每侧）", sets=2, reps=8, load_kg=None, rest_sec=60
         ),
     ]
 
@@ -177,7 +177,14 @@ def build_strength_session(
     load_factor: float = 1.0,
     adjusted: bool = False,
 ) -> TrainingSession:
-    """按器材梯队、周期阶段与 Session A/B 分化构建完整力量课。"""
+    """按器材梯队、周期阶段与 A/B/C 三分化防失眠模板构建完整力量课。
+
+    - A 日：上肢推为主 + 辅助拉 + 补三头 + 抗旋核心（重点攻克胸/三头短板）
+    - B 日：下肢后链 + 上肢垂直拉/单杠四阶 + 侧桥核心
+    - C 日：全身增肌均衡 + 补胸背肩（周末或第三力量日）
+    - 彻底取消 45s 短休喘气循环：增肌/辅助动作统一 90–120s 休，
+      高张力主项 120–150s 休，控均心率 <110 bpm。
+    """
     weights = sorted(prof.dumbbell_weights_kg)
     w_light = equipment.snap_load_kg(4.0, weights) if weights else 4.0
     w_mid = equipment.snap_load_kg(6.5, weights) if weights else 6.5
@@ -185,12 +192,19 @@ def build_strength_session(
     w_heavy = weights[-1] if weights else 9.5
 
     tier = prof.equipment_tier
+    is_tier2_plus = tier in (EquipmentTier.TIER2_HOME_PLUS, EquipmentTier.TIER3_GYM)
+    w_press_main = w_heavy if is_tier2_plus else w_upper
+    w_hinge_single = w_heavy if is_tier2_plus else w_upper
+
+    variant = (session_variant or "A").strip().upper()
+    if variant not in ("A", "B", "C"):
+        variant = "A"
+
     is_deload = phase in ("deload", "transition")
     is_max_day = (focus_max or phase == "peak") and not is_deload
     climb_bonus = 1 if (not is_deload and load_factor >= 1.15) else 0
 
     if is_deload:
-        sets_n = 2
         dur = 40
         title = "轻负荷力量维持与核心拉伸 40min"
         strength = [
@@ -199,17 +213,16 @@ def build_strength_session(
                 sets=2,
                 reps=10,
                 load_kg=w_light,
-                rest_sec=60,
+                rest_sec=90,
             ),
-            StrengthSet(exercise="双哑铃罗马尼亚硬拉", sets=2, reps=10, load_kg=w_mid, rest_sec=60),
+            StrengthSet(exercise="双哑铃罗马尼亚硬拉", sets=2, reps=10, load_kg=w_mid, rest_sec=90),
             StrengthSet(
-                exercise="双哑铃地板卧推（底停 1s）", sets=2, reps=10, load_kg=w_mid, rest_sec=60
+                exercise="双哑铃地板卧推（底停 1s）", sets=2, reps=10, load_kg=w_mid, rest_sec=90
             ),
             _pullup_exercise_for_stage(prof, 2, phase),
-            *_core_sets_for_phase(phase, session_variant, 2, prof),
+            *_core_sets_for_phase(phase, variant, 2, prof),
         ]
     elif is_max_day:
-        # Session A 最大力量/单侧高张力主日：5-6 次、底停 1-2s、组休 150-180s（绝不 <120s）
         sets_n = 4 if (climb_bonus or phase == "peak") else 3
         dur = min(prof.session_max_minutes, 48 + (4 if sets_n >= 4 else 0))
         if tier is EquipmentTier.TIER3_GYM:
@@ -239,7 +252,12 @@ def build_strength_session(
                 _pullup_exercise_for_stage(prof, sets_n, phase),
             ]
         else:
-            title = f"居家单侧高张力力量与单杠 {dur}min"
+            press_name = (
+                "哑铃平板/上斜凳卧推（全幅度底停 1-2s）"
+                if is_tier2_plus
+                else "双哑铃地板卧推（底停 1-2s，肘外展 45-75°）"
+            )
+            title = f"居家单侧高张力力量与胸推强化 {dur}min"
             main_lifts = [
                 StrengthSet(
                     exercise="保加利亚分腿蹲（底停 2s 消弹性，每侧）",
@@ -252,14 +270,14 @@ def build_strength_session(
                     exercise="单腿哑铃罗马尼亚硬拉（每侧）",
                     sets=sets_n,
                     reps=6,
-                    load_kg=w_heavy,
+                    load_kg=w_hinge_single,
                     rest_sec=150,
                 ),
                 StrengthSet(
-                    exercise="双哑铃地板卧推（底停 1-2s，肘外展 45-75°）",
+                    exercise=press_name,
                     sets=sets_n,
                     reps=6,
-                    load_kg=w_heavy,
+                    load_kg=w_press_main,
                     rest_sec=150,
                 ),
                 _pullup_exercise_for_stage(prof, sets_n, phase),
@@ -267,88 +285,136 @@ def build_strength_session(
                     exercise="站姿双哑铃严格推举（3-0-X 爆发向心）",
                     sets=max(3, sets_n - 1),
                     reps=6,
-                    load_kg=w_upper,
+                    load_kg=w_mid,
                     rest_sec=150,
                 ),
             ]
         strength = [*main_lifts, *_core_sets_for_phase(phase, "A", sets_n, prof)]
-    elif session_variant == "B" or phase == "build":
-        # Session B：肌肥大（3-1-1 慢离心）+ 肌耐力短休循环（30-60s / 60-75s）
+    elif variant == "A":
+        # Session A：上肢推为主（补胸/三头）+ 辅助拉 + 核心，组休 90-120s
         sets_n = 3 + climb_bonus
-        is_endur = session_variant == "B"
-        reps_n = 15 if is_endur else 10
-        rest_s = 45 if is_endur else 75
-        dur = min(prof.session_max_minutes, 44 + (3 if climb_bonus else 0))
-        title = (
-            f"居家肌耐力循环与髋柱核心 {dur}min"
-            if is_endur
-            else f"居家哑铃减脂增肌（3-1-1 控制）{dur}min"
+        dur = min(prof.session_max_minutes, 46 + (3 if climb_bonus else 0))
+        bench_name = (
+            "哑铃平板/30°上斜卧推（全幅度 3-1-1）"
+            if is_tier2_plus
+            else "双哑铃地板卧推（3-1-1 慢离心，底停 1s）"
         )
+        title = f"居家上肢推力突破与三头强化（A日）{dur}min"
         strength = [
             StrengthSet(
-                exercise="双哑铃高脚杯深蹲（3-1-1 慢离心）",
-                sets=sets_n,
-                reps=reps_n,
-                load_kg=w_light if is_endur else w_mid,
-                rest_sec=rest_s,
+                exercise="上斜/标准俯卧撑渐进（肘外展 45-60°，逐周降高度）",
+                sets=4,
+                reps=8,
+                load_kg=None,
+                rest_sec=90,
             ),
             StrengthSet(
-                exercise="双哑铃罗马尼亚硬拉",
+                exercise=bench_name,
                 sets=sets_n,
-                reps=reps_n,
-                load_kg=w_mid if is_endur else w_upper,
-                rest_sec=rest_s,
+                reps=10,
+                load_kg=w_press_main,
+                rest_sec=120,
             ),
             StrengthSet(
-                exercise="标准俯卧撑 / 上斜俯卧撑（肘外展 45-75°）"
-                if is_endur
-                else "双哑铃地板卧推",
+                exercise="站姿双哑铃肩上推举",
+                sets=3,
+                reps=10,
+                load_kg=w_mid,
+                rest_sec=90,
+            ),
+            StrengthSet(
+                exercise="双哑铃俯身划船（肩胛后缩停 1s）",
+                sets=3,
+                reps=10,
+                load_kg=w_upper,
+                rest_sec=90,
+            ),
+            StrengthSet(
+                exercise="窄距上斜俯卧撑 / 仰卧哑铃臂屈伸（补三头）",
+                sets=3,
+                reps=12,
+                load_kg=w_light,
+                rest_sec=90,
+            ),
+            *_core_sets_for_phase(phase, "A", sets_n, prof),
+        ]
+    elif variant == "B":
+        # Session B：下肢后链 + 上肢垂直拉/单杠四阶 + 核心，组休 90-120s
+        sets_n = 3 + climb_bonus
+        dur = min(prof.session_max_minutes, 46 + (3 if climb_bonus else 0))
+        title = f"居家下肢后链与单杠拉力（B日）{dur}min"
+        strength = [
+            StrengthSet(
+                exercise="保加利亚分腿蹲（3-1-1 节奏，每侧）",
                 sets=sets_n,
-                reps=reps_n if is_endur else 10,
-                load_kg=None if is_endur else w_upper,
-                rest_sec=rest_s,
+                reps=8,
+                load_kg=w_mid,
+                rest_sec=120,
+            ),
+            StrengthSet(
+                exercise="双哑铃罗马尼亚硬拉（髋铰链主导）",
+                sets=sets_n,
+                reps=10,
+                load_kg=w_upper,
+                rest_sec=120,
             ),
             StrengthSet(
                 exercise="单臂哑铃俯身划船（死点悬垂停 1s）",
-                sets=sets_n,
-                reps=12 if is_endur else 10,
+                sets=4,
+                reps=10,
                 load_kg=w_upper,
-                rest_sec=rest_s,
+                rest_sec=90,
+            ),
+            _pullup_exercise_for_stage(prof, sets_n, phase),
+            StrengthSet(
+                exercise="哑铃颈后臂屈伸 / 弹力带三头下压",
+                sets=3,
+                reps=12,
+                load_kg=w_light,
+                rest_sec=90,
             ),
             *_core_sets_for_phase(phase, "B", sets_n, prof),
         ]
     else:
-        # Base Session A：AA 解剖适应（2-1-2 节奏）+ 单杠第 1 阶
+        # Session C：全身增肌均衡 + 补胸背肩（周末或第三力量日），组休 90-120s
         sets_n = 3 + climb_bonus
-        dur = min(prof.session_max_minutes, 45 + (3 if climb_bonus else 0))
-        title = f"居家复合增肌与单杠基础 {dur}min"
+        dur = min(prof.session_max_minutes, 46 + (3 if climb_bonus else 0))
+        incline_name = (
+            "哑铃 30° 上斜凳卧推（全幅度）"
+            if is_tier2_plus
+            else "垫肩微上斜哑铃卧推 / 俯卧撑支架推"
+        )
+        title = f"居家全身增肌均衡与胸背强化（C日）{dur}min"
         strength = [
             StrengthSet(
-                exercise="双哑铃高脚杯深蹲（2-1-2 节奏）",
-                sets=sets_n,
-                reps=12,
-                load_kg=w_light,
-                rest_sec=75,
-            ),
-            StrengthSet(
-                exercise="双哑铃罗马尼亚硬拉", sets=sets_n, reps=12, load_kg=w_mid, rest_sec=75
-            ),
-            StrengthSet(
-                exercise="双哑铃地板卧推（底停 1s）",
+                exercise="高脚杯/双哑铃深蹲（3-1-1 控制）",
                 sets=sets_n,
                 reps=10,
                 load_kg=w_upper,
-                rest_sec=75,
+                rest_sec=120,
             ),
-            _pullup_exercise_for_stage(prof, sets_n, phase),
             StrengthSet(
-                exercise="站姿双哑铃推举",
-                sets=max(2, sets_n - 1),
+                exercise=incline_name,
+                sets=sets_n,
                 reps=10,
-                load_kg=w_mid,
-                rest_sec=75,
+                load_kg=w_press_main,
+                rest_sec=120,
             ),
-            *_core_sets_for_phase(phase, "A", sets_n, prof),
+            StrengthSet(
+                exercise="俯身哑铃划船 / 弹力带面拉（补上背与肩后束）",
+                sets=3,
+                reps=12,
+                load_kg=w_mid,
+                rest_sec=90,
+            ),
+            StrengthSet(
+                exercise="站姿哑铃侧平举",
+                sets=3,
+                reps=12,
+                load_kg=w_light,
+                rest_sec=90,
+            ),
+            *_core_sets_for_phase(phase, "B", sets_n, prof),
         ]
 
     name = f"调整：{title}" if adjusted else title

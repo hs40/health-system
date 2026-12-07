@@ -1,55 +1,42 @@
-"""计划服务 · 12 周双层滚动计划生成与每周动态顺延（REQ-PLAN-007 / 教练 v2）。
+"""计划服务 · 12 周双层滚动确定性排课引擎（v4.2）。
 
 设计要点：
-1. **能力评估先行**：读取最新个人运动能力档案（缺失时自动评估历史数据），以此设定起步强度；
-2. **双层架构**：12 周宏观周期大纲（3:1 渐进/减量） + 近 2 周（W1/W2）7 天精细日课表；
-3. **夜班轮班感知**：不区分工作日/周末，尊重用户勾选的 ``night_shift_days``；
-4. **每周滚动顺延**：结合最近 2 周完成率与缺练情况，在缺练较多时平滑过渡，不盲目加量；
-5. **容错降级**：优先调用推理模型（默认 ``deepseek-reasoner``），不可用时无缝回退本地模板；
-6. **绝不静默写手表**：仅写本地草稿，等待用户在前端确认后再同步至佳明课程库。
+1. **移除历史能力 AI 评估**：直接消费 ``capability_service.get_objective_fitness_snapshot`` 的
+   纯确定性实时客观指标与当季策略权重，不调用大模型；
+2. **严格遵循四季权重**：``season_policy.build_season_policy`` 驱动 4/5 练有氧与力量配比；
+3. **疲劳闭环与天气联动**：真实透传 ``week_index``、``load_factor``、``acwr``、``tsb``、
+   ``rest_days_streak`` 与 ``prefer_indoor_winter``，并严守「练2休1」与力量防失眠护栏；
+4. **绝不静默写手表**：仅写本地草稿，等待用户在前端确认后再同步至佳明课程库。
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import logging
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.adapters.llm import LlmAdapter
 from app.config import Settings
 from app.db.models import DailyReportRow, Plan12WeekRow, WeeklyPlanRow
 from app.domain.dates import week_start as _monday_of
+from app.domain.environment_rules import evaluate_environment
 from app.domain.load.acwr import load_metrics_on
 from app.domain.plan12w_templates import build_macro_weeks, build_week_days_template
 from app.domain.plan_rules import check_plan, has_hard_block
-from app.domain.training_profile import (
-    DEFAULT_GOAL_PRIORITIES,
-    DEFAULT_GOAL_WEIGHTS,
-    GOAL_LABELS,
-)
+from app.domain.season_policy import build_season_policy
 from app.schemas.api import Plan12Week, WeeklyPlan
 from app.schemas.enums import AuditCategory
-from app.services.capability_service import assess_athlete_capability, latest_athlete_profile
+from app.services.capability_service import get_objective_fitness_snapshot
 from app.services.plan_context import strategy_link
 from app.storage.audit_store import record as audit
-from app.storage.config_store import effective_llm_config, effective_training_profile
+from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_range
+from app.storage.environment_store import get_environment
 
 logger = logging.getLogger("hs.services.plan12w")
 
 PLAN12W_WEEKS = 13
-
-_PLAN12W_SYSTEM = (
-    "你是严谨的个人耐力与力量运动教练。请严格根据用户5项排序训练目标"
-    "（1.心肺功能 35% > 2.减脂增肌 25% > 3.柔韧度 18% > 4.肌肉耐力 12% > 5.最大力量 10%）、"
-    "可持续的每周 4–5 练（2–3跑+2力量，留足2–3天恢复；"
-    "力量课后附带拉伸且建议 19:30 前完成、组间休 60–90s）"
-    "及夜班轮班约束，结合个人能力基线与近期负荷微调未来12周周期重点和适应说明。"
-    "只输出合法 JSON 对象。"
-)
 
 
 def latest_plan12w(session: Session) -> Plan12Week | None:
@@ -126,74 +113,20 @@ def _save_weekly_draft(
     return plan
 
 
-def _maybe_refine_with_llm(
-    session: Session,
-    settings: Settings,
-    weeks: list[dict[str, Any]],
-    *,
-    capability_dict: dict[str, Any],
-    adherence: dict[str, Any],
-    load_state: dict[str, Any],
-) -> tuple[list[dict[str, Any]], str]:
-    """用推理模型（默认 deepseek-reasoner）润色12周焦点与滚动适应说明，失败则回退原样。"""
-    llm_cfg = effective_llm_config(session, settings)
-    adapter = LlmAdapter(settings, runtime=llm_cfg)
-    if not adapter.ready:
-        return weeks, "本地周期模板生成（未配置大模型，已按能力档案与完成率生成）"
-
-    prompt = {
-        "priorities": [GOAL_LABELS[k] for k in DEFAULT_GOAL_PRIORITIES],
-        "capability_summary": capability_dict.get("ai_assessment", {}),
-        "recent_adherence": adherence,
-        "load_state": load_state,
-        "macro_weeks": [
-            {
-                "week_index": w["week_index"],
-                "phase": w["phase"],
-                "season": w["season"],
-                "running_sessions": w["running_sessions"],
-                "strength_sessions": w["strength_sessions"],
-                "mobility_sessions": w["mobility_sessions"],
-                "key_workout": w["key_workout"],
-            }
-            for w in weeks
-        ],
-    }
-    ask = (
-        "请基于能力评估和近两周执行情况，输出 JSON："
-        '{"roll_summary":"一段通俗滚动规划说明",'
-        '"weeks":[{"week_index":1,"focus":"...","key_workout":"...","adaptation_note":"..."}]}。'
-        "保持 13 周（week_index 1..13，含 W13 季节过渡周）与 3:1 减量节奏不变。"
-    )
-    try:
-        data = adapter.chat_json(
-            [
-                {"role": "system", "content": _PLAN12W_SYSTEM},
-                {"role": "user", "content": json.dumps(prompt, ensure_ascii=False) + "\n" + ask},
-            ],
-            model=llm_cfg.model_reasoning,
-            max_tokens=8192,
-            required_keys=("roll_summary", "weeks"),
-        )
-        by_idx = {
-            int(item.get("week_index")): item
-            for item in (data.get("weeks") or [])
-            if isinstance(item, dict) and item.get("week_index") is not None
-        }
-        for w in weeks:
-            patch = by_idx.get(int(w["week_index"]))
-            if not patch:
-                continue
-            if patch.get("focus"):
-                w["focus"] = str(patch["focus"])
-            if patch.get("key_workout"):
-                w["key_workout"] = str(patch["key_workout"])
-            if patch.get("adaptation_note"):
-                w["adaptation_note"] = str(patch["adaptation_note"])
-        return weeks, str(data.get("roll_summary") or "已结合能力档案与近期负荷滚动更新 12 周计划")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("12周计划推理模型调用失败，回退本地确定性模板: %s", exc)
-        return weeks, f"本地周期模板生成（推理模型回退：{type(exc).__name__}，已保障计划连续）"
+def _prefer_indoor_for_week(session: Session, week_start: dt.date) -> bool:
+    """检查本周（首日/近7日）气象环境是否触发低温/雨雪转室内硬约束。"""
+    for off in range(7):
+        env = get_environment(session, week_start + dt.timedelta(days=off))
+        if env is not None and env.available:
+            dec = evaluate_environment(
+                temp_c=env.temp_c,
+                is_rain=env.is_rain,
+                is_snow=env.is_snow,
+                weather_available=env.available,
+            )
+            if dec.indoor_required:
+                return True
+    return False
 
 
 def generate_plan12w(
@@ -204,95 +137,108 @@ def generate_plan12w(
     goal_weights: dict[str, float] | None = None,
     night_shift_days: list[dt.date] | None = None,
     roll_from_previous: bool = True,
-    use_llm: bool = True,
+    use_llm: bool = False,
 ) -> Plan12Week:
-    """生成或每周滚动更新 12 周计划，并同步产出 W1 / W2 精细周课表草稿。"""
+    """纯确定性生成或每周滚动更新 12+1 周计划，并同步产出 W1 / W2 精细周课表草稿。"""
+    _ = use_llm
     start = _monday_of(start_date or dt.date.today())
-    weights = goal_weights or dict(DEFAULT_GOAL_WEIGHTS)
+    policy = build_season_policy(start)
+    weights = goal_weights or dict(policy.goal_weights)
+    priorities = list(policy.long_term_priority)
     nights_iso = {d.isoformat() for d in (night_shift_days or [])}
     profile = effective_training_profile(session, settings)
 
-    # 1) 能力评估先行：缺失档案时自动先评估
-    cap = latest_athlete_profile(session)
-    if cap is None:
-        cap = assess_athlete_capability(
-            session, settings, as_of=start, use_llm=use_llm
-        )
-
-    # 2) 读取近期完成度与负荷状态决定起步频次与顺延说明
+    # 1) 实时读取客观体能与负荷状态（不使用大模型历史能力评估）
+    snapshot = get_objective_fitness_snapshot(session, settings, as_of=start)
     adherence = _recent_adherence_summary(session, start) if roll_from_previous else {}
     loads_rows = load_range(session, start - dt.timedelta(days=56), start)
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
     load_state = load_metrics_on(loads, start)
 
     recent_freq = float(
-        ((cap.metrics_summary or {}).get("recent") or {}).get("weekly_avg_sessions") or 0.0
+        ((snapshot.metrics_summary or {}).get("recent") or {}).get("weekly_avg_sessions") or 0.0
     )
-    sessions_target = 5 if (recent_freq >= 4.0 or profile.weekly_days_max >= 5) else 4
-    sessions_target = min(5, max(4, sessions_target))
-
     missed = int((adherence.get("counts") or {}).get("missed") or 0)
     comp_rate = adherence.get("completion_rate")
+    acwr_val = load_state.get("acwr")
+
+    # 2) 周频次判定：默认按 weekly_days_min（4 练主线），
+    # 仅近况稳定 >=4.5 练且无缺练/不过载时开到 5 练
+    if (
+        profile.weekly_days_max >= 5
+        and recent_freq >= 4.5
+        and missed == 0
+        and (acwr_val is None or float(acwr_val) < 1.25)
+    ):
+        sessions_target = 5
+    else:
+        sessions_target = min(5, max(4, profile.weekly_days_min))
+
     adherence_note = ""
     if roll_from_previous and missed >= 2:
         sessions_target = 4
         adherence_note = (
-            f"近两周有 {missed} 次缺练，本周顺延平稳起步（先保 2 跑 + 2 力），避免负荷骤增"
+            f"近两周有 {missed} 次缺练，本周顺延平稳起步（严格 4 练练2休1），避免负荷骤增"
         )
     elif comp_rate is not None:
         pct = int(round(comp_rate * 100))
-        adherence_note = f"近两周计划执行率 {pct}%，按每周 {sessions_target} 练（3:1 周期）推进"
+        adherence_note = (
+            f"近两周计划执行率 {pct}%，按当季（{policy.season}）权重每周 {sessions_target} 练推进"
+        )
 
-    # 3) 生成 12 周宏观大纲（可由推理模型润色）
+    # 3) 确定性生成 12+1 周宏观大纲
     weeks = build_macro_weeks(
         start,
         sessions_per_week=sessions_target,
         night_shift_days=nights_iso,
         adherence_note=adherence_note,
     )
-    roll_summary = adherence_note or "基于最新个人运动能力档案生成 12 周滚动周期大纲"
-    if use_llm:
-        weeks, roll_summary = _maybe_refine_with_llm(
-            session,
-            settings,
-            weeks,
-            capability_dict=cap.model_dump(mode="json"),
-            adherence=adherence,
-            load_state=load_state,
-        )
+    roll_summary = (
+        adherence_note
+        or f"纯确定性科学排课（{policy.season}季权重 · 每周 {sessions_target} 练 · 练2休1防连练）"
+    )
 
     strat = strategy_link(
         session, settings, start, start + dt.timedelta(days=7 * PLAN12W_WEEKS - 1)
     )
 
-    # 4) 生成近 2 周（W1 & W2）精细 7 天课表草稿并做确定性安全检查（绝不自动上传佳明）
+    # 4) 生成近 2 周（W1 & W2）精细 7 天课表草稿，完整透传疲劳闭环与环境约束
     for idx in (0, 1):
         ws = start + dt.timedelta(days=7 * idx)
         w_phase = weeks[idx]["phase"]
+        prefer_indoor = _prefer_indoor_for_week(session, ws)
         w_days = build_week_days_template(
             ws,
             phase=w_phase,
             night_shift_days=nights_iso,
             sessions_target=sessions_target,
             profile=profile,
+            week_index=idx + 1,
+            load_factor=float(weeks[idx]["target_load_factor"]),
+            acwr=float(acwr_val) if acwr_val is not None else None,
+            tsb=float(load_state["tsb"]) if load_state.get("tsb") is not None else None,
+            rest_days_streak=int(load_state.get("rest_days_streak") or 0),
+            prefer_indoor_winter=prefer_indoor,
         )
         sports = [
             getattr(d.session.sport, "value", str(d.session.sport))
             for d in w_days
             if d.session is not None
         ]
-        weeks[idx]["running_sessions"] = sum(1 for s in sports if s == "running")
+        weeks[idx]["running_sessions"] = sum(
+            1 for s in sports if s in ("running", "indoorCardio")
+        )
         weeks[idx]["strength_sessions"] = sum(1 for s in sports if s == "strength")
         weeks[idx]["mobility_sessions"] = sum(1 for s in sports if s == "mobility")
-        if not has_hard_block(check_plan(w_days)):
+        if not has_hard_block(check_plan(w_days, goal_weights=weeks[idx].get("season_weights"))):
             _save_weekly_draft(session, ws, w_days, strat)
 
     plan = Plan12Week(
         start_date=start,
         weeks=weeks,
         goal_weights=weights,
-        goal_priorities=list(DEFAULT_GOAL_PRIORITIES),
-        capability_ref=cap.id,
+        goal_priorities=priorities,
+        capability_ref=snapshot.id,
         roll_summary=roll_summary,
         night_shift_days=sorted(night_shift_days or []),
         strategy=strat,
@@ -316,11 +262,12 @@ def generate_plan12w(
         AuditCategory.PLAN_VERSION,
         ref=f"plan12w:{start.isoformat()}",
         detail={
-            "op": "generate",
+            "op": "generate_deterministic",
             "weeks": PLAN12W_WEEKS,
+            "sessions_target": sessions_target,
             "goal_weights": weights,
-            "goal_priorities": list(DEFAULT_GOAL_PRIORITIES),
-            "capability_ref": cap.id,
+            "goal_priorities": priorities,
+            "capability_ref": snapshot.id,
             "night_shift_days": sorted(nights_iso),
             "seasons": [w["season"] for w in weeks],
         },

@@ -67,7 +67,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "BENCH_PRESS/DUMBBELL_BENCH_PRESS": {
    "tier": "counted",
@@ -78,7 +79,8 @@
    "duration_sec": 352.2,
    "activities": 1,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "BENCH_PRESS/DUMBBELL_FLOOR_PRESS": {
    "tier": "counted",
@@ -89,7 +91,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE": {
    "tier": "counted",
@@ -188,7 +191,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "DEADLIFT/DUMBBELL_DEADLIFT": {
    "tier": "counted",
@@ -199,7 +203,8 @@
    "duration_sec": 326.7,
    "activities": 1,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "DEADLIFT/DUMBBELL_ROMANIAN_DEADLIFT": {
    "tier": "counted",
@@ -210,7 +215,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "DEADLIFT/DUMBBELL_SINGLE_LEG_DEADLIFT": {
    "tier": "counted",
@@ -243,7 +249,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT": {
    "tier": "counted",
@@ -254,7 +261,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "DEADLIFT/STRAIGHT_LEG_DEADLIFT": {
    "tier": "counted",
@@ -749,7 +757,8 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "ROW/BENT_OVER_ROW_WITH_DUMBELL": {
    "tier": "counted",
@@ -760,7 +769,8 @@
    "duration_sec": 217.7,
    "activities": 2,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "ROW/DUMBBELL_ROW": {
    "tier": "counted",
@@ -771,7 +781,8 @@
    "duration_sec": 4219.1,
    "activities": 25,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 1.0
   },
   "ROW/INVERTED_ROW": {
    "tier": "counted",
@@ -859,7 +870,8 @@
    "duration_sec": 231.9,
    "activities": 1,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0
   },
   "SHOULDER_STABILITY/FLOOR_T_RAISE": {
    "tier": "counted",
@@ -958,7 +970,10 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SQUAT/BOX_SQUAT": {
    "tier": "counted",
@@ -991,7 +1006,10 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 1.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SQUAT/DUMBBELL_SQUAT": {
    "tier": "counted",
@@ -1002,7 +1020,10 @@
    "duration_sec": 377.6,
    "activities": 1,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SQUAT/GOBLET_SQUAT": {
    "tier": "counted",
@@ -1013,7 +1034,10 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 1.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SQUAT/SQUAT": {
    "tier": "counted",
@@ -1024,7 +1048,10 @@
    "duration_sec": 2674.8,
    "activities": 15,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SQUAT/SUMO_SQUAT": {
    "tier": "counted",
@@ -1046,7 +1073,10 @@
    "duration_sec": 5298.0,
    "activities": 20,
    "bw_factor": 0.0,
-   "iso_factor": 0.0
+   "iso_factor": 0.0,
+   "e1rm_weight_multiplier": 2.0,
+   "e1rm_include_bw": true,
+   "e1rm_bw_factor": 0.7
   },
   "SUSPENSION/": {
    "tier": "counted",

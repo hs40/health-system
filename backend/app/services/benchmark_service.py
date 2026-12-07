@@ -23,9 +23,10 @@ from app.domain.strength.exercises import (
     MODE_BODYWEIGHT,
     MODE_MACHINE,
     classify,
+    effective_e1rm_load,
     is_compound_key,
 )
-from app.storage.config_store import save_profile_settings
+from app.storage.config_store import KEY_TRAINING_PROFILE, get_config, save_profile_settings
 from app.storage.standard_store import load_standard_range
 
 logger = logging.getLogger("hs.services.benchmark")
@@ -192,11 +193,20 @@ def recompute_e1rm_history(
     *,
     start: dt.date | None = None,
     end: dt.date | None = None,
+    max_single_dumbbell_kg: float | None = None,
 ) -> dict[str, int]:
     """扫描本地 raw 力量活动，按 ``r_eff <= 10`` + 复合动作门控重算 ``exercise_e1rm_history``。"""
     act_dir = Path(raw_root) / "garmin" / "activities"
     if not act_dir.exists():
         return {"scanned_days": 0, "upserted": 0}
+
+    if max_single_dumbbell_kg is None:
+        cfg_prof = get_config(session, KEY_TRAINING_PROFILE) or {}
+        raw_weights = cfg_prof.get("dumbbell_weights_kg")
+        if isinstance(raw_weights, list) and raw_weights:
+            max_single_dumbbell_kg = max(float(w) for w in raw_weights)
+        else:
+            max_single_dumbbell_kg = 9.5
 
     dailies = load_standard_range(session, dt.date(1970, 1, 1), dt.date.today())
     bw_by_date = {d.date: float(d.weight_kg) for d in dailies if d.weight_kg is not None}
@@ -262,27 +272,32 @@ def recompute_e1rm_history(
                     elif vol_g > 0 and reps_tot > 0:
                         w_kg = (vol_g / 1000.0) / float(reps_tot)
                 elif mode == MODE_BODYWEIGHT:
-                    is_bw = True
                     added_g = float(item.get("maxWeight") or 0.0)
                     w_kg = (added_g / 1000.0) if added_g > 0 else 0.0
 
-                e1rm, reason = estimate_e1rm(
+                eff_ext_kg, is_bw, eff_bw_factor = effective_e1rm_load(
+                    item,
                     w_kg,
+                    bw,
+                    max_single_dumbbell_kg=float(max_single_dumbbell_kg),
+                )
+                e1rm, reason = estimate_e1rm(
+                    eff_ext_kg,
                     reps_per_set,
                     rir=rir_val,
                     is_compound=True,
                     is_bodyweight=is_bw,
                     body_weight_kg=bw,
-                    bw_factor=float(item.get("bw_factor") or 0.0),
+                    bw_factor=eff_bw_factor,
                 )
                 if e1rm is None or reason is not None:
                     continue
                 allo = allometric_strength(e1rm, bw)
                 prev_best = best_by_ex.get(key)
-                eff_load_src = w_kg or 0.0
+                eff_load_src = eff_ext_kg or 0.0
                 if is_bw and bw is not None:
                     eff_load_src = round(
-                        bw * float(item.get("bw_factor") or 0.7) + (w_kg or 0.0), 2
+                        bw * eff_bw_factor + (eff_ext_kg or 0.0), 2
                     )
                 if prev_best is None or e1rm > prev_best[0]:
                     best_by_ex[key] = (e1rm, allo, eff_load_src, reps_per_set, rir_val)

@@ -424,6 +424,12 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     loads_rows = load_range(session, day - dt.timedelta(days=56), day)
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
     lm = load_metrics_on(loads, day)
+    training_streak = 0
+    for k in range(1, 15):
+        if float(loads.get(day - dt.timedelta(days=k), 0.0)) > 10.0:
+            training_streak += 1
+        else:
+            break
 
     prof = effective_training_profile(session, settings)
     env = get_environment(session, day)
@@ -471,6 +477,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         tsb=float(lm["tsb"] or 0.0),
         monotony_7d=float(lm["monotony_7d"]) if lm.get("monotony_7d") is not None else None,
         rest_days_streak=int(lm["rest_days_streak"] or 0),
+        training_streak_days=training_streak,
         planned_session=planned,
         yesterday_sport=yest_sport,
         yesterday_high_intensity_run=yest_high_run,

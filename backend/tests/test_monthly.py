@@ -140,8 +140,8 @@ def test_generate_plan12w_structure(session):
     assert phases[12] == "transition"
     # 每 4 周评估一次
     assert [w.week_index for w in plan.weeks if w.evaluation_due] == [4, 8, 12]
-    assert plan.goal_weights["cardio"] == 0.35
-    assert plan.goal_weights["fatLossMuscle"] == 0.25
+    assert plan.goal_weights["cardio"] == 0.46
+    assert plan.goal_weights["fatLossMuscle"] == 0.23
 
 
 def test_latest_plan12w_returns_last(session):

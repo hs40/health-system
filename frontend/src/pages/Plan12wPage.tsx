@@ -1,5 +1,5 @@
 /**
- * 滚动 12 周计划页：先 AI 能力基线评估，再结合 5 项优先级目标与夜班排班制定/滚动 12 周计划。
+ * 滚动 12 周计划页：展示实时客观体能与肌群状态，结合季节配比与夜班排班确定性生成/滚动 12 周计划。
  */
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -60,13 +60,6 @@ function cleanCapText(s: string): string {
     .trim()
 }
 
-function splitBullets(arr: string[]): string[] {
-  return arr
-    .flatMap((item) => item.split(/[；;\n]+/))
-    .map((s) => cleanCapText(s))
-    .filter(Boolean)
-}
-
 export default function Plan12wPage() {
   const qc = useQueryClient()
   const currentMonday = mondayOf(todayISO())
@@ -100,23 +93,13 @@ export default function Plan12wPage() {
     }
   }, [nightInit, plan.data?.night_shift_days])
 
-  const assess = useMutation<AthleteProfileResponse, ApiError>({
-    mutationFn: () => api.post<AthleteProfileResponse>('/api/coach/capability/assess?use_llm=true', {}),
-    onSuccess: (res) => {
-      qc.setQueryData(['coachCapability'], res)
-      setStatusMsg(`已完成历史能力基线评估（回溯 ${res.history_days} 天，模型 ${res.model_used || 'local'}）`)
-      void qc.invalidateQueries({ queryKey: ['coachCapability'] })
-    },
-    onError: (e) => setStatusMsg(`能力评估失败：[${e.code}] ${e.message}`),
-  })
-
   const roll = useMutation<Plan12Week, ApiError>({
     mutationFn: () => {
       const body: Plan12WeekGenerateRequest = {
         start_date: currentMonday,
         night_shift_days: nightShifts,
         roll_from_previous: true,
-        use_llm: true,
+        use_llm: false,
       }
       return api.post<Plan12Week>('/api/reports/plan12w/generate', body)
     },
@@ -125,6 +108,7 @@ export default function Plan12wPage() {
       setStatusMsg('已完成 12 周计划制定/滚动更新（仅更新本地计划与前两周草案，未写入佳明）')
       void qc.invalidateQueries({ queryKey: ['plan12w'] })
       void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
+      void qc.invalidateQueries({ queryKey: ['coachCapability'] })
     },
     onError: (e) => setStatusMsg(`滚动更新失败：[${e.code}] ${e.message}`),
   })
@@ -141,11 +125,11 @@ export default function Plan12wPage() {
   const recentRun = (capRecent['running'] ?? {}) as Record<string, unknown>
   const recentStr = (capRecent['strength'] ?? {}) as Record<string, unknown>
   const recentLoad = (capRecent['load_state'] ?? {}) as Record<string, unknown>
-  const guidelines = (capAi['starting_guidelines'] ?? {}) as Record<string, unknown>
+  const loadV3 = (capMetrics['load_v3'] ?? {}) as Record<string, unknown>
+  const muscleSets8w = (loadV3['muscle_weekly_sets_8w'] ?? {}) as Record<string, unknown>
 
   const aerobicLevel = cleanCapText(asStr(capAi['aerobic_level'] ?? capAi['cardio_level'] ?? capAi['aerobic_tier']))
   const strengthLevel = cleanCapText(asStr(capAi['strength_level'] ?? capAi['strength_tier']))
-  const flexibilityLevel = cleanCapText(asStr(capAi['flexibility_level'], ''))
   const runCount = asNum(recentRun['count'] ?? capRecent['running_sessions'])
   const runWeeklyKm = asNum(recentRun['weekly_avg_km'])
   const runAvgHr = asNum(recentRun['avg_hr'])
@@ -153,19 +137,13 @@ export default function Plan12wPage() {
   const mobCount = asNum(capRecent['mobility_count'])
   const weeklyAvg = asNum(capRecent['weekly_avg_sessions'])
   const ctlVal = asNum(recentLoad['ctl'])
-  const targetFreq = asNum(guidelines['weekly_sessions_target'])
+  const atlVal = asNum(recentLoad['atl'])
+  const tsbVal = asNum(recentLoad['tsb'])
+  const monotonyVal = asNum(recentLoad['monotony_7d'])
+  const seasonTag = asStr(loadV3['season'], '')
   const longestRunKm = asNum(capPeaks['longest_run_km'])
   const best28dRhr = asNum(capPeaks['best_28d_rhr'])
-  const dumbbellNote = asStr(guidelines['dumbbell_start_note'], '')
-  const capStrengths = Array.isArray(capAi['strengths'])
-    ? (capAi['strengths'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
-    : []
-  const capWeaknesses = Array.isArray(capAi['weaknesses'])
-    ? (capAi['weaknesses'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
-    : []
-  const capRecs = Array.isArray(capAi['recommendations'])
-    ? (capAi['recommendations'] as unknown[]).map((x) => asStr(x, '')).filter(Boolean)
-    : []
+  const capSummary = asStr(capAi['summary'] ?? capAi['narrative'], '')
   const capNotFound = capability.error instanceof ApiError && capability.error.status === 404
 
   const d = plan.data
@@ -195,16 +173,9 @@ export default function Plan12wPage() {
         )}
         <div className="ml-auto flex flex-wrap gap-2">
           <button
-            className="hs-btn"
-            onClick={() => assess.mutate()}
-            disabled={assess.isPending || roll.isPending}
-          >
-            {assess.isPending ? '评估中…' : '回溯历史并评估运动能力'}
-          </button>
-          <button
             className="hs-btn hs-btn-primary"
             onClick={() => roll.mutate()}
-            disabled={roll.isPending || assess.isPending}
+            disabled={roll.isPending}
           >
             {roll.isPending ? '滚动生成中…' : '制定 / 滚动更新 12 周计划'}
           </button>
@@ -220,10 +191,10 @@ export default function Plan12wPage() {
         </div>
       )}
 
-      {/* 1. AI 历史运动能力基线评估 */}
+      {/* 1. 实时客观体能与肌群状态 */}
       <Section
-        title="AI 历史运动能力基线评估"
-        hint="以本地群晖历史数据为唯一数据源：近期 8–12 周训练密度 + 全历史峰值能力，先定基线再排 12 周课表"
+        title="实时客观体能与肌群状态"
+        hint="以本地 Garmin 实测与负荷模型实时计算（确定性算法 · 无 AI 主观定档），直接驱动 12 周排课"
         right={
           cap ? (
             <button
@@ -231,7 +202,7 @@ export default function Plan12wPage() {
               className="hs-btn"
               onClick={() => setCapExpanded((v) => !v)}
             >
-              {capExpanded ? '收起评估 ▴' : '展开评估 ▾'}
+              {capExpanded ? '收起状态 ▴' : '展开状态 ▾'}
             </button>
           ) : undefined
         }
@@ -239,12 +210,12 @@ export default function Plan12wPage() {
         {capability.isLoading && <div className="hs-skeleton h-20" />}
         {capability.error && !capNotFound && (
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
-            读取能力基线失败：[{(capability.error as ApiError).code}] {(capability.error as ApiError).message}
+            读取客观体能状态失败：[{(capability.error as ApiError).code}] {(capability.error as ApiError).message}
           </p>
         )}
         {capNotFound && !cap && (
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
-            尚未生成历史运动能力评估。建议先点击右上角「回溯历史并评估运动能力」，让 AI 基于历史 Garmin 数据定档后再制定 12 周计划。
+            暂无体能快照，点击右上角「制定 / 滚动更新 12 周计划」时将自动按最新 Garmin 实测数据计算。
           </p>
         )}
         {cap && !capExpanded && (
@@ -253,116 +224,70 @@ export default function Plan12wPage() {
             style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
           >
             <span>
-              心肺：{aerobicLevel} · 力量：{strengthLevel} · 近 12 周 {runCount ?? '—'} 次跑 / {strCount ?? '—'} 次力量
+              CTL {ctlVal != null ? ctlVal.toFixed(1) : '—'} · TSB {tsbVal != null ? tsbVal.toFixed(1) : '—'} · 近 12 周 {runCount ?? '—'} 次跑 / {strCount ?? '—'} 次力量
             </span>
             <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              已收起，点击右上角「展开评估」查看明细与建议
+              已收起，点击右上角「展开状态」查看明细
             </span>
           </div>
         )}
         {cap && capExpanded && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-              <Chip tone="accent">回溯 {cap.history_days} 天（近窗 {cap.window_recent_days} 天）</Chip>
-              <Chip tone="neutral">模型 {cap.model_used || 'local-fallback'}</Chip>
-              <span>评估时间 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
+              <Chip tone="accent">实测窗口 {cap.history_days} 天（近窗 {cap.window_recent_days} 天）</Chip>
+              <Chip tone="neutral">引擎 {cap.model_used || 'deterministic_v42'}</Chip>
+              {seasonTag && <Chip tone="neutral">季节 {seasonTag}</Chip>}
+              <span>更新于 {new Date(cap.assessed_at).toLocaleString('zh-CN', { hour12: false })}</span>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>心肺水平</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
-                  {aerobicLevel}
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>负荷状态 (CTL / ATL / TSB)</div>
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                  {ctlVal != null ? ctlVal.toFixed(1) : '—'} / {atlVal != null ? atlVal.toFixed(1) : '—'} / {tsbVal != null ? tsbVal.toFixed(1) : '—'}
                 </div>
-                {(runAvgHr != null || ctlVal != null) && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                    {runAvgHr != null ? `均心率 ${runAvgHr.toFixed(0)} bpm` : ''}
-                    {runAvgHr != null && ctlVal != null ? ' · ' : ''}
-                    {ctlVal != null ? `CTL ${ctlVal.toFixed(1)}` : ''}
-                  </div>
-                )}
-              </div>
-              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>力量与耐力</div>
-                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug" style={{ color: 'var(--hs-ink)' }}>
-                  {strengthLevel}
+                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
+                  {monotonyVal != null ? `7日单一性 ${monotonyVal.toFixed(2)}` : aerobicLevel}
+                  {runAvgHr != null ? ` · 跑步均心率 ${runAvgHr.toFixed(0)} bpm` : ''}
                 </div>
-                {flexibilityLevel && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
-                    {flexibilityLevel}
-                  </div>
-                )}
               </div>
               <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
                 <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 12 周跑量 / 力量</div>
                 <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
                   {runCount ?? '—'} 次跑{runWeeklyKm != null ? `（周均 ${runWeeklyKm.toFixed(1)} km）` : ''} · {strCount ?? '—'} 次力量
                 </div>
-                {(weeklyAvg != null || mobCount != null) && (
-                  <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                    {weeklyAvg != null ? `周均 ${weeklyAvg.toFixed(1)} 练` : ''}
-                    {weeklyAvg != null && mobCount != null ? ' · ' : ''}
-                    {mobCount != null ? `柔韧 ${mobCount} 次` : ''}
-                  </div>
-                )}
+                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
+                  {weeklyAvg != null ? `周均 ${weeklyAvg.toFixed(1)} 练` : ''}
+                  {weeklyAvg != null && mobCount != null ? ' · ' : ''}
+                  {mobCount != null ? `柔韧 ${mobCount} 次` : ''}
+                </div>
               </div>
               <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>推荐周频 / 历史峰值</div>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>近 8 周肌群周均有效组数</div>
                 <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
-                  {targetFreq != null ? `${targetFreq} 天/周` : asStr(capAi['recommended_weekly_freq'], '4~5 天/周')}
-                  {longestRunKm != null ? ` · 最长 ${longestRunKm.toFixed(1)}km` : ''}
+                  胸 {asNum(muscleSets8w['chest'])?.toFixed(1) ?? '—'} · 背 {asNum(muscleSets8w['back'])?.toFixed(1) ?? '—'} · 腿 {asNum(muscleSets8w['quads'])?.toFixed(1) ?? '—'}
+                </div>
+                <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
+                  三头 {asNum(muscleSets8w['triceps'])?.toFixed(1) ?? '—'} · 臀 {asNum(muscleSets8w['glutes'])?.toFixed(1) ?? '—'} · {strengthLevel}
+                </div>
+              </div>
+              <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
+                <div className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>历史实测峰值</div>
+                <div className="mt-0.5 text-[var(--hs-fs-small)] font-semibold leading-snug tabular-nums" style={{ color: 'var(--hs-ink)' }}>
+                  最长跑 {longestRunKm != null ? `${longestRunKm.toFixed(1)} km` : '—'}
                 </div>
                 {best28dRhr != null && (
                   <div className="mt-1 text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                    最佳 28 天 RHR {best28dRhr.toFixed(1)} bpm
+                    最佳 28 天静息心率 {best28dRhr.toFixed(1)} bpm
                   </div>
                 )}
               </div>
             </div>
 
-            {asStr(capAi['summary'] ?? capAi['narrative'], '') && (
+            {capSummary && (
               <p className="text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                {cleanCapText(asStr(capAi['summary'] ?? capAi['narrative']))}
+                {cleanCapText(capSummary)}
               </p>
-            )}
-
-            {dumbbellNote && (
-              <div
-                className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
-                style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
-              >
-                <span className="font-semibold">哑铃起步建议：</span>
-                {cleanCapText(dumbbellNote)}
-              </div>
-            )}
-
-            {(capStrengths.length > 0 || capWeaknesses.length > 0 || capRecs.length > 0) && (
-              <div className="grid gap-3 md:grid-cols-3 text-[var(--hs-fs-micro)]">
-                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                  <div className="font-bold" style={{ color: 'var(--hs-p4)' }}>优势</div>
-                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                    {splitBullets(capStrengths).map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                  <div className="font-bold" style={{ color: 'var(--hs-p2)' }}>短板</div>
-                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                    {splitBullets(capWeaknesses).map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="rounded-[var(--hs-r-sm)] border p-3" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>
-                  <div className="font-bold" style={{ color: 'var(--hs-accent-ink)' }}>关键建议</div>
-                  <ul className="mt-1.5 space-y-1 leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
-                    {splitBullets(capRecs).map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
             )}
           </div>
         )}
@@ -384,7 +309,7 @@ export default function Plan12wPage() {
               </Chip>
             ))}
             <span className="ml-auto text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-              每周 4–5 练（2–3跑 + 2力量，留足恢复 · 力量建议 19:30 前完成） · 每次 40–60 min
+              每周 4–5 练（按季节配比 + 2 练 1 休错峰 · 力量组间 90–120s 控心率 &lt;110 bpm · 19:30 前完成） · 每次 40–60 min
             </span>
           </div>
 

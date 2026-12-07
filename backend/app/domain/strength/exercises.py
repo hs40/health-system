@@ -146,6 +146,11 @@ def _load() -> dict[str, dict[str, Any]]:
             "bw_factor": float(value.get("bw_factor") or 0.0),
             "iso_factor": float(value.get("iso_factor") or 0.0),
             "is_compound": is_compound_key(key, value),
+            "e1rm_weight_multiplier": float(value.get("e1rm_weight_multiplier") or 1.0),
+            "e1rm_include_bw": bool(value.get("e1rm_include_bw", False)),
+            "e1rm_bw_factor": float(
+                value.get("e1rm_bw_factor") or value.get("bw_factor") or 0.0
+            ),
             "why": value.get("why", ""),
         }
     return out
@@ -161,6 +166,9 @@ def entry(key: str) -> dict[str, Any]:
             "bw_factor": 0.0,
             "iso_factor": 0.0,
             "is_compound": is_compound_key(key),
+            "e1rm_weight_multiplier": 1.0,
+            "e1rm_include_bw": False,
+            "e1rm_bw_factor": 0.0,
             "why": "清单未登记，默认待定不计入",
         },
     )
@@ -176,7 +184,45 @@ def classify(sets: list[dict]) -> list[dict]:
         item["mode"] = info["mode"]
         item["bw_factor"] = info["bw_factor"]
         item["iso_factor"] = info["iso_factor"]
+        item["e1rm_weight_multiplier"] = info["e1rm_weight_multiplier"]
+        item["e1rm_include_bw"] = info["e1rm_include_bw"]
+        item["e1rm_bw_factor"] = info["e1rm_bw_factor"]
     return sets
+
+
+def effective_e1rm_load(
+    item: dict[str, Any] | str,
+    raw_weight_kg: float | None,
+    body_weight_kg: float | None,
+    *,
+    max_single_dumbbell_kg: float = 9.5,
+) -> tuple[float | None, bool, float]:
+    """计算用于 e1RM 估算的等效负重口径 ``(ext_weight_kg, include_bw, bw_factor)``。
+
+    - 自重类动作（``mode == bodyweight``）：沿用自重系数与附加负重；
+    - 双手双哑铃动作：当 Garmin 实录值 ``0 < raw_weight_kg <= max_single_dumbbell_kg`` 时，
+      自动乘 ``e1rm_weight_multiplier``（默认 2.0）；超过单只上限视为已录总重，不重复翻倍；
+    - 负重深蹲类动作（``e1rm_include_bw=True``）：在外部总重基础上通过 ``estimate_e1rm``
+      叠算自重基数（如 ``0.70 × 体重``）。
+    """
+    resolved = entry(item) if isinstance(item, str) else item
+    mode = resolved.get("mode")
+    raw_w = float(raw_weight_kg or 0.0)
+    if mode == MODE_BODYWEIGHT:
+        return raw_w, True, float(resolved.get("bw_factor") or 0.70)
+
+    mult = float(resolved.get("e1rm_weight_multiplier") or 1.0)
+    ext = raw_w
+    if mult > 1.0 and 0.0 < ext <= float(max_single_dumbbell_kg):
+        ext = round(ext * mult, 2)
+    else:
+        ext = round(ext, 2) if raw_weight_kg is not None else 0.0
+
+    include_bw = bool(resolved.get("e1rm_include_bw", False))
+    if include_bw and body_weight_kg is not None and body_weight_kg > 0:
+        bw_f = float(resolved.get("e1rm_bw_factor") or 0.70)
+        return ext, True, bw_f
+    return (ext if raw_weight_kg is not None else None), False, 0.0
 
 
 def unknown_keys(sets: list[dict]) -> list[dict]:

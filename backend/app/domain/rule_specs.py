@@ -184,11 +184,22 @@ def _p2_monotony_reason(inp: Any, th: dict) -> str:
     )
 
 
+def _hrv_effective_delta(inp: Any, th: dict) -> tuple[float, bool]:
+    """计算 HRV 降级阈值：个人 28 天基线成熟且有标准差时取 1.0×SD，否则回退固定差值。"""
+    std = getattr(inp, "hrv_baseline_std", None)
+    mature = getattr(inp, "hrv_baseline_mature", True)
+    if mature and std is not None:
+        eff_std = max(float(std), float(th.get("std_floor_ms", 3.0)))
+        return eff_std * float(th.get("sigma_multiplier", 1.0)), True
+    return float(th.get("delta_ms", 5.0)), False
+
+
 def _p2_hrv(inp: Any, state: DataState, th: dict) -> bool:
+    delta, _ = _hrv_effective_delta(inp, th)
     if (
         inp.hrv_last_night_avg is not None
         and inp.hrv_baseline is not None
-        and inp.hrv_last_night_avg < inp.hrv_baseline - th["delta_ms"]
+        and inp.hrv_last_night_avg < inp.hrv_baseline - delta
     ):
         return True
     hrv_low_upper = getattr(inp, "hrv_low_upper", None)
@@ -203,9 +214,16 @@ def _p2_hrv(inp: Any, state: DataState, th: dict) -> bool:
 
 def _p2_hrv_reason(inp: Any, th: dict) -> str:
     if inp.hrv_last_night_avg is not None and inp.hrv_baseline is not None:
+        delta, used_sd = _hrv_effective_delta(inp, th)
+        if used_sd:
+            mult = float(th.get("sigma_multiplier", 1.0))
+            return (
+                f"HRV 低于个人基线（{inp.hrv_last_night_avg:.1f} < "
+                f"{inp.hrv_baseline:.1f} - {mult:.1f}σ({delta:.1f}ms)）：强度减量"
+            )
         return (
             f"HRV 低于基线（{inp.hrv_last_night_avg:.1f} < "
-            f"{inp.hrv_baseline:.1f} - {th['delta_ms']}）：强度减量"
+            f"{inp.hrv_baseline:.1f} - {delta:.1f}）：强度减量"
         )
     return f"HRV 未平衡（{inp.hrv_status}）：强度减量"
 
@@ -237,15 +255,6 @@ def _p2_rhr_reason(inp: Any, th: dict) -> str:
     )
 
 
-def _p2_spo2(inp: Any, state: DataState, th: dict) -> bool:
-    spo2 = getattr(inp, "spo2_lowest", None)
-    return spo2 is not None and spo2 < th["spo2_low"]
-
-
-def _p2_spo2_reason(inp: Any, th: dict) -> str:
-    return f"夜间最低血氧偏低（{inp.spo2_lowest}% < {th['spo2_low']}%）：封顶 Z2 / 35min"
-
-
 def _p2_readiness(inp: Any, state: DataState, th: dict) -> bool:
     score, _, dims = compute_readiness_score(inp)
     return (
@@ -264,9 +273,6 @@ def _p3_progress(inp: Any, state: DataState, th: dict) -> bool:
     if state is not DataState.FULL:
         return False
     if getattr(inp, "alcohol_prev", False) or getattr(inp, "is_night_shift_yesterday", False):
-        return False
-    spo2 = getattr(inp, "spo2_lowest", None)
-    if spo2 is not None and spo2 < th["spo2_low"]:
         return False
     sh = getattr(inp, "sleep_hours", None)
     if sh is not None and sh < th["sleep_hours_good"]:
@@ -527,14 +533,25 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             priority="P2",
             title="HRV 显著低于基线 → 强度减量",
             basis=Basis.SPORT_SCIENCE,
-            basis_note="HRV 低于近 28 天基线 5ms 以上、跌破个人下限或非平衡状态。",
-            indicators=("hrv_last_night_avg", "hrv_baseline", "hrv_status"),
-            trigger=f"hrv_last_night_avg < hrv_baseline - {cfg.HRV_LOW_DELTA_MS} 或 非平衡",
+            basis_note=(
+                "HRV 低于近 28 天基线 1.0 倍个人标准差（未成熟时回退 5ms）、"
+                "跌破个人下限或非平衡状态。"
+            ),
+            indicators=("hrv_last_night_avg", "hrv_baseline", "hrv_baseline_std", "hrv_status"),
+            trigger=(
+                f"hrv_last_night_avg < hrv_baseline - {cfg.HRV_LOW_SIGMA_MULTIPLIER:.1f}σ"
+                " 或 非平衡"
+            ),
             exceptions="全缺失不判定",
             action="降级：强度减量，可生成但不上传",
             ai_authority=AIAuthority.NONE,
             version=v,
-            thresholds={"delta_ms": cfg.HRV_LOW_DELTA_MS, "window_days": cfg.BASELINE_WINDOW_DAYS},
+            thresholds={
+                "delta_ms": cfg.HRV_LOW_DELTA_MS,
+                "sigma_multiplier": cfg.HRV_LOW_SIGMA_MULTIPLIER,
+                "std_floor_ms": cfg.HRV_STD_FLOOR_MS,
+                "window_days": cfg.BASELINE_WINDOW_DAYS,
+            },
             hard_block_upload=True,
             adjust_intensity=True,
             condition=_p2_hrv,
@@ -579,24 +596,6 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             condition=_p2_rhr,
             reason=_p2_rhr_reason,
         ),
-        "P2-SPO2": RuleSpec(
-            rule_id="P2-SPO2",
-            priority="P2",
-            title="夜间最低血氧偏低（<80%）",
-            basis=Basis.DEVICE,
-            basis_note="昨夜最低血氧低于 80% 时，降级封顶 Z2 / 35min 并提醒关注气道。",
-            indicators=("spo2_lowest",),
-            trigger=f"spo2_lowest < {cfg.SPO2_LOW_THRESHOLD}",
-            exceptions="缺失不判定",
-            action="降级：封顶 Z2 / 35min",
-            ai_authority=AIAuthority.NONE,
-            version=v,
-            thresholds={"spo2_low": cfg.SPO2_LOW_THRESHOLD},
-            hard_block_upload=True,
-            adjust_intensity=True,
-            condition=_p2_spo2,
-            reason=_p2_spo2_reason,
-        ),
         "P2-READINESS": RuleSpec(
             rule_id="P2-READINESS",
             priority="P2",
@@ -629,7 +628,7 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             title="状态良好 → 进阶加量",
             basis=Basis.SPORT_SCIENCE,
             basis_note=(
-                "多项恢复指标与 Readiness >=80 同时满足且无饮酒/低血氧/夜班次日才可加量，"
+                "多项恢复指标与 Readiness >=80 同时满足且无饮酒/夜班次日才可加量，"
                 "各阈值为候选值。"
             ),
             indicators=(
@@ -646,7 +645,7 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
                 f" 且 battery ≥ {cfg.BATTERY_GOOD}"
                 f" 且 readiness ≥ {cfg.READINESS_UPGRADE_THRESHOLD}"
             ),
-            exceptions="B 态或有饮酒/低血氧/夜班次日 → 加量通道关闭",
+            exceptions="B 态或有饮酒/夜班次日 → 加量通道关闭",
             action="进阶：时长/距离 +5~10%，力量 +2.5~5% 或 +1~2 reps",
             ai_authority=AIAuthority.NONE,
             version=v,
@@ -659,7 +658,6 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
                 "battery_good": cfg.BATTERY_GOOD,
                 "rhr_tolerance_bpm": cfg.RHR_FLAT_TOLERANCE_BPM,
                 "readiness_upgrade": cfg.READINESS_UPGRADE_THRESHOLD,
-                "spo2_low": cfg.SPO2_LOW_THRESHOLD,
             },
             condition=_p3_progress,
             reason=_p3_progress_reason,

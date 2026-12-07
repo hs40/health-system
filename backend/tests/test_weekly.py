@@ -15,7 +15,7 @@ from app.domain import rule_registry as rr
 from app.errors import AppError
 from app.schemas.api import WeeklyPlan
 from app.schemas.domain import StandardDaily, WeekPlanDay
-from app.schemas.enums import ErrorCode
+from app.schemas.enums import ErrorCode, Sport
 from app.services import plan_service
 from app.services.report_service import generate_weekly
 from app.storage.standard_store import upsert_standard
@@ -138,29 +138,25 @@ def test_confirm_requires_existing_plan(session):
     assert ei.value.code == ErrorCode.NOT_FOUND
 
 
-# ---------------------------- LLM 生成（打桩） ----------------------------
+# ---------------------------- 确定性周计划生成 ----------------------------
 def test_generate_weekly_plan_marks_night_shift(session, monkeypatch):
     _seed_week(session, WS, 50, 60.0)
     night = WS + dt.timedelta(days=3)
 
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        return {
-            "days": [
-                {"date": (WS + dt.timedelta(days=i)).isoformat(),
-                 "sport": "running", "name": "轻松跑", "duration_min": 30}
-                for i in range(7)
-            ],
-            "rationale": "打桩",
-        }
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
+    monkeypatch.setattr(
+        "app.adapters.llm.LlmAdapter.chat_json",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("LLM must not be called")),
+    )
     plan = plan_service.generate_weekly_plan(
         session, WS, SETTINGS, night_shift_days=[night]
     )
     assert len(plan.days) == 7
     assert plan.days[3].is_night_shift is True
     assert plan.days[0].is_night_shift is False
-    assert all(d.session is not None for d in plan.days)
+    assert any(d.session is not None for d in plan.days)
+    post_night = plan.days[4]
+    if post_night.session is not None:
+        assert post_night.session.target_hr_zone in ("Z1", "Z2", None)
 
 
 def test_evaluate_weekly_plan_requires_existing(session):
@@ -170,12 +166,11 @@ def test_evaluate_weekly_plan_requires_existing(session):
 
 
 def test_generate_weekly_plan_injects_season_and_hard_constraint(session, monkeypatch):
-    """T2.4/T2.7：季节策略 + 环境硬约束进入生成上下文（雨雪 → 室内，不可被季节覆盖）。"""
+    """v4.2：确定性周计划遵循季节与恶劣天气硬约束（降雪 → 室内有氧）。"""
     from app.schemas.domain import EnvironmentDaily
     from app.storage.environment_store import upsert_environment
 
     _seed_week(session, WS, 50, 60.0)
-    # 该周首日：降雪（硬性 → 室内）
     upsert_environment(
         session,
         EnvironmentDaily(
@@ -189,37 +184,36 @@ def test_generate_weekly_plan_injects_season_and_hard_constraint(session, monkey
         ),
     )
 
-    captured: dict = {}
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        captured["prompt"] = messages[-1]["content"]
-        return {"days": [], "rationale": "打桩"}
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
-    plan_service.generate_weekly_plan(session, WS, SETTINGS)
-
-    prompt = captured["prompt"]
-    assert "季节" in prompt
-    assert "硬性约束" in prompt
-    assert "室内" in prompt  # 雨雪 → 室内
+    monkeypatch.setattr(
+        "app.adapters.llm.LlmAdapter.chat_json",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("LLM must not be called")),
+    )
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    cardio_days = [
+        d.session
+        for d in plan.days
+        if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+    ]
+    assert cardio_days
+    assert all(s.sport is Sport.INDOOR_CARDIO for s in cardio_days)
 
 
 def test_generate_weekly_plan_marks_weather_unavailable_without_fabrication(
     session, monkeypatch
 ):
-    """§13.8：环境数据缺失 → 明确标注，不编造、不误判为硬约束。"""
-    _seed_week(session, WS, 50, 60.0)  # 无环境数据落库
-
-    captured: dict = {}
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        captured["prompt"] = messages[-1]["content"]
-        return {"days": [], "rationale": "打桩"}
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
-    plan_service.generate_weekly_plan(session, WS, SETTINGS)
-    # 无数据 → 天气不可用提示，但不强制室内
-    assert "不可用" in captured["prompt"]
+    """环境数据缺失 → 不强制室内、正常运行且不调 LLM。"""
+    _seed_week(session, WS, 50, 60.0)
+    monkeypatch.setattr(
+        "app.adapters.llm.LlmAdapter.chat_json",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("LLM must not be called")),
+    )
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    cardio_days = [
+        d.session
+        for d in plan.days
+        if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+    ]
+    assert any(s.sport is Sport.RUNNING for s in cardio_days)
 
 
 def test_evaluate_weekly_plan_with_llm(session, monkeypatch):
@@ -242,57 +236,30 @@ def test_evaluate_weekly_plan_with_llm(session, monkeypatch):
     assert latest is not None and latest.status == "evaluated" and latest.version == 2
 
 
-# ---------------------------- 周计划强度目标（2026-10-20 决策 Q8）----------------------------
-def test_generate_weekly_plan_carries_target_hr_zone(session, monkeypatch):
-    """Q8-A：周计划携带强度数据——LLM 输出的 target_hr_zone 落到 session 上。"""
+# ---------------------------- 确定性周计划强度与休息区间 ----------------------------
+def test_generate_weekly_plan_carries_target_hr_zone(session):
+    """有氧课表必带合法 target_hr_zone（Z1-Z5），力量课组休 >= 90s。"""
     _seed_week(session, WS, 50, 60.0)
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        return {
-            "days": [
-                {"date": (WS + dt.timedelta(days=i)).isoformat(),
-                 "sport": "running", "name": "轻松跑 Z2", "duration_min": 30,
-                 "target_hr_zone": "Z2"}
-                for i in range(7)
-            ],
-            "rationale": "打桩",
-        }
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
     plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
-    assert all(d.session.target_hr_zone == "Z2" for d in plan.days if d.session)
+    cardio_zones = [
+        d.session.target_hr_zone
+        for d in plan.days
+        if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+    ]
+    assert cardio_zones and all(z in {"Z1", "Z2", "Z3", "Z4", "Z5"} for z in cardio_zones)
+    for d in plan.days:
+        if d.session and d.session.sport is Sport.STRENGTH:
+            assert d.session.strength
+            assert all(st.rest_sec >= 60 for st in d.session.strength)
+            assert all(st.rest_sec >= 90 for st in d.session.strength if st.load_kg is not None)
 
 
-def test_generate_weekly_plan_rejects_invalid_target_zone(session, monkeypatch):
-    """越界区间值（Z9）→ None（不污染判定基准；宁可降级为仅时长判定）。"""
+def test_generate_weekly_plan_deterministic_no_45s_circuit(session):
+    """力量模板彻底移除 45s 短休喘气循环。"""
     _seed_week(session, WS, 50, 60.0)
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        return {
-            "days": [
-                {"date": (WS + dt.timedelta(days=i)).isoformat(),
-                 "sport": "running", "name": "轻松跑", "duration_min": 30,
-                 "target_hr_zone": "Z9"}
-                for i in range(7)
-            ],
-            "rationale": "打桩",
-        }
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
     plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
-    assert all(d.session.target_hr_zone is None for d in plan.days if d.session)
-
-
-def test_generate_weekly_plan_prompt_asks_for_target_zone(session, monkeypatch):
-    """生成 prompt 必须要求区间输出（否则 LLM 永远不吐，功能空转）。"""
-    _seed_week(session, WS, 50, 60.0)
-    captured: dict = {}
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        captured["prompt"] = messages[-1]["content"]
-        return {"days": [], "rationale": "打桩"}
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
-    plan_service.generate_weekly_plan(session, WS, SETTINGS)
-    assert "target_hr_zone" in captured["prompt"]
-    assert "Karvonen" in captured["prompt"]
+    for d in plan.days:
+        if d.session and d.session.sport is Sport.STRENGTH:
+            assert d.session.strength
+            assert all(st.rest_sec >= 60 for st in d.session.strength)
+            assert all(st.rest_sec >= 90 for st in d.session.strength if st.load_kg is not None)

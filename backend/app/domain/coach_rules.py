@@ -76,6 +76,7 @@ class CoachRuleInput:
     tsb: float = 0.0
     monotony_7d: float | None = None
     rest_days_streak: int = 0
+    training_streak_days: int = 0
     # —— 计划与轮班、天气、昨日运动与生活日志约束 ——
     planned_session: TrainingSession | None = None
     yesterday_sport: str | None = None
@@ -233,7 +234,9 @@ def evaluate_daily_adjustment(
         "atl": inp.atl,
         "ctl": inp.ctl,
         "tsb": inp.tsb,
+        "monotony_7d": inp.monotony_7d,
         "rest_days_streak": inp.rest_days_streak,
+        "training_streak_days": inp.training_streak_days,
         "is_night_shift_today": inp.is_night_shift_today,
         "is_night_shift_yesterday": inp.is_night_shift_yesterday,
         "weather_force_indoor": inp.weather_force_indoor,
@@ -298,6 +301,20 @@ def evaluate_daily_adjustment(
         rest_reasons.append(
             f"综合准备度评分过低（{score} < {rr.READINESS_REST_THRESHOLD}）：进入休息日模板"
         )
+    if inp.monotony_7d is not None and (
+        (
+            inp.monotony_7d >= rr.MONOTONY_REST_THRESHOLD
+            and inp.training_streak_days >= rr.STREAK_REST_GUARD_DAYS
+        )
+        or (
+            inp.monotony_7d >= rr.MONOTONY_HIGH_THRESHOLD
+            and inp.training_streak_days >= 2
+        )
+    ):
+        rest_reasons.append(
+            f"连续训练 {inp.training_streak_days} 天且周负荷单一性过高"
+            f"（Monotony={inp.monotony_7d:.2f}）：主动插休恢复，防止交感亢奋失眠"
+        )
 
     if rest_reasons:
         return CoachRuleVerdict(
@@ -327,11 +344,18 @@ def evaluate_daily_adjustment(
         inp.hrv_last_night_avg is not None
         and inp.hrv_baseline_mature
         and inp.hrv_baseline_mean is not None
-        and inp.hrv_last_night_avg < inp.hrv_baseline_mean - rr.HRV_LOW_DELTA_MS
     ):
-        down_reasons.append(
-            f"HRV {inp.hrv_last_night_avg:.0f}ms 低于 28 天基线（{inp.hrv_baseline_mean:.0f}ms）"
+        hrv_std = max(float(inp.hrv_baseline_std or 0.0), rr.HRV_STD_FLOOR_MS)
+        hrv_delta = (
+            hrv_std * rr.HRV_LOW_SIGMA_MULTIPLIER
+            if inp.hrv_baseline_std is not None
+            else rr.HRV_LOW_DELTA_MS
         )
+        if inp.hrv_last_night_avg < inp.hrv_baseline_mean - hrv_delta:
+            down_reasons.append(
+                f"HRV {inp.hrv_last_night_avg:.0f}ms 低于 28 天基线"
+                f"（{inp.hrv_baseline_mean:.0f} - {hrv_delta:.1f}ms）"
+            )
     elif (
         inp.hrv_last_night_avg is not None
         and inp.hrv_low_upper is not None
@@ -355,10 +379,6 @@ def evaluate_daily_adjustment(
             f"≥ {rr.MONOTONY_HIGH_THRESHOLD:.1f}，主动减荷插入恢复"
         )
 
-    if inp.spo2_lowest is not None and inp.spo2_lowest < rr.SPO2_LOW_THRESHOLD:
-        down_reasons.append(
-            f"夜间最低血氧偏低（{inp.spo2_lowest}% < {rr.SPO2_LOW_THRESHOLD}%）：封顶 Z2 / 35min"
-        )
     if inp.alcohol_prev and (
         (inp.sleep_score is not None and inp.sleep_score < 68)
         or _hrv_unbalanced(inp.hrv_status)
@@ -437,7 +457,6 @@ def evaluate_daily_adjustment(
         not inp.is_deload_week
         and not inp.is_night_shift_yesterday
         and not inp.alcohol_prev
-        and (inp.spo2_lowest is None or inp.spo2_lowest >= rr.SPO2_LOW_THRESHOLD)
         and (score is None or score >= rr.READINESS_UPGRADE_THRESHOLD)
         and recent_sleep_ok
         and (inp.sleep_score is not None and inp.sleep_score >= rr.SLEEP_SCORE_GOOD)
@@ -634,17 +653,12 @@ def validate_session_against_verdict(
     if ts.sport is Sport.INDOOR_CARDIO:
         bad_equip = has_forbidden_cardio_equipment(ts)
         if bad_equip:
-            errors.append(
-                f"无器械室内有氧禁止包含家中不存在的有氧器械: {', '.join(bad_equip)}"
-            )
+            errors.append(f"无器械室内有氧禁止包含家中不存在的有氧器械: {', '.join(bad_equip)}")
 
     for step in ts.main:
         if not isinstance(step, dict):
             continue
-        if step.get("repeat") and verdict.decision in (
-            CoachDecision.REST,
-            CoachDecision.DOWNGRADE,
-        ):
+        if step.get("repeat") and verdict.decision in (CoachDecision.REST, CoachDecision.DOWNGRADE):
             errors.append("降级/恢复护栏下禁止安排间歇循环")
         if step.get("repeat") and isinstance(step.get("steps"), list):
             for sub in step["steps"]:
@@ -652,9 +666,7 @@ def validate_session_against_verdict(
                     sub_z = zone_int(sub.get("hr_zone"))
                     if sub_z is not None and sub_z > max_z:
                         sub_lbl = ZONE_LABELS_ZH.get(f"Z{sub_z}", f"Z{sub_z}")
-                        errors.append(
-                            f"主项循环步骤强度（{sub_lbl}）超出护栏上限（{max_z_lbl}）"
-                        )
+                        errors.append(f"主项循环步骤强度（{sub_lbl}）超出护栏上限（{max_z_lbl}）")
         sz = zone_int(step.get("hr_zone"))
         if sz is not None and sz > max_z:
             sz_lbl = ZONE_LABELS_ZH.get(f"Z{sz}", f"Z{sz}")
@@ -671,21 +683,17 @@ def validate_session_against_verdict(
         for item in ts.strength:
             if item.rest_sec < rr.STRENGTH_REST_MIN_SEC:
                 errors.append(
-                    f"力量组间休息 {item.rest_sec}s 过短（要求 >= {rr.STRENGTH_REST_MIN_SEC}s："
-                    "肌耐力 30–60s / 增肌 60–90s / 最大力量 120–240s）"
+                    f"力量组间休息 {item.rest_sec}s 过短（要求 >= {rr.STRENGTH_REST_MIN_SEC}s）"
                 )
             elif item.rest_sec > rr.STRENGTH_REST_MAX_ALLOWED_SEC:
                 errors.append(
-                    f"力量组间休息 {item.rest_sec}s 过长"
-                    f"（上限 {rr.STRENGTH_REST_MAX_ALLOWED_SEC}s）"
+                    f"力量组间休息 {item.rest_sec}s 超上限 {rr.STRENGTH_REST_MAX_ALLOWED_SEC}s"
                 )
             if (
                 item.load_kg is not None
                 and item.load_kg > 0
                 and round(float(item.load_kg), 2) not in valid_set
             ):
-                errors.append(
-                    f"哑铃重量 {item.load_kg}kg 不在实有档位 {sorted(valid_set)} 内"
-                )
+                errors.append(f"哑铃重量 {item.load_kg}kg 不在实有档位 {sorted(valid_set)} 内")
 
     return len(errors) == 0, errors

@@ -322,177 +322,40 @@ def build_today_plan(
         )
         return None
 
-    # 若本周已存在周计划，走动态调课闭环（含原计划对比与安全护栏）
+    # 全链路收口为纯确定性新排课引擎（彻底去除旧自由 LLM 每日排课）
+    from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
+    from app.domain.plan_transformer import _build_easy_run
+    from app.services.daily_coach_service import _build_rule_input, generate_daily_proposal
+
     has_week = session.exec(
         select(WeeklyPlanRow).where(WeeklyPlanRow.week_start == _week_start_of(day))
     ).first()
-    if has_week is not None:
-        from app.services.daily_coach_service import generate_daily_proposal
+    prop = generate_daily_proposal(session, day, settings, use_llm=False)
+    ts = prop.proposed_session
 
-        prop = generate_daily_proposal(session, day, settings)
-        if prop.proposed_session is None:
-            return None
-        ts = prop.proposed_session
-        if risk is not None and blocks_upload(risk):
-            ts = ts.model_copy(update={"upload_allowed": False})
-            _upsert_session(session, ts)
-        return ts
-
-    from app.services.daily_coach_service import _yesterday_training_context
-
-    prof = effective_training_profile(session, settings)
-    yest_sport, yest_high_run = _yesterday_training_context(session, day, settings, prof)
-    strength_forbidden = (yest_sport == Sport.STRENGTH.value) or yest_high_run
-    guard_hint = (
-        f"昨日运动类型：{yest_sport or '休息'}（高强度跑={yest_high_run}）；"
-        + (
-            "今日严禁安排 strength，请优先跑步/无器械室内有氧或柔韧拉伸。"
-            if strength_forbidden
-            else "若安排力量课，须建议 19:30 前完成、组间 rest_sec=60–90。"
-        )
-    )
-
-    llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
-    messages = [
-        {"role": "system", "content": PLAN_SYSTEM},
-        {
-            "role": "user",
-            "content": (
-                "当日聚合指标（JSON）：\n"
-                + json.dumps(_report_payload(report), ensure_ascii=False)
-                + f"\n可用器材：{_equipment_line(session, settings)}\n"
-                + f"{guard_hint}\n"
-                "力量课只使用上述器材，负重必须取自上述单只档位"
-                "（双臂动作可双手各持同重一只），组间休息 rest_sec 须在 60–90 秒。\n"
-                "请输出 JSON，字段：sport(running|indoorCardio|strength|mobility|null)、"
-                "name(string)、"
-                "duration_min(int)、warmup([{name,duration_sec}])、"
-                "main([{name,duration_sec|distance_m,hr_zone?}])、cooldown([{name,duration_sec}])、"
-                "target_hr_zone(Z1|Z2|Z3|Z4|Z5，主阶段目标心率区间，Karvonen 口径)、"
-                "strength([{exercise,sets,reps,load_kg,rest_sec}]，仅当 sport=strength)、"
-                "rationale(string)。"
-            ),
-        },
-    ]
-    try:
-        data = llm.chat_json(
-            messages, model=model, required_keys=("sport", "name", "duration_min", "rationale")
-        )
-    except AppError as exc:
-        logger.warning("build_today_plan LLM 调用失败，回退本地规则建议: %s", exc.message)
-        from app.services.daily_coach_service import generate_daily_proposal
-
-        prop = generate_daily_proposal(session, day, settings, use_llm=False)
-        if prop.proposed_session is None:
-            return None
-        ts = prop.proposed_session
-        if risk is not None and blocks_upload(risk):
-            ts = ts.model_copy(update={"upload_allowed": False})
-            _upsert_session(session, ts)
-        return ts
-
-    sport_raw = data.get("sport")
-    if not sport_raw or sport_raw not in _SPORTS:
-        rationale = str(data.get("rationale") or "模型判定当日不宜训练")
-        logger.info("LLM 判定当日不宜训练：%s", rationale)
-        report.adjustment_reason = rationale
-        report.version += 1
-        row.payload = report.model_dump(mode="json")
-        row.version = report.version
-        session.add(row)
-        session.commit()
-        audit(
-            session,
-            AuditCategory.MODEL_CHANGE,
-            ref=day.isoformat(),
-            detail={
-                "purpose": "today_plan",
-                "scope": DEFAULT_SCOPE,
-                "model": model or settings.llm_model_daily,
-                "result": "declined",
-                "rationale": rationale,
-            },
-            audit_dir=settings.audit_dir,
-        )
-        return None
-
-    # 护栏：禁止连续两天力量或高强度跑次日力量；越界时回退规则引擎
-    if _SPORTS[sport_raw] is Sport.STRENGTH and strength_forbidden:
-        logger.warning("build_today_plan LLM 违反力量防失眠护栏，回退本地规则建议")
-        from app.services.daily_coach_service import generate_daily_proposal
-
-        prop = generate_daily_proposal(session, day, settings, use_llm=False)
-        if prop.proposed_session is None:
-            return None
-        ts = prop.proposed_session
-        if risk is not None and blocks_upload(risk):
-            ts = ts.model_copy(update={"upload_allowed": False})
-            _upsert_session(session, ts)
-        return ts
-
-    parsed_strength = _parse_strength(data.get("strength"))
-    if parsed_strength:
-        parsed_strength = [
-            st.model_copy(
-                update={
-                    "rest_sec": max(
-                        rr.STRENGTH_REST_MIN_SEC,
-                        min(rr.STRENGTH_REST_MAX_SEC, st.rest_sec),
-                    )
-                }
+    if ts is None and has_week is None:
+        # 尚无本周课表时，给出一份受当日风控约束的确定性基础有氧课
+        prof = effective_training_profile(session, settings)
+        inp = _build_rule_input(session, day, settings)
+        is_reduced = risk is not None and blocks_upload(risk)
+        dur = 30 if is_reduced else 42
+        if inp.weather_force_indoor:
+            ts = build_no_equipment_indoor_cardio(
+                day,
+                duration_min=dur,
+                profile=prof,
+                target_zone="Z2",
+                easy_only=True,
+                adjusted=is_reduced,
             )
-            for st in parsed_strength
-        ]
+        else:
+            ts = _build_easy_run(day, dur, prof, adjusted=is_reduced)
+        _upsert_session(session, ts)
+        _attach_today_plan(session, day, ts.id)
 
-    rationale_txt = str(data.get("rationale") or "")
-    if _SPORTS[sport_raw] is Sport.STRENGTH and rr.STRENGTH_LATEST_END_TIME not in rationale_txt:
-        rationale_txt = f"{rationale_txt} {rr.STRENGTH_ANTI_INSOMNIA_NOTE}".strip()
-
-    ts = TrainingSession(
-        id=f"session-{day.isoformat()}",
-        date=day,
-        sport=_SPORTS[sport_raw],
-        name=str(data.get("name") or "训练"),
-        warmup=list(data.get("warmup") or []),
-        main=list(data.get("main") or []),
-        cooldown=list(data.get("cooldown") or []),
-        # 目标心率区间（Q8-A）：模型输出优先；未给/越界则继承周计划当天安排
-        # （否则调整日的完成度判定没有强度基准，只能降级为仅时长）。
-        target_hr_zone=_valid_zone(data.get("target_hr_zone"))
-        or _planned_zone(report, day),
-        strength=parsed_strength,
-        duration_min=int(data.get("duration_min") or 0) or None,
-        status=SessionStatus.DRAFT,
-        rationale=rationale_txt or None,
-        # Q26：P2 只拦上传 —— 计划可生成，但必须标记为不可上传，
-        # 否则 `upload_session` 的 upload_allowed 守卫拿不到 P2 的拦截语义。
-        upload_allowed=not (risk is not None and blocks_upload(risk)),
-    )
-
-    _upsert_session(session, ts)
-    _attach_today_plan(session, day, ts.id)
-    _record_proposal_snapshot(
-        session,
-        day=day,
-        decision="DOWNGRADE" if (risk is not None and blocks_upload(risk)) else "MAINTAIN",
-        proposed=ts,
-        rationale=str(data.get("rationale") or ""),
-        reasons=list(risk.reasons or []) if risk else [],
-    )
-    audit(
-        session,
-        AuditCategory.MODEL_CHANGE,
-        ref=day.isoformat(),
-        detail={
-            "purpose": "today_plan",
-            "scope": DEFAULT_SCOPE,
-            "model": model or settings.llm_model_daily,
-            "result": "ok",
-            "rationale": data.get("rationale"),
-            "session_id": ts.id,
-        },
-        audit_dir=settings.audit_dir,
-    )
+    if ts is not None and risk is not None and blocks_upload(risk):
+        ts = ts.model_copy(update={"upload_allowed": False})
+        _upsert_session(session, ts)
     return ts
 
 

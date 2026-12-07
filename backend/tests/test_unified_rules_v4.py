@@ -34,11 +34,11 @@ def _healthy_risk(**kw) -> RiskInput:
     return RiskInput(**base)
 
 
-def test_rule_version_is_v1_0_0_across_risk_and_coach():
-    assert rr.RISK_RULE_VERSION == "1.1.0"
-    assert rr.RULE_VERSION == "1.1.0"
+def test_rule_version_is_v1_2_0_across_risk_and_coach():
+    assert rr.RISK_RULE_VERSION == "1.2.0"
+    assert rr.RULE_VERSION == "1.2.0"
     res = evaluate(_healthy_risk())
-    assert res.rule_version == "1.1.0"
+    assert res.rule_version == "1.2.0"
     assert res.priority is PriorityLevel.PROGRESS
 
 
@@ -119,10 +119,12 @@ def test_alcohol_prev_blocks_p3_upgrade():
     assert verdict_down.decision is CoachDecision.DOWNGRADE
 
 
-def test_spo2_below_80_caps_z2_and_35min():
+def test_spo2_below_80_only_gentle_alert_no_p2_or_downgrade():
+    """v4.2：去除风控中的夜间低血氧红线（仅保留温和展示提示，不触发 P2 或降级）。"""
     res = evaluate(_healthy_risk(spo2_lowest=78))
-    assert res.priority is PriorityLevel.REDUCE
-    assert "P2-SPO2" in res.triggered_rules
+    assert "P2-SPO2" not in res.triggered_rules
+    assert res.priority is PriorityLevel.PROGRESS
+    assert "spo2_below_80" in res.evidence.get("gentle_alert_flags", [])
 
     verdict = evaluate_daily_adjustment(
         CoachRuleInput(
@@ -134,9 +136,80 @@ def test_spo2_below_80_caps_z2_and_35min():
             spo2_lowest=78,
         )
     )
-    assert verdict.decision is CoachDecision.DOWNGRADE
-    assert verdict.max_hr_zone == "Z2"
-    assert verdict.max_duration_min == 35
+    assert verdict.decision is not CoachDecision.DOWNGRADE
+
+
+def test_hrv_downgrade_uses_personal_1_0_sigma_with_fallback():
+    """v4.2：HRV 降级阈值改为 1.0 × 个人 28 天标准差（下限 3ms，未成熟回退 5ms）。"""
+    # 1) 成熟基线 std=8.0 -> 阈值=8.0ms：降 6.0ms 不触发，降 9.0ms 触发
+    ok_res = evaluate(
+        _healthy_risk(hrv_baseline=70.0, hrv_baseline_std=8.0, hrv_last_night_avg=64.0)
+    )
+    assert "P2-HRV" not in ok_res.triggered_rules
+    low_res = evaluate(
+        _healthy_risk(hrv_baseline=70.0, hrv_baseline_std=8.0, hrv_last_night_avg=61.0)
+    )
+    assert "P2-HRV" in low_res.triggered_rules
+
+    # 2) 标准差过小（1.5）受下限 3.0ms 保护
+    floor_ok = evaluate(
+        _healthy_risk(hrv_baseline=70.0, hrv_baseline_std=1.5, hrv_last_night_avg=68.0)
+    )
+    assert "P2-HRV" not in floor_ok.triggered_rules
+    floor_low = evaluate(
+        _healthy_risk(hrv_baseline=70.0, hrv_baseline_std=1.5, hrv_last_night_avg=66.5)
+    )
+    assert "P2-HRV" in floor_low.triggered_rules
+
+    # 3) 未成熟基线回退 5.0ms
+    imm_ok = evaluate(
+        _healthy_risk(
+            hrv_baseline=70.0,
+            hrv_baseline_std=8.0,
+            hrv_baseline_mature=False,
+            hrv_last_night_avg=66.0,
+        )
+    )
+    assert "P2-HRV" not in imm_ok.triggered_rules
+    imm_low = evaluate(
+        _healthy_risk(
+            hrv_baseline=70.0,
+            hrv_baseline_std=8.0,
+            hrv_baseline_mature=False,
+            hrv_last_night_avg=64.5,
+        )
+    )
+    assert "P2-HRV" in imm_low.triggered_rules
+
+
+def test_monotony_and_streak_inserts_rest_day():
+    """v4.2：单一性 >= 1.8 且连续训练 >= 3 天 → 主动插休，防交感亢奋失眠。"""
+    verdict_rest = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=80,
+            monotony_7d=1.85,
+            training_streak_days=3,
+        )
+    )
+    assert verdict_rest.decision is CoachDecision.REST
+    assert any("Monotony" in r for r in verdict_rest.reasons)
+
+    verdict_ok = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            sleep_hours=7.5,
+            sleep_score=80,
+            hrv_status="BALANCED",
+            body_battery_morning=80,
+            monotony_7d=1.85,
+            training_streak_days=2,
+        )
+    )
+    assert verdict_ok.decision is not CoachDecision.REST
 
 
 def test_night_shift_today_caps_45min_and_sleep_defer():

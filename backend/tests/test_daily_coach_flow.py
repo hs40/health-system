@@ -54,7 +54,7 @@ def _seed_weekly_and_baseline(session: Session, *, good_recovery: bool) -> None:
                 body_battery_morning=80,
             ),
         )
-        load_v = 0.0 if (good_recovery and i <= 3) else 45.0
+        load_v = 0.0 if ((good_recovery and i <= 3) or i % 3 == 0) else 45.0
         session.add(
             TrainingLoadRow(
                 date=past,

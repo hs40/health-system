@@ -6,15 +6,15 @@ import datetime as dt
 import json
 
 from pydantic import SecretStr
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import Settings
-from app.db.models import AuditEventRow, DailyReportRow, TrainingLoadRow
+from app.db.models import DailyReportRow, TrainingLoadRow
 from app.domain.capability import summarize_history
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.schemas.domain import StandardDaily, TrainingSession, WeekPlanDay
 from app.schemas.enums import SessionStatus, Sport
-from app.services.capability_service import assess_athlete_capability, latest_athlete_profile
+from app.services.capability_service import assess_athlete_capability
 from app.services.plan12w_service import generate_plan12w
 from app.services.plan_service import latest_weekly_plan, sync_weekly_plan_to_garmin
 from app.storage.standard_store import upsert_standard
@@ -126,6 +126,7 @@ def test_summarize_history_excludes_activity_ids_and_computes_peaks():
 
 
 def test_assess_capability_uses_reasoning_llm_and_falls_back(tmp_path, monkeypatch):
+    """v4.2：去除 AI 回溯评估，始终基于 Garmin 实测生成确定性快照且不调用大模型。"""
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
     s = _settings(tmp_path, llm_api_key=SecretStr("sk-test"))
@@ -133,45 +134,21 @@ def test_assess_capability_uses_reasoning_llm_and_falls_back(tmp_path, monkeypat
     with Session(engine) as sess:
         _seed_history(sess, s)
 
-        def fake_chat_json(self, messages, *, model=None, **_kw):
-            assert model == "deepseek-reasoner"
-            return {
-                "aerobic_level": "稳健中阶有氧",
-                "strength_level": "规律居家力量",
-                "flexibility_level": "需加强拉伸",
-                "starting_guidelines": {
-                    "weekly_sessions_target": 5,
-                    "easy_run_duration_min": 45,
-                    "interval_ready": True,
-                    "dumbbell_start_note": "5.5kg 起步",
-                },
-                "strengths": ["心肺平稳"],
-                "weaknesses": ["柔韧偏少"],
-                "summary": "整体状态优良，可进入基础向强化过渡。",
-                "recommendations": ["每周安排1次全身拉伸"],
-            }
+        def fail_if_called(*_a, **_kw):
+            raise AssertionError("deterministic capability snapshot must not call LLM")
 
-        monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
+        monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fail_if_called)
         prof = assess_athlete_capability(sess, s, as_of=TODAY)
-        assert prof.model_used == "deepseek-reasoner"
-        assert prof.ai_assessment["source"] == "llm"
-        assert latest_athlete_profile(sess) is not None
+        assert prof.model_used == "deterministic_v42"
+        assert prof.ai_assessment["source"] == "deterministic_v42"
+        assert prof.id.startswith("snapshot-")
+        load_v3 = prof.metrics_summary["load_v3"]
+        assert "muscle_weekly_sets_8w" in load_v3
+        assert "season_weights" in load_v3
 
-        # 审计落库
-        ev = sess.exec(
-            select(AuditEventRow).where(AuditEventRow.category == "modelChange")
-        ).all()
-        assert any(e.detail.get("purpose") == "capability_assessment" for e in ev)
-
-        # LLM 报错时无缝降级本地规则
-        monkeypatch.setattr(
-            "app.adapters.llm.LlmAdapter.chat_json",
-            lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("timeout")),
-        )
         prof2 = assess_athlete_capability(sess, s, as_of=TODAY)
-        assert prof2.model_used == "fallback_rule"
-        assert prof2.ai_assessment["source"] == "fallback_rule"
-        assert prof2.version == 2
+        assert prof2.model_used == "deterministic_v42"
+        assert prof2.version == 1
 
 
 def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
@@ -205,13 +182,10 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
         assert len(plan.weeks) == 13
         assert plan.weeks[-1].phase == "transition"
         assert plan.goal_priorities[0] == "cardio"
-        assert plan.goal_weights == {
-            "cardio": 0.35,
-            "fatLossMuscle": 0.25,
-            "flexibility": 0.18,
-            "muscleEndurance": 0.12,
-            "maxStrength": 0.10,
-        }
+        from app.domain.season_policy import get_season_policy
+
+        expected_weights = dict(get_season_policy(monday).goal_weights)
+        assert plan.goal_weights == expected_weights
         assert "缺练" in (plan.weeks[0].adaptation_note or "")
         assert plan.capability_ref is not None
 
@@ -254,9 +228,21 @@ def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
         for d in days:
             if d.session and d.session.sport == Sport.STRENGTH:
                 assert d.session.rationale and "19:30" in d.session.rationale
-                assert "<110 bpm" not in d.session.rationale
+                assert "<110 bpm" in d.session.rationale or "< 110 bpm" in d.session.rationale
                 for st in d.session.strength or []:
-                    assert 30 <= st.rest_sec <= 240
+                    assert 60 <= st.rest_sec <= 240
+                    if st.load_kg is not None and "抗旋" not in st.exercise:
+                        assert st.rest_sec >= 90
+
+    def _max_streak(days) -> int:
+        best = cur = 0
+        for d in days:
+            if d.session is not None:
+                cur += 1
+                best = max(best, cur)
+            else:
+                cur = 0
+        return best
 
     # 0 夜班 5 练常规周（秋/春/夏 3跑+2力+2休）
     d0 = build_week_days_template(monday, phase="base", night_shift_days=set(), sessions_target=5)
@@ -291,6 +277,21 @@ def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
     assert _counts(d_deload) == (2, 1, 1)
     assert not has_hard_block(check_plan(d_deload, goal_weights=DEFAULT_GOAL_WEIGHTS))
     _check_strength_guardrails(d_deload)
+
+    # 冬季周（2026-12-07）：严格遵循冬季增肌权重与「练2休1+练2休2」
+    winter_mon = dt.date(2026, 12, 7)
+    w4 = build_week_days_template(
+        winter_mon, phase="base", night_shift_days=set(), sessions_target=4
+    )
+    assert _counts(w4) == (1, 3, 0)
+    assert _max_streak(w4) <= 2
+    _check_strength_guardrails(w4)
+
+    w5 = build_week_days_template(
+        winter_mon, phase="build", night_shift_days=set(), sessions_target=5
+    )
+    assert _counts(w5) == (2, 3, 0)
+    _check_strength_guardrails(w5)
 
 
 def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):

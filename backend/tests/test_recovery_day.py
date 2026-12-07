@@ -110,8 +110,8 @@ def test_recovery_day_builds_fixed_template_without_llm(session, monkeypatch):
     )
 
 
-def test_normal_day_still_goes_through_llm_path(session, monkeypatch):
-    """对照：非 P1 日不受影响（仍走 LLM 路径，未被恢复日分支劫持）。"""
+def test_normal_day_goes_through_deterministic_path(session, monkeypatch):
+    """非 P1 日改为确定性规则排课（v4.2 去除每日排课 LLM）。"""
     from app.services import coach_service
 
     _seed_report(session, rest=False)
@@ -122,8 +122,9 @@ def test_normal_day_still_goes_through_llm_path(session, monkeypatch):
         return {"sport": None, "name": "x", "duration_min": 0, "rationale": "模型判定休息"}
 
     monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", _fake)
-    coach_service.build_today_plan(session, D, _settings())
-    assert called["n"] == 1
+    ts = coach_service.build_today_plan(session, D, _settings())
+    assert called["n"] == 0
+    assert ts is not None
 
 
 def test_upload_blocked_for_recovery_session(session):
@@ -240,8 +241,8 @@ def test_today_plan_inherits_zone_from_week_plan(session, monkeypatch):
     assert ts.target_hr_zone == "Z2"
 
 
-def test_today_plan_prefers_llm_zone_over_inherited(session, monkeypatch):
-    """LLM 给了区间 → 以模型输出为准（继承只是兜底）。"""
+def test_today_plan_uses_deterministic_zone_without_llm(session, monkeypatch):
+    """v4.2：确定性排课直接承接周计划安全区间，不调用 LLM。"""
     _seed_report(session, rest=False)
     row = session.exec(
         __import__("sqlmodel").select(DailyReportRow).where(DailyReportRow.date == D)
@@ -255,11 +256,11 @@ def test_today_plan_prefers_llm_zone_over_inherited(session, monkeypatch):
 
     ts = build_today_plan(session, D, _settings())
     assert ts is not None
-    assert ts.target_hr_zone == "Z3"
+    assert ts.target_hr_zone == "Z2"
 
 
-def test_today_plan_zone_none_when_neither_source_has_it(session, monkeypatch):
-    """两边都没有 → None（历史/异常情况下降级为仅时长判定，并披露）。"""
+def test_today_plan_assigns_safe_z2_when_plan_has_no_zone(session, monkeypatch):
+    """两边都没有 → 确定性引擎自动赋予安全有氧区间 Z2（不留空）。"""
     _seed_report(session, rest=False)
     _stub_llm(monkeypatch)
 
@@ -267,4 +268,4 @@ def test_today_plan_zone_none_when_neither_source_has_it(session, monkeypatch):
 
     ts = build_today_plan(session, D, _settings())
     assert ts is not None
-    assert ts.target_hr_zone is None
+    assert ts.target_hr_zone == "Z2"
