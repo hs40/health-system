@@ -94,30 +94,48 @@ def test_pullup_4stage_and_dumbbell_rep_ladder():
 
 
 def test_effective_e1rm_load_and_iwvl_isolation():
-    """v4.2：双哑铃×2（含大重量防翻倍护栏）+ 负重深蹲自重因子，且不污染 IWVL。"""
-    from app.domain.strength.exercises import compute_iwvl, effective_e1rm_load
+    """总负重统一口径：Garmin 实录值即动作总重，不自动翻倍；深蹲叠算自重因子；自重/新品正确分类。"""
+    from app.domain.strength.exercises import compute_iwvl, effective_e1rm_load, entry
 
     def _total(key: str, raw: float, bw: float = 65.0) -> float:
         ext, inc_bw, bw_f = effective_e1rm_load(key, raw, body_weight_kg=bw)
         assert ext is not None
         return round(ext + (bw * bw_f if inc_bw else 0.0), 2)
 
-    # 1) 双哑铃（<= 9.5kg）乘以 2
-    assert _total("BENCH_PRESS/DUMBBELL_FLOOR_PRESS", 8.0) == 16.0
-    assert _total("DEADLIFT/ROMANIAN_DEADLIFT", 4.0) == 8.0
-
-    # 2) 已超过单只哑铃上限（> 9.5kg）的总重量记录不再翻倍
-    assert _total("DEADLIFT/ROMANIAN_DEADLIFT", 13.0) == 13.0
-    assert _total("SQUAT/WEIGHTED_SQUAT", 20.0) == 65.5
-
-    # 3) 单只哑铃 / 高脚杯深蹲保持 1.0 倍
+    # 1) Garmin 实录总重直接采用（含双哑铃已加总与杠铃总重，不重复 ×2）
+    assert _total("BENCH_PRESS/DUMBBELL_FLOOR_PRESS", 8.0) == 8.0
+    assert _total("DEADLIFT/ROMANIAN_DEADLIFT", 4.0) == 4.0
     assert _total("ROW/DUMBBELL_ROW", 8.0) == 8.0
+    assert _total("SHOULDER_PRESS/OVERHEAD_DUMBBELL_PRESS", 6.5) == 6.5
+
+    # 2) 负重深蹲（4kg 单只）= 4kg 外部 + 0.7×65kg 自重 = 49.5kg
+    assert _total("SQUAT/WEIGHTED_SQUAT", 4.0) == 49.5
     assert _total("SQUAT/GOBLET_SQUAT", 8.0) == 53.5
 
-    # 4) 负重深蹲（4kg 单只）= 8kg 外部 + 0.7×65kg 自重 = 53.5kg
-    assert _total("SQUAT/WEIGHTED_SQUAT", 4.0) == 53.5
+    # 3) 显式指定自定义 e1rm_weight_multiplier=2.0 的条目仍支持倍乘（向后兼容）
+    assert effective_e1rm_load({"mode": "machine", "e1rm_weight_multiplier": 2.0}, 4.0, 65.0) == (
+        8.0,
+        False,
+        0.0,
+    )
 
-    # 5) IWVL 负荷口径完全不变（仍直接按 Garmin 原始 volume 计，不被双哑铃倍率改变）
+    # 4) SQUAT/SQUAT 改回自重深蹲：无负重（volume=0）仍正常计入自重 IWVL（非 0）
+    sq_val, sq_detail = compute_iwvl(
+        [{"category": "SQUAT", "subCategory": "SQUAT", "volume": 0, "reps": 48, "sets": 4}],
+        70.0,
+    )
+    assert sq_val > 0
+    assert sq_detail["counted_sets"] == 4
+
+    # 5) 2026-12-07 新动作分类校验
+    assert entry("PUSH_UP/INCLINE_PUSH_UP")["tier"] == "counted"
+    assert entry("PUSH_UP/INCLINE_PUSH_UP")["bw_factor"] == 0.45
+    assert entry("TRICEPS_EXTENSION/RECLINING_TRICEPS_PRESS")["tier"] == "counted"
+    assert entry("TRICEPS_EXTENSION/RECLINING_TRICEPS_PRESS")["mode"] == "machine"
+    assert entry("CARDIO/CARDIO_CORE_CRAWL")["tier"] == "excluded"
+    assert entry("SQUAT/OVERHEAD_SQUAT")["tier"] == "excluded"
+
+    # 6) IWVL 负荷口径直接按 Garmin 原始 volume 计
     iwvl_val, iwvl_detail = compute_iwvl(
         [
             {

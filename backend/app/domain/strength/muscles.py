@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -75,12 +76,50 @@ def label(code: str) -> Muscle:
     return Muscle(code=code, zh=zh, en=en)
 
 
-@lru_cache(maxsize=1)
-def _categories() -> dict:
+def _runtime_garmin_exercises_path() -> Path | None:
+    env_dir = os.environ.get("EXERCISE_CATALOG_DIR")
+    if env_dir:
+        return Path(env_dir) / "garmin_exercises.json"
+    try:
+        from app.config import get_settings
+
+        return Path(get_settings().exercise_catalog_dir) / "garmin_exercises.json"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@lru_cache(maxsize=4)
+def _load_categories_by_path(rt_path_str: str) -> dict:
+    if rt_path_str:
+        rt_path = Path(rt_path_str)
+        if rt_path.exists():
+            try:
+                doc = json.loads(rt_path.read_text(encoding="utf-8"))
+                cats = doc.get("categories")
+                if isinstance(cats, dict) and cats:
+                    return cats
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+                pass
     if not GARMIN_EXERCISES_PATH.exists():
         return {}
     doc = json.loads(GARMIN_EXERCISES_PATH.read_text(encoding="utf-8"))
     return doc.get("categories") or {}
+
+
+def _categories() -> dict:
+    rt = _runtime_garmin_exercises_path()
+    return _load_categories_by_path(str(rt.resolve()) if rt is not None else "")
+
+
+def reload_cache() -> None:
+    """清理肌群映射缓存（供每周动作库更新后热刷新）。"""
+    _load_categories_by_path.cache_clear()
+
+
+_CATEGORY_MUSCLE_FALLBACKS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # Garmin 官方类别树无 SUSPENSION 默认肌群；用户 2026-12-07 确认与单杠悬吊同源
+    "SUSPENSION": (("LATS", "TRAPS"), ("BICEPS", "FOREARM", "SHOULDERS")),
+}
 
 
 def _codes(values: object) -> tuple[Muscle, ...]:
@@ -101,6 +140,13 @@ def lookup(key: str) -> MuscleHit:
             return MuscleHit(
                 primary=_codes(category.get("primaryMuscles")),
                 secondary=_codes(category.get("secondaryMuscles")),
+                source="category",
+            )
+        fallback = _CATEGORY_MUSCLE_FALLBACKS.get(cat)
+        if fallback is not None:
+            return MuscleHit(
+                primary=tuple(label(c) for c in fallback[0]),
+                secondary=tuple(label(c) for c in fallback[1]),
                 source="category",
             )
         return MuscleHit((), (), "none")

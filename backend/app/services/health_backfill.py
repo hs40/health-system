@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session
@@ -34,6 +35,7 @@ from app.adapters.garmin import (
 from app.config import Settings
 from app.schemas.domain import StandardDaily
 from app.schemas.enums import AuditCategory
+from app.services.intraday_wellness_service import extract_and_save_wellness_zip
 from app.services.report_service import generate_daily
 from app.storage.audit_store import record as audit
 from app.storage.standard_store import get_standard, upsert_standard
@@ -157,6 +159,7 @@ def refresh_rolling_health(
     since: dt.date | None = None,
     until: dt.date | None = None,
     force: bool = False,
+    include_wellness: bool = True,
 ) -> dict[str, Any]:
     """滚动刷新最近 ``window_days`` 天（或指定 ``since..until``）的 Garmin 核心健康集。
 
@@ -182,9 +185,11 @@ def refresh_rolling_health(
         "days_checked": len(days),
         "refreshed_days": [],
         "weight_updated": [],
+        "wellness_updated": [],
         "reports_regenerated": [],
         "errors": [],
     }
+    derived_wellness_dir = Path(settings.raw_data_dir).parent / "derived" / "intraday_wellness"
 
     for day in days:
         old_sd = get_standard(session, day)
@@ -197,6 +202,25 @@ def refresh_rolling_health(
             out["errors"].append(msg)
             logger.warning("滚动健康刷新异常 %s", msg)
             continue
+
+        if include_wellness and hasattr(adapter, "refresh_health_snapshot"):
+            try:
+                w_state = adapter.refresh_health_snapshot(
+                    day, window_days=effective_window, force=force, today=today
+                )
+                if w_state in ("written", "superseded"):
+                    out["wellness_updated"].append(day.isoformat())
+                    zp = (
+                        Path(settings.raw_data_dir)
+                        / "garmin"
+                        / "health_snapshot"
+                        / f"{day.isoformat()}.zip"
+                    )
+                    extract_and_save_wellness_zip(zp, derived_wellness_dir, day, force=True)
+            except Exception as e:  # noqa: BLE001 — 逐分钟快照失败不阻断核心健康刷新
+                msg = f"{day.isoformat()}/health_snapshot: {type(e).__name__}: {e}"
+                out["errors"].append(msg)
+                logger.warning("滚动刷新 health_snapshot 异常 %s", msg)
 
         for ds_name, err in (sync.errors or {}).items():
             out["errors"].append(f"{day.isoformat()}/{ds_name}: {err}")

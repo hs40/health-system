@@ -148,14 +148,52 @@ def _build_activity(raw_root: Path, a: ActivityRef) -> dict:
     elif template == "hiit":
         # §8.3 分段注明动作中文名（Q7 动作库），不复用只有时长的 lap 图
         out["segments"] = tr.build_strength_timeline(msgs.get("set", []))["segments"]
+        out["exercise_details"] = _collect_exercise_details(out["segments"], a.payload)
     elif template == "strength":
         # §8.4 / Q12 力量专属：结构化时间轴 + 肌群表格 + 肌肉图
         out["timeline"] = tr.build_strength_timeline(msgs.get("set", []))
         out.update(tr.build_muscle_views(out["timeline"]["segments"]))
+        out["exercise_details"] = _collect_exercise_details(out["timeline"]["segments"], a.payload)
     elif template == "swimming":
         # §8.5 只展示真实存在的游泳专属指标
         out["swimming"] = tr.build_swimming(a.payload, msgs.get("length", []))
     return out
+
+
+def _collect_exercise_details(segments: list[dict], payload: dict) -> dict[str, dict]:
+    """按本次涉及的去重动作键收集官方动作解析、肌群、器械与示意图。"""
+    from app.domain.strength import catalog, notes
+
+    keys: list[str] = []
+    seen: set[str] = set()
+
+    for seg in segments:
+        if seg.get("kind") != "exercise":
+            continue
+        k = str(seg.get("key") or "").strip()
+        if k and k not in seen:
+            seen.add(k)
+            keys.append(k)
+
+    for item in payload.get("summarizedExerciseSets") or []:
+        if not isinstance(item, dict):
+            continue
+        cat = str(item.get("category") or "").strip()
+        if not cat:
+            continue
+        sub = str(item.get("subCategory") or "").strip()
+        k = f"{cat}/{sub}"
+        if k not in seen:
+            seen.add(k)
+            keys.append(k)
+
+    moves = notes.load_moves()
+    details: dict[str, dict] = {}
+    for k in keys:
+        info = catalog.lookup_detail(k, user_moves=moves)
+        if info is not None:
+            details[k] = info
+    return details
 
 
 def activity_detail(raw_root: Path, date: str, seq: int = 1) -> dict:

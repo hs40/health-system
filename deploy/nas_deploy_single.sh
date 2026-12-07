@@ -78,7 +78,7 @@ if ! "$DOCKER" pull "$IMAGE"; then
 fi
 
 log "2. 准备数据目录"
-mkdir -p data/raw data/db data/audit data/garmin_tokens
+mkdir -p data/raw data/db data/audit data/garmin_tokens data/derived data/exercise_catalog
 
 log "2.1 FIT 逐秒明细自检"
 # 运动训练详情的「心率区间」「时间—心率」两张图只读

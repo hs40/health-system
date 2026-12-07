@@ -182,7 +182,7 @@ def build_strength_timeline(fit_sets: list[dict]) -> dict:
     - 正式动作数量按项目既有 ``exercises.json`` 清单的 ``counted`` 口径，
       热身 / 拉伸（``WARM_UP``）不计入（§8.4）。
     """
-    from app.domain.strength import exercises, notes
+    from app.domain.strength import catalog, exercises, notes
 
     moves = notes.load_moves()
     rows = sorted(fit_sets, key=lambda r: str(r.get("start_time") or "9999"))
@@ -204,7 +204,7 @@ def build_strength_timeline(fit_sets: list[dict]) -> dict:
         cat = str(raw_cat or "").upper() or "UNKNOWN"
         sub = notes.decode_sub(raw_cat, _first(row.get("category_subtype")))
         key = f"{cat}/{sub}"
-        zh = moves.get(key) or moves.get(f"{cat}/") or notes.prettify(sub or cat)
+        zh = catalog.resolve_name_zh(key, moves)
 
         segment: dict = {
             "kind": "exercise",

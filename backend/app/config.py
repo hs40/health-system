@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # 容器自己发现缺 fit_jsonl 的活动 → 下载 .fit → 解析 → 写 gz，与本机 daily + 人工搬运解耦。
     fit_backfill_cron: str = "30 23 * * *"  # 每日 23:30
 
+    # —— Garmin 官方动作库（每周自动增量更新，写入持久化目录）——
+    exercise_catalog_dir: Path = Path("./data/exercise_catalog")
+    exercise_catalog_sync_cron: str = "0 4 * * 0"  # 每周日 04:00
+
     # —— 钉钉群机器人（日报推送，2026-10-26）——
     # webhook 为空 = 功能禁用（前端按钮显示但禁用；定时任务跳过推送）。
     dingtalk_webhook: str = ""

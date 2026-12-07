@@ -5,18 +5,21 @@
  * 缺失的专属指标不展示、不虚构（§7.4 / §8.6）；不显示开始时间、不重复
  * Emoji 与运动类型颜色、不提供 FIT 下载入口（§7.4 / §7.8）。
  */
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { todayISO } from '../../lib/date'
 import { useTrainingDetail } from '../../hooks/trainingQueries'
 import type {
   ActivityDetail,
   DetailTemplate,
+  ExerciseDetailInfo,
   MetricRow,
   MuscleRegion,
   SegmentRow,
   SwimmingData,
   TrainingEffect,
 } from '../../api/training'
+import { ExerciseDetailPanel } from '../../components/training/ExerciseDetailPanel'
 import { HrSeriesChart, HrZoneChart, StrengthTimelineView } from '../../components/training/TrainingCharts'
 import { MuscleFigure } from '../../components/training/MuscleFigure'
 import { SportIcon } from '../../components/ui/SportIcon'
@@ -120,7 +123,15 @@ function LapSegmentTable({ segments }: { segments: SegmentRow[] }) {
 }
 
 /** §8.3 HIIT 分段注明动作中文名（Q7 动作库）。 */
-function HiitSegmentList({ segments }: { segments: SegmentRow[] }) {
+function HiitSegmentList({
+  segments,
+  exerciseDetails,
+  onSelectExercise,
+}: {
+  segments: SegmentRow[]
+  exerciseDetails?: Record<string, ExerciseDetailInfo>
+  onSelectExercise?: (key: string) => void
+}) {
   if (segments.length === 0) {
     return <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>本次无分段数据</p>
   }
@@ -132,7 +143,17 @@ function HiitSegmentList({ segments }: { segments: SegmentRow[] }) {
             <>休息 {s.duration_sec} 秒</>
           ) : (
             <>
-              <b>{s.name_zh}</b>
+              {s.key && exerciseDetails?.[s.key] && onSelectExercise ? (
+                <button
+                  type="button"
+                  className="font-bold underline decoration-dotted underline-offset-4 hover:opacity-80"
+                  onClick={() => onSelectExercise(s.key!)}
+                >
+                  {s.name_zh}
+                </button>
+              ) : (
+                <b>{s.name_zh}</b>
+              )}
               {s.reps != null && s.reps > 0
                 ? ` ${s.reps} 次`
                 : s.duration_sec && s.duration_sec > 0
@@ -141,6 +162,16 @@ function HiitSegmentList({ segments }: { segments: SegmentRow[] }) {
               {s.weight_kg != null && ` · ${s.weight_kg} kg`}
               {s.reps != null && s.reps > 0 && (
                 <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>{s.duration_sec} 秒</span>
+              )}
+              {s.key && exerciseDetails?.[s.key]?.has_detail && onSelectExercise && (
+                <button
+                  type="button"
+                  className="ml-2 rounded px-1.5 py-0.5 text-[var(--hs-fs-micro)]"
+                  style={{ background: 'var(--hs-surface-2)', color: 'var(--hs-accent)' }}
+                  onClick={() => onSelectExercise(s.key!)}
+                >
+                  解析
+                </button>
               )}
             </>
           )}
@@ -151,9 +182,44 @@ function HiitSegmentList({ segments }: { segments: SegmentRow[] }) {
 }
 
 /** Q11 肌群表格：中文为主 + 英文小字，按「肌群 → 本次涉及动作」聚合。 */
-function MuscleTable({ rows }: { rows: NonNullable<ActivityDetail['muscle_table']> }) {
+function MuscleTable({
+  rows,
+  exerciseDetails,
+  onSelectExercise,
+}: {
+  rows: NonNullable<ActivityDetail['muscle_table']>
+  exerciseDetails?: Record<string, ExerciseDetailInfo>
+  onSelectExercise?: (key: string) => void
+}) {
   if (rows.length === 0) {
     return <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>本次无肌群数据</p>
+  }
+  const keyByZh = new Map<string, string>()
+  for (const item of Object.values(exerciseDetails ?? {})) {
+    if (item.name_zh && !keyByZh.has(item.name_zh)) keyByZh.set(item.name_zh, item.key)
+  }
+  const renderMoveList = (moves: string[]) => {
+    if (moves.length === 0) return '—'
+    return moves.map((name, idx) => {
+      const k = keyByZh.get(name)
+      return (
+        <span key={`${name}-${idx}`}>
+          {idx > 0 && '、'}
+          {k && onSelectExercise ? (
+            <button
+              type="button"
+              className="underline decoration-dotted underline-offset-4 hover:opacity-80"
+              onClick={() => onSelectExercise(k)}
+              title="点击查看动作解析"
+            >
+              {name}
+            </button>
+          ) : (
+            name
+          )}
+        </span>
+      )
+    })
   }
   return (
     <div className="overflow-x-auto">
@@ -171,8 +237,8 @@ function MuscleTable({ rows }: { rows: NonNullable<ActivityDetail['muscle_table'
               <td className="py-1.5 font-semibold" style={{ color: 'var(--hs-ink)' }} title={r.en}>
                 {r.zh}
               </td>
-              <td className="py-1.5">{(r.primary_moves ?? []).join('、') || '—'}</td>
-              <td className="py-1.5">{(r.secondary_moves ?? []).join('、') || '—'}</td>
+              <td className="py-1.5">{renderMoveList(r.primary_moves ?? [])}</td>
+              <td className="py-1.5">{renderMoveList(r.secondary_moves ?? [])}</td>
             </tr>
           ))}
         </tbody>
@@ -181,13 +247,43 @@ function MuscleTable({ rows }: { rows: NonNullable<ActivityDetail['muscle_table'
   )
 }
 
-function StrengthSection({ activity }: { activity: ActivityDetail }) {
+function StrengthSection({
+  activity,
+  onSelectExercise,
+}: {
+  activity: ActivityDetail
+  onSelectExercise: (key: string) => void
+}) {
+  const details = activity.exercise_details ?? {}
+  const detailItems = Object.values(details)
   return (
     <div className="space-y-4">
       <section className="hs-card">
         <h2 className="hs-section-title mb-3">训练时间轴</h2>
         {activity.timeline ? (
-          <StrengthTimelineView timeline={activity.timeline} />
+          <StrengthTimelineView
+            timeline={activity.timeline}
+            exerciseDetails={details}
+            onSelectExercise={onSelectExercise}
+          />
+        ) : detailItems.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
+              本次缺逐组 FIT 明细，以下为汇总动作清单（点击可查看动作解析与肌群）：
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {detailItems.map((ex) => (
+                <button
+                  key={ex.key}
+                  type="button"
+                  className="hs-btn text-[var(--hs-fs-small)]"
+                  onClick={() => onSelectExercise(ex.key)}
+                >
+                  {ex.name_zh}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>本次无逐组数据</p>
         )}
@@ -195,7 +291,11 @@ function StrengthSection({ activity }: { activity: ActivityDetail }) {
       {/* §8.4 / Q11：先表格后人体图 */}
       <section className="hs-card">
         <h2 className="hs-section-title mb-3">训练肌群</h2>
-        <MuscleTable rows={activity.muscle_table ?? []} />
+        <MuscleTable
+          rows={activity.muscle_table ?? []}
+          exerciseDetails={details}
+          onSelectExercise={onSelectExercise}
+        />
       </section>
       <section className="hs-card">
         <h2 className="hs-section-title mb-3">肌肉热力图</h2>
@@ -256,8 +356,12 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 /** 按六类模板组织详情内容；「其他」只保留基本信息，不补不存在的指标。 */
 function DetailBody({ activity }: { activity: ActivityDetail }) {
+  const [selectedExerciseKey, setSelectedExerciseKey] = useState<string | null>(null)
   const t: DetailTemplate = activity.template
   const cardio = t === 'running' || t === 'indoor_cardio' || t === 'hiit'
+  const details = activity.exercise_details ?? {}
+  const selectedExercise = selectedExerciseKey ? details[selectedExerciseKey] ?? null : null
+
   return (
     <div className="space-y-4">
       <Card title="训练指标">
@@ -278,7 +382,11 @@ function DetailBody({ activity }: { activity: ActivityDetail }) {
           </Card>
           <Card title="训练分段">
             {t === 'hiit' ? (
-              <HiitSegmentList segments={activity.segments ?? []} />
+              <HiitSegmentList
+                segments={activity.segments ?? []}
+                exerciseDetails={details}
+                onSelectExercise={setSelectedExerciseKey}
+              />
             ) : (
               <LapSegmentTable segments={activity.segments ?? []} />
             )}
@@ -326,8 +434,11 @@ function DetailBody({ activity }: { activity: ActivityDetail }) {
         </Card>
       )}
 
-      {t === 'strength' && <StrengthSection activity={activity} />}
+      {t === 'strength' && (
+        <StrengthSection activity={activity} onSelectExercise={setSelectedExerciseKey} />
+      )}
       {t === 'swimming' && <SwimmingSection data={activity.swimming ?? undefined} />}
+      <ExerciseDetailPanel exercise={selectedExercise} onClose={() => setSelectedExerciseKey(null)} />
     </div>
   )
 }

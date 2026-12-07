@@ -26,6 +26,7 @@ services:
       DB_PATH: /data/db/health.db
       AUDIT_DIR: /data/audit
       GARMIN_TOKENSTORE: /data/garmin_tokens
+      EXERCISE_CATALOG_DIR: /data/exercise_catalog
       QWEATHER_PRIVATE_KEY_PATH: /app/secrets/qweather_ed25519_private.pem
       APP_HOST: 127.0.0.1
       APP_PORT: "8000"
@@ -43,6 +44,8 @@ services:
       - ./data/db:/data/db
       - ./data/audit:/data/audit
       - ./data/garmin_tokens:/data/garmin_tokens
+      - ./data/derived:/data/derived
+      - ./data/exercise_catalog:/data/exercise_catalog
       # secrets 只读挂载（和风天气 Ed25519 私钥等，不入镜像，运行时注入）
       - ./secrets:/app/secrets:ro
     ports:

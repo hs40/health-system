@@ -28,6 +28,8 @@ export type TrainingEffect = S['TrainingEffect']
 export type StrengthTimeline = S['StrengthTimeline']
 export type MuscleRow = S['MuscleRow']
 export type MuscleRegion = S['MuscleRegion']
+export type ExerciseMuscleTag = S['ExerciseMuscleTag']
+export type ExerciseDetailInfo = S['ExerciseDetailInfo']
 export type SwimmingData = S['SwimmingData']
 /** 三态：ok / no_hr_samples / fit_missing（后端内联在 ActivityDetail 里）。 */
 export type HrDataState = S['ActivityDetail']['hr_data_state']

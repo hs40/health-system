@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import type { EChartsOption } from 'echarts'
 import { Chart, CHART_COLORS } from '../ui/Chart'
-import type { HrDataState, HrPoint, HrZoneStats, StrengthTimeline } from '../../api/training'
+import type { ExerciseDetailInfo, HrDataState, HrPoint, HrZoneStats, StrengthTimeline } from '../../api/training'
 
 /**
  * 三态占位文案：把「FIT 明细未同步」与「本次确实无逐秒心率」分开。
@@ -146,7 +146,15 @@ export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrD
 }
 
 /** §8.4 / Q12 力量时间轴：动作显示在对应时间段上，休息统一用秒，不写起止时刻。 */
-export function StrengthTimelineView({ timeline }: { timeline: StrengthTimeline }) {
+export function StrengthTimelineView({
+  timeline,
+  exerciseDetails,
+  onSelectExercise,
+}: {
+  timeline: StrengthTimeline
+  exerciseDetails?: Record<string, ExerciseDetailInfo>
+  onSelectExercise?: (key: string) => void
+}) {
   const { active_seconds, rest_seconds } = timeline
   const segments = timeline.segments ?? []
   return (
@@ -193,7 +201,19 @@ export function StrengthTimelineView({ timeline }: { timeline: StrengthTimeline 
               <span style={{ color: 'var(--hs-ink-4)' }}>休息 {seg.duration_sec} 秒</span>
             ) : (
               <span style={{ color: 'var(--hs-ink)' }}>
-                <b>{seg.name_zh}</b>
+                {seg.key && exerciseDetails?.[seg.key] && onSelectExercise ? (
+                  <button
+                    type="button"
+                    className="font-bold underline decoration-dotted underline-offset-4 transition-opacity hover:opacity-80"
+                    style={{ color: 'var(--hs-ink)' }}
+                    onClick={() => onSelectExercise(seg.key!)}
+                    title="点击查看动作解析、肌群与示意图"
+                  >
+                    {seg.name_zh}
+                  </button>
+                ) : (
+                  <b>{seg.name_zh}</b>
+                )}
                 {seg.reps != null && seg.reps > 0
                   ? ` ${seg.reps} 次`
                   : seg.duration_sec > 0
@@ -204,6 +224,19 @@ export function StrengthTimelineView({ timeline }: { timeline: StrengthTimeline 
                   <span className="ml-1.5" style={{ color: 'var(--hs-ink-4)' }}>
                     {seg.duration_sec} 秒
                   </span>
+                )}
+                {seg.key && exerciseDetails?.[seg.key]?.has_detail && onSelectExercise && (
+                  <button
+                    type="button"
+                    className="ml-2 rounded px-1.5 py-0.5 text-[var(--hs-fs-micro)]"
+                    style={{
+                      background: 'var(--hs-surface-2)',
+                      color: 'var(--hs-accent)',
+                    }}
+                    onClick={() => onSelectExercise(seg.key!)}
+                  >
+                    解析
+                  </button>
                 )}
               </span>
             )}

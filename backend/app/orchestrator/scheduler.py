@@ -30,11 +30,14 @@ from app.db.models import DailyReportRow
 from app.db.session import init_db, session_scope
 from app.domain.fault_classifier import FaultKind
 from app.domain.sleep import SLEEP_COMPLETE, should_defer, sleep_state
+from app.domain.strength import catalog as exercise_catalog
+from app.domain.strength import muscles as exercise_muscles
 from app.logging_conf import log_context
 from app.schemas.domain import StandardDaily
 from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
+from app.services.exercise_catalog_sync import sync_exercise_catalog
 from app.services.fit_backfill import run_backfill
 from app.services.local_evening_sync import run_local_evening_sync
 from app.services.plan_service import (
@@ -274,6 +277,34 @@ def run_fit_backfill_job() -> dict:
         return {"ok": False, "errors": [f"{type(e).__name__}: {e}"]}
 
 
+def run_exercise_catalog_sync_job() -> dict:
+    """每周 Garmin 官方动作库增量同步（写入持久化目录并热刷新内存缓存）。"""
+    settings = get_settings()
+    target = dt.date.today()
+    rt_dir = settings.exercise_catalog_dir
+    try:
+        with log_context(task_id="exercise_catalog_sync", date=target):
+            res = sync_exercise_catalog(
+                exercises_out=rt_dir / "garmin_exercises.json",
+                catalog_out=rt_dir / "garmin_exercise_catalog.json",
+                images_dir=rt_dir / "images",
+                existing_catalog_path=exercise_catalog.BUILTIN_CATALOG_PATH,
+            )
+            exercise_catalog.reload_cache()
+            exercise_muscles.reload_cache()
+            logger.info("Garmin 官方动作库周同步完成: %s", res)
+            return res
+    except Exception as e:  # noqa: BLE001 — 失败记 Fault，不崩调度器
+        with log_context(task_id="exercise_catalog_sync", date=target):
+            logger.error("Garmin 官方动作库周同步失败: %s", e)
+        try:
+            with session_scope() as session:
+                _record_step_fault(session, step="exercise_catalog_sync", day=target, exc=e)
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": False, "errors": [f"{type(e).__name__}: {e}"]}
+
+
 def run_monthly_job() -> dict:
     """月任务（阶段 C）：上月月报 + 长期目标偏离分析（TC.3）。"""
     settings = get_settings()
@@ -397,6 +428,13 @@ def build_scheduler() -> BackgroundScheduler:
         run_fit_backfill_job,
         _crontab_trigger(settings.fit_backfill_cron, settings.sched_tz),
         id="fit_backfill",
+        replace_existing=True,
+    )
+    # Garmin 官方动作库每周增量同步（默认周日 04:00）
+    sched.add_job(
+        run_exercise_catalog_sync_job,
+        _crontab_trigger(settings.exercise_catalog_sync_cron, settings.sched_tz),
+        id="exercise_catalog_sync",
         replace_existing=True,
     )
     return sched

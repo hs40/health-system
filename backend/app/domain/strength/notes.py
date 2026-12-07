@@ -44,6 +44,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.domain.strength.catalog import resolve_name_zh
+
 DATA_DIR = Path(__file__).parent
 MOVES_PATH = DATA_DIR / "moves_zh.json"
 CORRECTIONS_PATH = DATA_DIR / "corrections.json"
@@ -303,7 +305,7 @@ def build_strength_notes(
             entries.append((start, overrides[key]))
             continue
 
-        zh = moves_map.get(key) or moves_map.get(f"{cat}/") or prettify(sub or cat)
+        zh = resolve_name_zh(key, moves_map)
         is_single = key in single_side
 
         max_weight = _num(item.get("maxWeight"))

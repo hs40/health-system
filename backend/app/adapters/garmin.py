@@ -85,13 +85,16 @@ _STANDARDIZE_SOURCES: tuple[str, ...] = (
     "weight",
 )
 
-# 23:00 容器内 5 天滚动健康刷新目标集（与 ``_STANDARDIZE_SOURCES`` 同源 + ``lifestyle_logging``）：
-# 覆盖全部参与计算、前端趋势展示、习惯打卡与 Tredict 健康上传的核心数据集
-# （2026-12-04 修复：07:30 日任务会把未打卡的空白 lifestyle_logging 模板永久冻结，
-# 纳入滚动刷新后可确保晚间/补记打卡自动覆盖旧模板）。
+# 23:00 容器内 5 天滚动健康刷新目标集
+# （``_STANDARDIZE_SOURCES`` + ``lifestyle_logging`` + 日内压力/身体电量）：
+# 覆盖全部参与计算、前端趋势展示、习惯打卡与日内压力/身体电量完整序列
+# （2026-12-04 修复：lifestyle_logging 纳入滚动刷新；
+#   2026-12-07 修复：stress / body_battery 纳入滚动刷新，避免晨间首次同步后被永久截断）。
 ROLLING_HEALTH_DATASETS: tuple[str, ...] = (
     *_STANDARDIZE_SOURCES,
     "lifestyle_logging",
+    "stress",
+    "body_battery",
 )
 
 # 可选数据集：空载荷属**正常**（如休息日无活动 / 当天没称重 / 没打卡 / 无训练准备度），
@@ -586,6 +589,51 @@ class GarminAdapter:
             len(result.errors),
         )
         return result, changed
+
+    def download_wellness_zip(self, day: dt.date) -> bytes | None:
+        """下载单日健康快照 ZIP（含逐分钟 ``*_WELLNESS.fit``）。"""
+        g = self.client()
+        data = g.download_health_snapshot(day.isoformat())
+        if not isinstance(data, (bytes, bytearray)) or not data:
+            return None
+        return bytes(data)
+
+    def refresh_health_snapshot(
+        self,
+        day: dt.date,
+        *,
+        window_days: int = RAW_REFRESH_WINDOW_DAYS,
+        force: bool = False,
+        today: dt.date | None = None,
+    ) -> str:
+        """按滚动窗口（或 ``force=True``）拉取并更新 ``health_snapshot/<date>.zip``。
+
+        返回状态：``written`` / ``superseded`` / ``frozen`` / ``same`` / ``empty``。
+        """
+        path = self.raw_root / "health_snapshot" / f"{day.isoformat()}.zip"
+        cutoff = (today or dt.date.today()) - dt.timedelta(days=window_days - 1)
+        if path.exists() and not force and day < cutoff:
+            return "frozen"
+
+        payload = self.download_wellness_zip(day)
+        if not payload:
+            return "empty"
+
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+            return "written"
+
+        old_bytes = path.read_bytes()
+        if old_bytes == payload:
+            return "same"
+
+        stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S%f")
+        dst = self.raw_root / "_superseded" / "health_snapshot" / f"{day.isoformat()}.{stamp}.zip"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dst)
+        path.write_bytes(payload)
+        return "superseded"
 
     # ------------------------------------------------------------
     # 标准化（TA.4）

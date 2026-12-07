@@ -532,6 +532,30 @@ class MuscleRegion(BaseModel):
     level: Literal["primary", "secondary", "none"]
 
 
+class ExerciseMuscleTag(BaseModel):
+    code: str
+    zh: str
+    en: str
+
+
+class ExerciseDetailInfo(BaseModel):
+    key: str
+    name_zh: str
+    name_en: str
+    workout_types: list[str] = Field(default_factory=list)
+    primary_muscles: list[ExerciseMuscleTag] = Field(default_factory=list)
+    secondary_muscles: list[ExerciseMuscleTag] = Field(default_factory=list)
+    equipments: list[str] = Field(default_factory=list)
+    equipments_zh: list[str] = Field(default_factory=list)
+    has_detail: bool = False
+    difficulty: str | None = None
+    description: str | None = None
+    steps: list[str] = Field(default_factory=list)
+    tips: list[str] = Field(default_factory=list)
+    image_url: str | None = None
+    garmin_url: str | None = None
+
+
 class SwimmingLength(BaseModel):
     stroke: str | None = None
     duration_sec: float
@@ -575,6 +599,7 @@ class ActivityDetail(BaseModel):
     muscles: list[MuscleRegion] | None = None
     swimming: SwimmingData | None = None
     running_dynamics: dict | None = None
+    exercise_details: dict[str, ExerciseDetailInfo] = Field(default_factory=dict)
 
 
 class DetailResponse(BaseModel):

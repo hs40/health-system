@@ -32,6 +32,12 @@ def test_lookup_falls_back_to_category_and_drops_empty_muscles() -> None:
     assert none_hit.secondary == ()
     assert none_hit.source == "none"
 
+    # 悬吊静力类别兜底（与 SUSPENSION/PULL_UP 同源）
+    susp_hit = lookup("SUSPENSION/")
+    assert [m.code for m in susp_hit.primary] == ["LATS", "TRAPS"]
+    assert [m.code for m in susp_hit.secondary] == ["BICEPS", "FOREARM", "SHOULDERS"]
+    assert susp_hit.source == "category"
+
     # 脏数据：官方 secondary 共 7 项含 1 个空串，不得进入结果
     dirty = lookup("PLANK/WEIGHTED_SIDE_PLANK_LIFT")
     assert [m.code for m in dirty.primary] == ["OBLIQUES"]

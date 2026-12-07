@@ -200,8 +200,9 @@ def effective_e1rm_load(
     """计算用于 e1RM 估算的等效负重口径 ``(ext_weight_kg, include_bw, bw_factor)``。
 
     - 自重类动作（``mode == bodyweight``）：沿用自重系数与附加负重；
-    - 双手双哑铃动作：当 Garmin 实录值 ``0 < raw_weight_kg <= max_single_dumbbell_kg`` 时，
-      自动乘 ``e1rm_weight_multiplier``（默认 2.0）；超过单只上限视为已录总重，不重复翻倍；
+    - 器械/自由重量动作：Garmin 实录重量已为动作实际总负重（含双哑铃总和或杠铃总重），
+      ``e1rm_weight_multiplier`` 默认为 ``1.0``；仅当显式配置 ``> 1.0`` 且
+      ``0 < raw_weight_kg <= max_single_dumbbell_kg`` 时才按倍率换算；
     - 负重深蹲类动作（``e1rm_include_bw=True``）：在外部总重基础上通过 ``estimate_e1rm``
       叠算自重基数（如 ``0.70 × 体重``）。
     """
@@ -284,15 +285,16 @@ def estimate_load(
             excluded_sets += sets_n
             continue
 
+        bw_f = float(item.get("bw_factor") or 0.0)
         if mode == MODE_MACHINE and volume_g > 0:
             value = volume_g / 1000.0
-        elif mode == MODE_BODYWEIGHT and reps > 0:
+        elif (mode == MODE_BODYWEIGHT or (mode == MODE_MACHINE and bw_f > 0)) and reps > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算自重负荷）")
                 continue
             # Garmin summarizedExerciseSets[].reps 已是该动作全部组的累计总次数，
             # 不再乘 sets_n（修复 S-1 重复乘组数导致自重负荷系统性高估问题）。
-            value = reps * body * float(item.get("bw_factor") or 0.0)
+            value = reps * body * bw_f
         elif mode == MODE_ISOMETRIC and secs > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算等长负荷）")
@@ -360,15 +362,16 @@ def compute_iwvl(
             excluded_sets += sets_n
             continue
 
+        bw_f = float(item.get("bw_factor") or 0.0)
         if mode == MODE_MACHINE and volume_g > 0 and reps > 0:
             tonnage = volume_g / 1000.0
             w_eff = tonnage / float(reps)
             eff_reps = float(reps)
-        elif mode == MODE_BODYWEIGHT and reps > 0:
+        elif (mode == MODE_BODYWEIGHT or (mode == MODE_MACHINE and bw_f > 0)) and reps > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算自重负荷）")
                 continue
-            w_eff = body * float(item.get("bw_factor") or 0.0)
+            w_eff = body * bw_f
             added_g = float(item.get("maxWeight") or 0.0)
             if added_g > 0:
                 w_eff += added_g / 1000.0
