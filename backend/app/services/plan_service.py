@@ -1,31 +1,20 @@
-"""计划服务 · 周计划生成/评估/确认（TB.1-TB.3 / REQ-PLAN-006）。
+"""计划服务 · 周计划生成/锁定/解锁/确认/传导（v4.5）。
 
-原 733 行单体已按职责拆分（ARCHITECTURE_REVIEW A.1.2）：
-
-- ``plan_upload``   —— Garmin 课程上传/排期/回读（``upload_session`` /
-  ``scheduled_on`` / ``reconcile_unknown``）；
-- ``plan12w_service`` —— 12 周滚动计划（``generate_plan12w`` / ``latest_plan12w``）；
-- 本模块 —— 周计划与上述两块的**兼容门面**，保持既有调用方
-  ``from app.services.plan_service import ...`` 不变。
-
-安全约束（REQ-RISK-003）：高风险或存在硬性拦截时**不上传计划**。
-未知处理（REQ-TASK-004）：上传请求超时 → 状态记 ``unknown``，**不盲目重发**，
-须先用 ``reconcile_unknown`` 回读 Garmin 端真实状态再决定。
+职责分工：
+- ``plan_upload``    —— Garmin 课程上传/排期/回读；
+- ``plan12w_service`` —— 12+1 周真实滚动周期与蓝图动态排课引擎；
+- 本模块              —— 周计划 CRUD、确定性安全校验、确认锁定/解锁与每日计划传导。
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import logging
 
 from sqlmodel import Session, select
 
-from app.adapters.llm import LlmAdapter
 from app.config import Settings
-from app.db.models import TrainingSessionRow, WeeklyPlanRow
-from app.domain.load.acwr import load_metrics_on
-from app.domain.plan12w_templates import build_week_days_template
+from app.db.models import DailyPlanProposalRow, TrainingSessionRow, WeeklyPlanRow
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.prescription import complete_steps as _complete_steps
 from app.errors import AppError
@@ -40,32 +29,26 @@ from app.schemas.enums import (
     AuditCategory,
     ErrorCode,
     SessionStatus,
-    Sport,
 )
-from app.services.capability_service import get_objective_fitness_snapshot
-from app.services.plan12w_service import _prefer_indoor_for_week
-from app.services.plan_context import baseline_desc, strategy_link
+from app.services.plan12w_service import (
+    PLAN12W_WEEKS,
+    build_and_save_week_draft,
+    collect_scheduling_signals,
+    generate_plan12w,
+    is_week_schedule_declared,
+    latest_confirmed_weekly_plan,
+    latest_plan12w,
+)
+from app.services.plan_context import strategy_link
+from app.services.plan_upload import (
+    reconcile_unknown,
+    scheduled_on,
+    upload_session,
+)
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_training_profile
-from app.storage.derived_store import all_latest_baselines, load_range
 
 logger = logging.getLogger("hs.services.plan")
-
-_SPORTS = {s.value: s for s in Sport}
-
-
-# ============================================================
-# 周计划（TB.1/TB.2/TB.3 / REQ-PLAN-006 / D17 / D18）
-# ============================================================
-WEEK_SYSTEM = (
-    "你是一名训练计划助手。请为给定的一周（周一至周日）安排训练，"
-    "遵守：默认每周 4–5 练（2–3 跑 + 2 力量，留足 2–3 天休息）；"
-    "夜班当日可正常训练（建议 19:30 前完成），下夜班次日禁止安排高强度间歇或大重量力量；"
-    "力量防失眠硬护栏：禁止连续两天安排力量，禁止高强度跑步（Z3+/间歇）次日紧接力量；"
-    "力量日默认建议 19:30 前完成且组间休息 90–120 秒；"
-    "高风险日不安排强度课；同一天只安排一次主要训练。"
-    "不要给出医学诊断。输出必须是 JSON 对象。"
-)
 
 
 def _plan_payload(plan: WeeklyPlan) -> dict:
@@ -77,6 +60,9 @@ def _plan_payload(plan: WeeklyPlan) -> dict:
                 "weekday": d.weekday,
                 "is_night_shift": d.is_night_shift,
                 "session": (d.session.model_dump(mode="json") if d.session else None),
+                "original_session": (
+                    d.original_session.model_dump(mode="json") if d.original_session else None
+                ),
                 "note": d.note,
             }
             for d in plan.days
@@ -84,15 +70,24 @@ def _plan_payload(plan: WeeklyPlan) -> dict:
         "status": plan.status,
         "version": plan.version,
         "strategy": plan.strategy,
-        # 最近一次评估随计划落库：刷新后仍能看到「已评估 / 被硬阻断」状态。
-        # ``evaluation`` 在模型上是 ``PlanEvaluation``，落库前必须显式 dump，
-        # 否则 JSON 列会拿到 pydantic 对象直接报 not JSON serializable。
         "evaluation": (
             plan.evaluation.model_dump(mode="json")
             if isinstance(plan.evaluation, PlanEvaluation)
             else plan.evaluation
         ),
     }
+
+
+def attach_plan_meta(session: Session, plan: WeeklyPlan) -> WeeklyPlan:
+    """现算本周计划的结构化冲突、硬阻断与是否存在已确认版本（不落库）。"""
+    rule_conflicts = check_plan(plan.days)
+    plan.conflicts = [PlanConflict(**c.to_dict()) for c in rule_conflicts]
+    plan.has_hard_block = has_hard_block(rule_conflicts)
+    plan.has_confirmed_version = (
+        plan.status == "confirmed"
+        or latest_confirmed_weekly_plan(session, plan.week_start) is not None
+    )
+    return plan
 
 
 def latest_weekly_plan(session: Session, week_start: dt.date) -> WeeklyPlan | None:
@@ -129,11 +124,17 @@ def _save_weekly_plan(session: Session, plan: WeeklyPlan, status: str) -> None:
 
 
 def save_weekly_plan(session: Session, plan: WeeklyPlan, status: str = "draft") -> WeeklyPlan:
-    """落库用户编辑后的周计划（PUT /weekly/:weekStart）。"""
+    """落库用户编辑后的周计划（PUT /weekly/:weekStart）。已确认锁定态拒绝直接覆写。"""
     if plan.week_start.weekday() != 0:
         raise AppError(ErrorCode.VALIDATION, "week_start 必须是周一（D17）")
+    cur = latest_weekly_plan(session, plan.week_start)
+    if cur is not None and cur.status == "confirmed":
+        raise AppError(
+            ErrorCode.VALIDATION,
+            "本周计划已锁定为最终计划，请先点击「修改训练计划」解锁后再编辑",
+        )
     _save_weekly_plan(session, plan, status)
-    return plan
+    return attach_plan_meta(session, plan)
 
 
 def generate_weekly_plan(
@@ -142,160 +143,126 @@ def generate_weekly_plan(
     settings: Settings,
     *,
     night_shift_days: list[dt.date] | None = None,
+    no_night_shift: bool = False,
 ) -> WeeklyPlan:
-    """用新确定性科学排课引擎生成周计划草稿（已移除旧自由 LLM 排课）。"""
+    """与 12 周计划完全共用同一套蓝图排课引擎生成单周草稿。"""
     if week_start.weekday() != 0:
         raise AppError(ErrorCode.VALIDATION, "week_start 必须是周一（D17）")
-    nights = {d.isoformat() for d in (night_shift_days or [])}
+
+    cur = latest_weekly_plan(session, week_start)
+    if cur is not None and cur.status == "confirmed":
+        raise AppError(
+            ErrorCode.VALIDATION,
+            "本周已保存为最终计划，请先点击「修改训练计划」解锁后再重新生成",
+        )
+
     week_end = week_start + dt.timedelta(days=6)
+    p12 = latest_plan12w(session)
+
+    # 合并夜班与无夜班声明（调用方未传时继承 12 周计划里已存的排班声明）
+    nights: set[dt.date] = set(night_shift_days or [])
+    no_weeks: set[dt.date] = {week_start} if no_night_shift else set()
+    if not nights and not no_night_shift and p12 is not None:
+        nights = {
+            d
+            for d in p12.night_shift_days
+            if week_start <= d <= week_end
+        }
+        if week_start in set(p12.no_night_shift_weeks):
+            no_weeks.add(week_start)
+
+    if not is_week_schedule_declared(week_start, nights, no_weeks):
+        raise AppError(
+            ErrorCode.VALIDATION,
+            "请先勾选本周夜班排班或勾选「本周无夜班」后再生成课表",
+        )
 
     prof = effective_training_profile(session, settings)
-    p12 = latest_plan12w(session)
     phase = "base"
     week_index = 1
-    load_factor: float | None = None
+    load_factor = 1.0
+    season_weights: dict[str, float] | None = None
     if p12 is not None:
         hit = next((w for w in p12.weeks if w.week_start == week_start), None)
         if hit is not None:
             phase = hit.phase
             week_index = hit.week_index
-            load_factor = hit.target_load_factor
+            load_factor = float(hit.target_load_factor)
+            season_weights = dict(hit.season_weights) if hit.season_weights else None
 
-    loads_rows = load_range(session, week_start - dt.timedelta(days=56), week_start)
-    loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
-    load_state = load_metrics_on(loads, week_start)
-    snapshot = get_objective_fitness_snapshot(session, settings, as_of=week_start)
-    recent_freq = float(
-        ((snapshot.metrics_summary or {}).get("recent") or {}).get("weekly_avg_sessions") or 0.0
-    )
-    acwr_val = load_state.get("acwr")
-    sessions_target = (
-        5
-        if (
-            prof.weekly_days_max >= 5
-            and recent_freq >= 4.5
-            and (acwr_val is None or float(acwr_val) < 1.25)
-        )
-        else min(5, max(4, prof.weekly_days_min))
-    )
+    as_of = min(dt.date.today(), week_end)
+    if week_start < dt.date.today() - dt.timedelta(days=7):
+        as_of = week_start
+    _, signals, sessions_target, _ = collect_scheduling_signals(session, settings, as_of, prof)
+    strat = strategy_link(session, settings, week_start, week_end)
 
-    prefer_indoor = _prefer_indoor_for_week(session, week_start)
-    plan_days = build_week_days_template(
-        week_start,
+    plan, outcome, tag = build_and_save_week_draft(
+        session,
+        week_start=week_start,
         phase=phase,
-        night_shift_days=nights,
-        sessions_target=sessions_target,
-        profile=prof,
         week_index=week_index,
         load_factor=load_factor,
-        acwr=float(acwr_val) if acwr_val is not None else None,
-        tsb=float(load_state["tsb"]) if load_state.get("tsb") is not None else None,
-        rest_days_streak=int(load_state.get("rest_days_streak") or 0),
-        prefer_indoor_winter=prefer_indoor,
+        night_shift_days=nights,
+        no_night_shift_weeks=no_weeks,
+        signals=signals,
+        sessions_target=sessions_target,
+        profile=prof,
+        strategy=strat,
+        season_weights=season_weights,
     )
-
-    plan = WeeklyPlan(week_start=week_start, days=plan_days, status="draft", version=1)
-    plan.strategy = strategy_link(session, settings, week_start, week_end)
-    _save_weekly_plan(session, plan, "draft")
+    if plan is None:
+        raise AppError(
+            ErrorCode.VALIDATION,
+            f"生成周计划草稿受阻（{tag}）",
+        )
+    session.commit()
     audit(
         session,
         AuditCategory.PLAN_VERSION,
         ref=f"weekly:{week_start.isoformat()}",
         detail={
             "op": "generate_deterministic",
-            "phase": phase,
+            "phase": outcome.effective_phase if outcome else phase,
             "week_index": week_index,
+            "load_factor": outcome.effective_load_factor if outcome else load_factor,
             "sessions_target": sessions_target,
-            "prefer_indoor_winter": prefer_indoor,
-            "night_shift_days": sorted(nights),
-            "sessions": sum(1 for d in plan_days if d.session),
+            "night_shift_days": sorted(d.isoformat() for d in nights),
+            "no_night_shift": week_start in no_weeks,
+            "sessions": sum(1 for d in plan.days if d.session),
         },
         audit_dir=settings.audit_dir,
     )
-    return plan
+    return attach_plan_meta(session, plan)
 
 
-def evaluate_weekly_plan(
+def unlock_weekly_plan(
     session: Session, week_start: dt.date, settings: Settings
-) -> PlanEvaluation:
-    """AI 评估周计划：findings / suggestions / conflicts / risk_notes（TB.3）。"""
+) -> WeeklyPlan:
+    """将已确认周计划解锁为草稿编辑态（追加新草稿版本，保留原 confirmed 版本供每日计划读取）。"""
     plan = latest_weekly_plan(session, week_start)
     if plan is None:
         raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
-
-    baselines = all_latest_baselines(session)
-    llm = LlmAdapter(settings)
-    base_desc = baseline_desc(baselines)
-    ask = (
-        "请输出 JSON：{\"findings\":[..],\"suggestions\":[..],"
-        "\"conflicts\":[..],\"risk_notes\":[..]}"
-    )
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "你是训练计划审阅助手。请指出该周计划与恢复数据/基线的冲突、风险与改进建议。"
-                "不给出医学诊断。输出必须是 JSON 对象。"
-            ),
-        },
-        {
-            "role": "user",
-            "content": (
-                f"周计划：{json.dumps(_plan_payload(plan), ensure_ascii=False)}\n"
-                f"个人基线：{json.dumps(base_desc, ensure_ascii=False)}\n"
-                f"{ask}"
-            ),
-        },
-    ]
-    data = llm.chat_json(messages, required_keys=("findings", "suggestions"))
-
-    # 确定性安全规则（不依赖 LLM）：结构化冲突 + 硬性阻断判定。
-    # 这是「安全边界」的唯一实现——前端据此禁用确认，确认接口再次校验。
-    rule_conflicts = check_plan(plan.days)
-    llm_conflicts = [
-        PlanConflict(
-            days=[],
-            kind="goal_mismatch",  # LLM 冲突归入提示类，不参与阻断
-            severity="warn",
-            hard_block=False,
-            message=str(x),
-            source="ai",
-        )
-        for x in data.get("conflicts", [])
-        if str(x).strip()
-    ]
-    structured = [PlanConflict(**c.to_dict()) for c in rule_conflicts] + llm_conflicts
-
-    evaluation = PlanEvaluation(
-        week_start=week_start,
-        findings=[str(x) for x in data.get("findings", [])],
-        suggestions=[str(x) for x in data.get("suggestions", [])],
-        conflicts=[c.message for c in structured],
-        structured_conflicts=structured,
-        hard_block=has_hard_block(rule_conflicts),
-        risk_notes=[str(x) for x in data.get("risk_notes", [])],
-        evaluated_at=dt.datetime.now(),
-    )
-    plan.evaluation = evaluation.model_dump(mode="json")
-    _save_weekly_plan(session, plan, "evaluated")
+    if plan.status != "confirmed":
+        raise AppError(ErrorCode.VALIDATION, "当前周计划并非已确认状态，无需解锁")
+    _save_weekly_plan(session, plan, "draft")
     audit(
         session,
         AuditCategory.PLAN_VERSION,
         ref=f"weekly:{week_start.isoformat()}",
-        detail={"op": "evaluate", "evaluation": evaluation.model_dump(mode="json")},
+        detail={"op": "unlock", "version": plan.version},
         audit_dir=settings.audit_dir,
     )
-    return evaluation
+    return attach_plan_meta(session, plan)
 
 
 def confirm_weekly_plan(session: Session, week_start: dt.date, settings: Settings) -> WeeklyPlan:
-    """用户确认周计划最终版（TB.3 状态机：evaluated → confirmed）。"""
+    """用户确认周计划最终版（draft/evaluated → confirmed），并立即传导刷新今日每日训练计划。"""
     plan = latest_weekly_plan(session, week_start)
     if plan is None:
         raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
     if plan.status not in ("evaluated", "draft"):
         raise AppError(ErrorCode.VALIDATION, f"当前状态 {plan.status} 不可确认")
-    # 硬性安全边界：未通过确定性规则的计划不得确认生效——**不因用户确认而绕过**。
+
     blocks = [c for c in check_plan(plan.days) if c.hard_block]
     if blocks:
         raise AppError(
@@ -303,24 +270,73 @@ def confirm_weekly_plan(session: Session, week_start: dt.date, settings: Setting
             f"计划存在 {len(blocks)} 项硬性安全阻断，无法保存为最终计划：{blocks[0].message}",
             detail={"hard_blocks": [c.to_dict() for c in blocks]},
         )
+
     _save_weekly_plan(session, plan, "confirmed")
+
+    # 传导到每日训练计划：若本周包含今天，立即基于新确认的周计划刷新今日调课建议与当日课表
+    today = dt.date.today()
+    propagation_note: str | None = None
+    if week_start <= today <= week_start + dt.timedelta(days=6):
+        existing_prop = session.exec(
+            select(DailyPlanProposalRow)
+            .where(
+                DailyPlanProposalRow.date == today,
+                DailyPlanProposalRow.status != "superseded",
+            )
+            .order_by(DailyPlanProposalRow.created_at.desc())  # type: ignore[attr-defined]
+        ).first()
+        if (
+            existing_prop is not None
+            and existing_prop.status in ("confirmed", "kept_original")
+            and existing_prop.garmin_workout_id is not None
+        ):
+            propagation_note = (
+                "已保存为最终周计划；今日计划此前已确认并同步至佳明课程库，未静默覆盖"
+                "（如需按新周计划更新，请在日报页重新生成今日建议）"
+            )
+        else:
+            try:
+                from app.services.daily_coach_service import generate_daily_proposal
+
+                prop = generate_daily_proposal(session, today, settings, use_llm=False)
+                if prop.proposed_session is None:
+                    propagation_note = "已保存为最终周计划，并已同步今日为休息/恢复安排"
+                else:
+                    propagation_note = (
+                        f"已保存为最终周计划，并已同步更新今日训练计划：{prop.proposed_session.name}"
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("周计划确认后传导刷新今日计划失败 day=%s: %s", today, exc)
+                propagation_note = "已保存为最终周计划（今日日报联动刷新异常，可在日报页手动刷新）"
+
     audit(
         session,
         AuditCategory.PLAN_VERSION,
         ref=f"weekly:{week_start.isoformat()}",
-        detail={"op": "confirm", "version": plan.version},
+        detail={
+            "op": "confirm",
+            "version": plan.version,
+            "propagation_note": propagation_note,
+        },
         audit_dir=settings.audit_dir,
     )
-    return plan
+    enriched = attach_plan_meta(session, plan)
+    enriched.propagation_note = propagation_note
+    return enriched
 
 
 def sync_weekly_plan_to_garmin(
     session: Session, week_start: dt.date, settings: Settings
 ) -> WeeklySyncGarminResponse:
-    """将周计划中的所有训练课逐条同步至佳明课程库（不排手表日历、不删旧课程）。"""
+    """将已确认最终周计划中的所有训练课逐条同步至佳明课程库（拒绝同步草稿）。"""
     plan = latest_weekly_plan(session, week_start)
     if plan is None:
         raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
+    if plan.status != "confirmed":
+        raise AppError(
+            ErrorCode.VALIDATION,
+            "请先点击「保存为最终计划」确认本周课表后，再同步至佳明课程库",
+        )
     blocks = [c for c in check_plan(plan.days) if c.hard_block]
     if blocks:
         raise AppError(
@@ -385,8 +401,6 @@ def sync_weekly_plan_to_garmin(
             )
         )
 
-    if plan.status != "confirmed":
-        _save_weekly_plan(session, plan, "confirmed")
     return WeeklySyncGarminResponse(
         week_start=week_start,
         synced_count=synced_count,
@@ -394,30 +408,19 @@ def sync_weekly_plan_to_garmin(
     )
 
 
-# ============================================================
-# 兼容导出：既有调用方从 plan_service 导入，拆分后保持不变
-# ============================================================
-from app.services.plan12w_service import (  # noqa: E402
-    PLAN12W_WEEKS,
-    generate_plan12w,
-    latest_plan12w,
-)
-from app.services.plan_upload import (  # noqa: E402
-    reconcile_unknown,
-    scheduled_on,
-    upload_session,
-)
-
 __all__ = [
     "PLAN12W_WEEKS",
+    "attach_plan_meta",
     "confirm_weekly_plan",
-    "evaluate_weekly_plan",
     "generate_plan12w",
     "generate_weekly_plan",
+    "latest_confirmed_weekly_plan",
     "latest_plan12w",
     "latest_weekly_plan",
     "reconcile_unknown",
     "save_weekly_plan",
     "scheduled_on",
+    "sync_weekly_plan_to_garmin",
+    "unlock_weekly_plan",
     "upload_session",
 ]

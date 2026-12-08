@@ -124,7 +124,10 @@ def _week_day_context(
     for ws in sorted({ws_prev, ws_today}):
         row = session.exec(
             select(WeeklyPlanRow)
-            .where(WeeklyPlanRow.week_start == ws)
+            .where(
+                WeeklyPlanRow.week_start == ws,
+                WeeklyPlanRow.status == "confirmed",
+            )
             .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
         ).first()
         if row is not None:
@@ -208,7 +211,10 @@ def _yesterday_training_context(
     ws_yest = _week_start_of(yest)
     wp_row = session.exec(
         select(WeeklyPlanRow)
-        .where(WeeklyPlanRow.week_start == ws_yest)
+        .where(
+            WeeklyPlanRow.week_start == ws_yest,
+            WeeklyPlanRow.status == "confirmed",
+        )
         .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
     ).first()
     if wp_row is not None:
@@ -568,6 +574,8 @@ def generate_daily_proposal(
     if proposed is not None:
         _upsert_session_row(session, proposed)
         _attach_report_today_plan(session, day, proposed.id)
+    else:
+        _attach_report_today_plan(session, day, None)
 
     return _proposal_to_response(row)
 

@@ -238,8 +238,51 @@ def test_p1_recovery_plan_hr_zone_is_numeric(session, monkeypatch):
     assert zones == [1], f"hr_zone 契约是数字 1-5，实际 {zones!r}"
 
 
+def _seed_confirmed_week(session: Session, day: dt.date = D) -> None:
+    from app.db.models import WeeklyPlanRow
+    from app.schemas.api import WeeklyPlan
+    from app.schemas.domain import TrainingSession, WeekPlanDay
+    from app.schemas.enums import SessionStatus, Sport
+
+    ws = day - dt.timedelta(days=day.weekday())
+    wp = WeeklyPlan(
+        week_start=ws,
+        status="confirmed",
+        days=[
+            WeekPlanDay(
+                date=ws + dt.timedelta(days=i),
+                weekday=i,
+                session=(
+                    TrainingSession(
+                        id=f"wp-{day.isoformat()}",
+                        date=day,
+                        sport=Sport.RUNNING,
+                        name="轻松跑",
+                        target_hr_zone="Z2",
+                        duration_min=40,
+                        status=SessionStatus.CONFIRMED,
+                    )
+                    if (ws + dt.timedelta(days=i)) == day
+                    else None
+                ),
+            )
+            for i in range(7)
+        ],
+    )
+    session.add(
+        WeeklyPlanRow(
+            week_start=ws,
+            payload=wp.model_dump(mode="json"),
+            status="confirmed",
+            version=1,
+        )
+    )
+    session.commit()
+
+
 def test_p2_allows_generate_but_flags_review(session, monkeypatch):
     """Q26：P2 减量允许生成计划，但 **必须标记为不可上传**（只拦上传）。"""
+    _seed_confirmed_week(session, D)
     _persist_report(
         session,
         _report(
@@ -268,6 +311,7 @@ def test_p2_allows_generate_but_flags_review(session, monkeypatch):
 
 def test_p4_plan_is_uploadable(session, monkeypatch):
     """P4 维持：不拦生成、不拦上传（对照组）。"""
+    _seed_confirmed_week(session, D)
     _persist_report(
         session,
         _report(
@@ -344,6 +388,7 @@ def test_p2_plan_upload_is_blocked_at_upload_gate(session, monkeypatch):
     """Q26 端到端：P2 计划进入上传门禁 → 返回 blocked，绝不调 Garmin。"""
     from app.services.plan_service import upload_session
 
+    _seed_confirmed_week(session, D)
     _persist_report(
         session,
         _report(
@@ -382,6 +427,7 @@ def test_upload_gate_blocks_before_idempotency_check(session, monkeypatch):
     """
     from app.services.plan_service import upload_session
 
+    _seed_confirmed_week(session, D)
     _persist_report(
         session,
         _report(

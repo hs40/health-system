@@ -42,7 +42,6 @@ from app.services.fit_backfill import run_backfill
 from app.services.local_evening_sync import run_local_evening_sync
 from app.services.plan_service import (
     generate_plan12w,
-    generate_weekly_plan,
     latest_weekly_plan,
     upload_session,
 )
@@ -234,10 +233,10 @@ def run_weekly_job() -> dict:
             _record_step_fault(session, step="plan12w_roll", day=this_monday, exc=e)
 
         try:
-            plan = latest_weekly_plan(session, this_monday) or generate_weekly_plan(
-                session, this_monday, settings
+            plan = latest_weekly_plan(session, this_monday)
+            out["steps"]["weekly_plan"] = (
+                f"v{plan.version}" if plan is not None else "awaiting_night_shift_declaration"
             )
-            out["steps"]["weekly_plan"] = f"v{plan.version}"
         except Exception as e:  # noqa: BLE001
             out["steps"]["weekly_plan"] = f"failed: {e}"
 

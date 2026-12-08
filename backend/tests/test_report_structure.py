@@ -192,56 +192,25 @@ def _stub_llm(monkeypatch, payload: dict) -> None:
     monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
 
 
-def test_evaluate_returns_structured_conflicts(session, monkeypatch):
-    _stub_llm(
-        monkeypatch,
-        {
-            "findings": ["周三强度偏高"],
-            "suggestions": ["周三降为 Z2"],
-            "conflicts": ["周三与周四连续高强度"],
-            "risk_notes": [],
-        },
-    )
-    plan_service.save_weekly_plan(session, _unsafe_plan(), "draft")
-    ev = plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
-
-    assert ev.structured_conflicts, "存在安全隐患时必须产出结构化冲突"
-    kinds = {c.kind for c in ev.structured_conflicts}
+def test_save_returns_structured_conflicts(session):
+    saved = plan_service.save_weekly_plan(session, _unsafe_plan(), "draft")
+    assert saved.conflicts, "存在安全隐患时必须产出结构化冲突"
+    kinds = {c.kind for c in saved.conflicts}
     assert "recovery_gap" in kinds
-    assert ev.hard_block is True
-    # LLM 的文本冲突也保留，标记来源为 ai
-    assert any(c.source == "ai" for c in ev.structured_conflicts)
-    c = next(c for c in ev.structured_conflicts if c.hard_block)
+    assert saved.has_hard_block is True
+    c = next(c for c in saved.conflicts if c.hard_block)
     assert set(c.days) <= {(WS + dt.timedelta(days=i)).isoformat() for i in range(7)}
 
 
-def test_confirm_rejects_when_hard_block(session, monkeypatch):
-    _stub_llm(monkeypatch, {"findings": [], "suggestions": [], "conflicts": [], "risk_notes": []})
+def test_confirm_rejects_when_hard_block(session):
     plan_service.save_weekly_plan(session, _unsafe_plan(), "draft")
-    plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
-
     with pytest.raises(AppError) as ei:
         plan_service.confirm_weekly_plan(session, WS, SETTINGS)
     assert "安全" in ei.value.message or "阻断" in ei.value.message
 
 
-def test_confirm_passes_when_no_hard_block(session, monkeypatch):
-    _stub_llm(monkeypatch, {"findings": [], "suggestions": [], "conflicts": [], "risk_notes": []})
+def test_confirm_passes_when_no_hard_block(session):
     plan_service.save_weekly_plan(session, _safe_plan(), "draft")
-    plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
     plan = plan_service.confirm_weekly_plan(session, WS, SETTINGS)
     assert plan.status == "confirmed"
-
-
-def test_evaluation_persisted_with_plan(session, monkeypatch):
-    """评估结果随计划落库，读取时可拿到（前端刷新不丢）。"""
-    _stub_llm(
-        monkeypatch,
-        {"findings": ["x"], "suggestions": [], "conflicts": [], "risk_notes": []},
-    )
-    plan_service.save_weekly_plan(session, _unsafe_plan(), "draft")
-    plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
-    latest = plan_service.latest_weekly_plan(session, WS)
-    assert latest is not None
-    assert latest.evaluation is not None
-    assert latest.evaluation.hard_block is True
+    assert plan.has_hard_block is False

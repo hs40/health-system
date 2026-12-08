@@ -198,8 +198,10 @@ def generate_plan12w_endpoint(
         get_settings(),
         start_date=effective_start,
         night_shift_days=req.night_shift_days if req else None,
+        no_night_shift_weeks=req.no_night_shift_weeks if req else None,
+        force_new_cycle=req.force_new_cycle if req else False,
         roll_from_previous=req.roll_from_previous if req else True,
-        use_llm=req.use_llm if req else True,
+        use_llm=req.use_llm if req else False,
     )
 
 

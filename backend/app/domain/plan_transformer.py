@@ -249,9 +249,10 @@ def transform_session_fallback(
     # MAINTAIN
     if planned is None:
         return None
-    fixed = complete_steps(
-        planned.model_copy(update={"id": f"session-{day.isoformat()}", "date": day})
-    )
+    updates: dict[str, Any] = {"id": f"session-{day.isoformat()}", "date": day}
+    if planned.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO) and not planned.target_hr_zone:
+        updates["target_hr_zone"] = "Z2"
+    fixed = complete_steps(planned.model_copy(update=updates))
     return fixed
 
 

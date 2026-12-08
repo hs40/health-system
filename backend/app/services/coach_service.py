@@ -21,7 +21,6 @@ from app.db.models import (
     DailyReportRow,
     RiskAssessmentRow,
     TrainingSessionRow,
-    WeeklyPlanRow,
 )
 from app.domain import equipment
 from app.domain import rule_registry as rr
@@ -322,36 +321,26 @@ def build_today_plan(
         )
         return None
 
-    # 全链路收口为纯确定性新排课引擎（彻底去除旧自由 LLM 每日排课）
-    from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
-    from app.domain.plan_transformer import _build_easy_run
-    from app.services.daily_coach_service import _build_rule_input, generate_daily_proposal
+    # 全链路收口为纯确定性新排课引擎：严格仅从已确认（confirmed）周计划传导至每日训练计划
+    from app.services.daily_coach_service import generate_daily_proposal
+    from app.services.plan12w_service import latest_confirmed_weekly_plan
 
-    has_week = session.exec(
-        select(WeeklyPlanRow).where(WeeklyPlanRow.week_start == _week_start_of(day))
-    ).first()
+    confirmed_week = latest_confirmed_weekly_plan(session, _week_start_of(day))
+    if confirmed_week is None:
+        audit(
+            session,
+            AuditCategory.PLAN_VERSION,
+            ref=day.isoformat(),
+            detail={
+                "op": "plan_awaiting_weekly_confirm",
+                "reason": "本周计划尚未保存为最终计划，暂不生成今日训练计划",
+            },
+            audit_dir=settings.audit_dir,
+        )
+        return None
+
     prop = generate_daily_proposal(session, day, settings, use_llm=False)
     ts = prop.proposed_session
-
-    if ts is None and has_week is None:
-        # 尚无本周课表时，给出一份受当日风控约束的确定性基础有氧课
-        prof = effective_training_profile(session, settings)
-        inp = _build_rule_input(session, day, settings)
-        is_reduced = risk is not None and blocks_upload(risk)
-        dur = 30 if is_reduced else 42
-        if inp.weather_force_indoor:
-            ts = build_no_equipment_indoor_cardio(
-                day,
-                duration_min=dur,
-                profile=prof,
-                target_zone="Z2",
-                easy_only=True,
-                adjusted=is_reduced,
-            )
-        else:
-            ts = _build_easy_run(day, dur, prof, adjusted=is_reduced)
-        _upsert_session(session, ts)
-        _attach_today_plan(session, day, ts.id)
 
     if ts is not None and risk is not None and blocks_upload(risk):
         ts = ts.model_copy(update={"upload_allowed": False})

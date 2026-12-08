@@ -356,6 +356,7 @@ class WeekPlanDay(BaseModel):
     date: date
     weekday: int  # 0=周一 ... 6=周日
     session: TrainingSession | None = None
+    original_session: TrainingSession | None = None  # 设为休息日时的原课表备份
     is_night_shift: bool = False  # 夜班标记（D18）
     note: str | None = None
 

@@ -223,11 +223,14 @@ def persist_conflicts(session: Session, day: dt.date, conflicts: list[DataConfli
 
 
 def _week_plan(session: Session, day: dt.date) -> list[WeekPlanDay] | None:
-    """取本周计划（若已生成，阶段 B）；否则返回 None。"""
+    """取本周已确认（``confirmed``）的最终计划；未确认返回 None。"""
     ws = _week_start_of(day)
     row = session.exec(
         select(WeeklyPlanRow)
-        .where(WeeklyPlanRow.week_start == ws)
+        .where(
+            WeeklyPlanRow.week_start == ws,
+            WeeklyPlanRow.status == "confirmed",
+        )
         .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
     ).first()
     if row is None:

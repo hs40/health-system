@@ -54,6 +54,10 @@ export const CONFLICT_KIND_LABEL: Record<string, string> = {
   load_spike: '负荷尖峰',
   sport_conflict: '类型冲突',
   goal_mismatch: '目标偏差',
+  long_run_share: '长跑占比',
+  polarization_cap: '80/20极化',
+  hiee_freq_cap: '高强超限',
+  weekly_progression_cap: '跑量增幅',
 }
 
 /* ---------- 索引 ---------- */

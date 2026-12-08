@@ -316,7 +316,7 @@ def test_daily_coach_weather_attribute_rest_day_and_upsert_sport_update(tmp_path
             WeeklyPlanRow(
                 week_start=monday,
                 payload=wp.model_dump(mode="json"),
-                status="draft",
+                status="confirmed",
                 version=1,
             )
         )

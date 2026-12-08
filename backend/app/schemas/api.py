@@ -112,6 +112,7 @@ class Plan12Week(BaseModel):
     capability_ref: str | None = None
     roll_summary: str | None = None
     night_shift_days: list[date] = Field(default_factory=list)
+    no_night_shift_weeks: list[date] = Field(default_factory=list)
     strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.1）
 
 
@@ -120,6 +121,8 @@ class Plan12WeekGenerateRequest(BaseModel):
 
     start_date: date | None = None
     night_shift_days: list[date] = Field(default_factory=list)
+    no_night_shift_weeks: list[date] = Field(default_factory=list)
+    force_new_cycle: bool = False
     roll_from_previous: bool = True
     use_llm: bool = True
 
@@ -181,6 +184,10 @@ class WeeklyPlan(BaseModel):
     # key = 日期 ISO；value = card_view() 输出（badge/is_adjusted/reason/
     # report_ref/actual）。旧 payload 无此字段 → 空 dict，由接口现算填充。
     cards: dict[str, WeekPlanCard] = Field(default_factory=dict)
+    conflicts: list[PlanConflict] = Field(default_factory=list)
+    has_hard_block: bool = False
+    has_confirmed_version: bool = False
+    propagation_note: str | None = None
     # 最近一次 AI 评估结果（含结构化冲突与硬阻断标记）。读取时带出，
     # 前端刷新后仍能看到"评估过/被阻断"的状态，不会误以为可确认。
     evaluation: PlanEvaluation | None = None
@@ -190,6 +197,7 @@ class WeeklyPlanGenerateRequest(BaseModel):
     """生成周计划的入参（D18：夜班日由用户手动告知）。"""
 
     night_shift_days: list[date] = Field(default_factory=list)
+    no_night_shift: bool = False
 
 
 class UploadResult(BaseModel):

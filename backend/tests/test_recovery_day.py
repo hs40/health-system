@@ -110,11 +110,52 @@ def test_recovery_day_builds_fixed_template_without_llm(session, monkeypatch):
     )
 
 
+def _seed_confirmed_week(session: Session, day: dt.date = D, zone: str | None = "Z2") -> None:
+    from app.db.models import WeeklyPlanRow
+    from app.schemas.api import WeeklyPlan
+
+    ws = day - dt.timedelta(days=day.weekday())
+    wp = WeeklyPlan(
+        week_start=ws,
+        status="confirmed",
+        days=[
+            WeekPlanDay(
+                date=ws + dt.timedelta(days=i),
+                weekday=i,
+                session=(
+                    TrainingSession(
+                        id=f"wp-{day.isoformat()}",
+                        date=day,
+                        sport=Sport.RUNNING,
+                        name="1006-有氧轻松跑",
+                        target_hr_zone=zone,
+                        duration_min=30,
+                        status=SessionStatus.CONFIRMED,
+                    )
+                    if (ws + dt.timedelta(days=i)) == day
+                    else None
+                ),
+            )
+            for i in range(7)
+        ],
+    )
+    session.add(
+        WeeklyPlanRow(
+            week_start=ws,
+            payload=wp.model_dump(mode="json"),
+            status="confirmed",
+            version=1,
+        )
+    )
+    session.commit()
+
+
 def test_normal_day_goes_through_deterministic_path(session, monkeypatch):
     """非 P1 日改为确定性规则排课（v4.2 去除每日排课 LLM）。"""
     from app.services import coach_service
 
     _seed_report(session, rest=False)
+    _seed_confirmed_week(session, D, "Z2")
     called = {"n": 0}
 
     def _fake(*_a, **_kw):  # noqa: ANN002, ANN003
@@ -224,8 +265,9 @@ def _stub_llm(monkeypatch, zone: object = "__缺失__"):
 
 
 def test_today_plan_inherits_zone_from_week_plan(session, monkeypatch):
-    """LLM 未给区间 → 从周计划当天安排继承（否则调整日判定没有强度基准）。"""
+    """LLM 未给区间 → 从已确认周计划当天安排继承。"""
     _seed_report(session, rest=False)
+    _seed_confirmed_week(session, D, "Z2")
     row = session.exec(
         __import__("sqlmodel").select(DailyReportRow).where(DailyReportRow.date == D)
     ).first()
@@ -242,8 +284,9 @@ def test_today_plan_inherits_zone_from_week_plan(session, monkeypatch):
 
 
 def test_today_plan_uses_deterministic_zone_without_llm(session, monkeypatch):
-    """v4.2：确定性排课直接承接周计划安全区间，不调用 LLM。"""
+    """v4.2：确定性排课直接承接已确认周计划安全区间，不调用 LLM。"""
     _seed_report(session, rest=False)
+    _seed_confirmed_week(session, D, "Z2")
     row = session.exec(
         __import__("sqlmodel").select(DailyReportRow).where(DailyReportRow.date == D)
     ).first()
@@ -260,8 +303,9 @@ def test_today_plan_uses_deterministic_zone_without_llm(session, monkeypatch):
 
 
 def test_today_plan_assigns_safe_z2_when_plan_has_no_zone(session, monkeypatch):
-    """两边都没有 → 确定性引擎自动赋予安全有氧区间 Z2（不留空）。"""
+    """已确认周计划中该日未标心率区 → 确定性引擎自动赋予安全有氧区间 Z2（不留空）。"""
     _seed_report(session, rest=False)
+    _seed_confirmed_week(session, D, None)
     _stub_llm(monkeypatch)
 
     from app.services.coach_service import build_today_plan

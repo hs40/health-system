@@ -159,14 +159,8 @@ def test_generate_weekly_plan_marks_night_shift(session, monkeypatch):
         assert post_night.session.target_hr_zone in ("Z1", "Z2", None)
 
 
-def test_evaluate_weekly_plan_requires_existing(session):
-    with pytest.raises(AppError) as ei:
-        plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
-    assert ei.value.code == ErrorCode.NOT_FOUND
-
-
 def test_generate_weekly_plan_injects_season_and_hard_constraint(session, monkeypatch):
-    """v4.2：确定性周计划遵循季节与恶劣天气硬约束（降雪 → 室内有氧）。"""
+    """v4.5：移除整周天气连坐切室内；单日降雪不把整周周计划变成室内有氧。"""
     from app.schemas.domain import EnvironmentDaily
     from app.storage.environment_store import upsert_environment
 
@@ -188,26 +182,26 @@ def test_generate_weekly_plan_injects_season_and_hard_constraint(session, monkey
         "app.adapters.llm.LlmAdapter.chat_json",
         lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("LLM must not be called")),
     )
-    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS, no_night_shift=True)
     cardio_days = [
         d.session
         for d in plan.days
         if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
     ]
     assert cardio_days
-    assert all(s.sport is Sport.INDOOR_CARDIO for s in cardio_days)
+    assert all(s.sport is Sport.RUNNING for s in cardio_days)
 
 
 def test_generate_weekly_plan_marks_weather_unavailable_without_fabrication(
     session, monkeypatch
 ):
-    """环境数据缺失 → 不强制室内、正常运行且不调 LLM。"""
+    """环境数据缺失 → 正常运行且不调 LLM。"""
     _seed_week(session, WS, 50, 60.0)
     monkeypatch.setattr(
         "app.adapters.llm.LlmAdapter.chat_json",
         lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("LLM must not be called")),
     )
-    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS, no_night_shift=True)
     cardio_days = [
         d.session
         for d in plan.days
@@ -216,31 +210,11 @@ def test_generate_weekly_plan_marks_weather_unavailable_without_fabrication(
     assert any(s.sport is Sport.RUNNING for s in cardio_days)
 
 
-def test_evaluate_weekly_plan_with_llm(session, monkeypatch):
-    plan_service.save_weekly_plan(session, _plan(), "draft")
-
-    def fake_chat_json(self, messages, required_keys=()):  # noqa: ANN001
-        return {
-            "findings": ["周三强度偏高"],
-            "suggestions": ["周三改为轻松跑"],
-            "conflicts": [],
-            "risk_notes": ["关注睡眠不足"],
-        }
-
-    monkeypatch.setattr("app.adapters.llm.LlmAdapter.chat_json", fake_chat_json)
-    ev = plan_service.evaluate_weekly_plan(session, WS, SETTINGS)
-    assert ev.findings == ["周三强度偏高"]
-    assert ev.risk_notes == ["关注睡眠不足"]
-    # 评估后状态变为 evaluated，版本自增
-    latest = plan_service.latest_weekly_plan(session, WS)
-    assert latest is not None and latest.status == "evaluated" and latest.version == 2
-
-
 # ---------------------------- 确定性周计划强度与休息区间 ----------------------------
 def test_generate_weekly_plan_carries_target_hr_zone(session):
-    """有氧课表必带合法 target_hr_zone（Z1-Z5），力量课组休 >= 90s。"""
+    """有氧课表必带合法 target_hr_zone（Z1-Z5），力量课不标心率区且组休 >= 60s。"""
     _seed_week(session, WS, 50, 60.0)
-    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS, no_night_shift=True)
     cardio_zones = [
         d.session.target_hr_zone
         for d in plan.days
@@ -249,6 +223,7 @@ def test_generate_weekly_plan_carries_target_hr_zone(session):
     assert cardio_zones and all(z in {"Z1", "Z2", "Z3", "Z4", "Z5"} for z in cardio_zones)
     for d in plan.days:
         if d.session and d.session.sport is Sport.STRENGTH:
+            assert d.session.target_hr_zone is None
             assert d.session.strength
             assert all(st.rest_sec >= 60 for st in d.session.strength)
             assert all(st.rest_sec >= 90 for st in d.session.strength if st.load_kg is not None)
@@ -257,7 +232,7 @@ def test_generate_weekly_plan_carries_target_hr_zone(session):
 def test_generate_weekly_plan_deterministic_no_45s_circuit(session):
     """力量模板彻底移除 45s 短休喘气循环。"""
     _seed_week(session, WS, 50, 60.0)
-    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS)
+    plan = plan_service.generate_weekly_plan(session, WS, SETTINGS, no_night_shift=True)
     for d in plan.days:
         if d.session and d.session.sport is Sport.STRENGTH:
             assert d.session.strength

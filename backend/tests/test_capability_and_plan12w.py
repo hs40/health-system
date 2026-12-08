@@ -176,6 +176,7 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
             s,
             start_date=monday,
             night_shift_days=[night1],
+            no_night_shift_weeks=[monday + dt.timedelta(days=7)],
             roll_from_previous=True,
             use_llm=False,
         )
@@ -186,7 +187,6 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
 
         expected_weights = dict(get_season_policy(monday).goal_weights)
         assert plan.goal_weights == expected_weights
-        assert "缺练" in (plan.weeks[0].adaptation_note or "")
         assert plan.capability_ref is not None
 
         # W1 与 W2 精细周计划均已落库；夜班当日（Day 0）不强休，下夜班次日避开高强度、无硬阻断
@@ -228,7 +228,7 @@ def test_plan12w_4_to_5_sessions_and_anti_insomnia_guardrails(tmp_path):
         for d in days:
             if d.session and d.session.sport == Sport.STRENGTH:
                 assert d.session.rationale and "19:30" in d.session.rationale
-                assert "<110 bpm" in d.session.rationale or "< 110 bpm" in d.session.rationale
+                assert d.session.target_hr_zone is None
                 for st in d.session.strength or []:
                     assert 60 <= st.rest_sec <= 240
                     if st.load_kg is not None and "抗旋" not in st.exercise:
@@ -322,7 +322,7 @@ def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):
 
     with Session(engine) as sess:
         from app.schemas.api import WeeklyPlan
-        from app.services.plan_service import save_weekly_plan
+        from app.services.plan_service import confirm_weekly_plan, save_weekly_plan
 
         days = [
             WeekPlanDay(
@@ -345,6 +345,7 @@ def test_sync_weekly_plan_to_garmin_library_only(tmp_path, monkeypatch):
             for i in range(7)
         ]
         save_weekly_plan(sess, WeeklyPlan(week_start=monday, days=days), "draft")
+        confirm_weekly_plan(sess, monday, s)
         res = sync_weekly_plan_to_garmin(sess, monday, s)
         assert res.synced_count == 2
         assert uploaded == ["1207-有氧跑", "1209-全身拉伸"]

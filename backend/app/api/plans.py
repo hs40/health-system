@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Body, Depends, Header
+from fastapi import APIRouter, Body, Depends, Header, Query
 from sqlmodel import Session, select
 
 from app.config import get_settings
@@ -12,7 +12,6 @@ from app.db.models import WeeklyPlanRow
 from app.db.session import get_session
 from app.errors import AppError
 from app.schemas.api import (
-    PlanEvaluation,
     UploadResult,
     WeeklyPlan,
     WeeklyPlanGenerateRequest,
@@ -35,21 +34,25 @@ def get_current_weekly(session: Session = Depends(get_session)) -> WeeklyPlan:
         raise AppError(ErrorCode.NOT_FOUND, "当前周计划不存在")
     plan = WeeklyPlan(**row.payload)
     plan.cards = report_service.build_week_cards(session, get_settings(), plan)
-    return plan
+    return plan_service.attach_plan_meta(session, plan)
 
 
 @router.get("/weekly/{week_start}", response_model=WeeklyPlan)
-def get_weekly(week_start: date, session: Session = Depends(get_session)) -> WeeklyPlan:
-    """读取指定周的计划（最新版本）。
-
-    响应逐日带 ``cards``（§12.3 卡片标识：日报已调整徽标 + 五项详情），
-    读取时现算、不落库（Q10-A）。
-    """
-    plan = plan_service.latest_weekly_plan(session, week_start)
+def get_weekly(
+    week_start: date,
+    confirmed_only: bool = Query(default=False),
+    session: Session = Depends(get_session),
+) -> WeeklyPlan:
+    """读取指定周的计划（最新版本；``confirmed_only=true`` 时仅返回已确认最终计划）。"""
+    plan = (
+        plan_service.latest_confirmed_weekly_plan(session, week_start)
+        if confirmed_only
+        else plan_service.latest_weekly_plan(session, week_start)
+    )
     if plan is None:
         raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
     plan.cards = report_service.build_week_cards(session, get_settings(), plan)
-    return plan
+    return plan_service.attach_plan_meta(session, plan)
 
 
 @router.put("/weekly/{week_start}", response_model=WeeklyPlan)
@@ -59,7 +62,7 @@ def put_weekly(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session: Session = Depends(get_session),
 ) -> WeeklyPlan:
-    """用户编辑周计划（含夜班标记）。"""
+    """用户编辑周计划（含夜班标记与单日休息切换）。"""
     plan.week_start = week_start
     return plan_service.save_weekly_plan(session, plan, "draft")
 
@@ -70,19 +73,23 @@ def generate_weekly(
     req: WeeklyPlanGenerateRequest = Body(default_factory=WeeklyPlanGenerateRequest),
     session: Session = Depends(get_session),
 ) -> WeeklyPlan:
-    """生成周计划草稿（D18：夜班日由用户手动告知）。"""
+    """生成周计划草稿（D18：须先声明夜班日或本周无夜班）。"""
     return plan_service.generate_weekly_plan(
-        session, week_start, get_settings(), night_shift_days=req.night_shift_days
+        session,
+        week_start,
+        get_settings(),
+        night_shift_days=req.night_shift_days,
+        no_night_shift=req.no_night_shift,
     )
 
 
-@router.post("/weekly/{week_start}/evaluate", response_model=PlanEvaluation)
-def evaluate_weekly(
+@router.post("/weekly/{week_start}/unlock", response_model=WeeklyPlan)
+def unlock_weekly(
     week_start: date,
     session: Session = Depends(get_session),
-) -> PlanEvaluation:
-    """提交 AI 评估（findings / suggestions / conflicts / risk_notes）。"""
-    return plan_service.evaluate_weekly_plan(session, week_start, get_settings())
+) -> WeeklyPlan:
+    """将已确认的周计划解锁回草稿编辑态（保留原 confirmed 版本供每日计划读取）。"""
+    return plan_service.unlock_weekly_plan(session, week_start, get_settings())
 
 
 @router.post("/weekly/{week_start}/confirm", response_model=WeeklyPlan)
@@ -90,7 +97,7 @@ def confirm_weekly(
     week_start: date,
     session: Session = Depends(get_session),
 ) -> WeeklyPlan:
-    """用户确认最终版（evaluated → confirmed）。"""
+    """用户确认最终版（draft → confirmed）并立即传导刷新今日训练计划。"""
     return plan_service.confirm_weekly_plan(session, week_start, get_settings())
 
 

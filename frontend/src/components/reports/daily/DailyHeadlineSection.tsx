@@ -159,7 +159,7 @@ export function DailyHeadlineSection({
           <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>
             {report.adjustment_reason
               ? `今日不生成计划：${report.adjustment_reason}`
-              : '今日暂无训练计划，可前往「12 周计划」查看或生成当周课表。'}
+              : '本周计划尚未确认，请先前往「12 周计划」点击「保存为最终计划」以传导至每日训练计划。'}
           </p>
         )}
       </div>

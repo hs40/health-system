@@ -106,8 +106,8 @@ export default function DailyPage() {
 
   const weekStart = mondayOf(day)
   const weeklyPlan = useQuery<WeeklyPlan, ApiError>({
-    queryKey: ['weeklyPlan', weekStart],
-    queryFn: () => api.get<WeeklyPlan>(`/api/plan/weekly/${weekStart}`),
+    queryKey: ['weeklyPlan', weekStart, 'confirmedOnly'],
+    queryFn: () => api.get<WeeklyPlan>(`/api/plan/weekly/${weekStart}?confirmed_only=true`),
     retry: false,
   })
 

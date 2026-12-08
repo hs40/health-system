@@ -146,7 +146,9 @@ def test_generate_plan12w_structure(session):
 
 def test_latest_plan12w_returns_last(session):
     plan_service.generate_plan12w(session, SETTINGS, start_date=dt.date(2026, 10, 12))
-    plan_service.generate_plan12w(session, SETTINGS, start_date=dt.date(2026, 10, 19))
+    plan_service.generate_plan12w(
+        session, SETTINGS, start_date=dt.date(2026, 10, 19), force_new_cycle=True
+    )
     latest = plan_service.latest_plan12w(session)
     assert latest is not None
     assert latest.start_date == dt.date(2026, 10, 19)

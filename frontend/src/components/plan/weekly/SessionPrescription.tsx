@@ -35,9 +35,17 @@ export function SessionPrescription({ s }: { s: FullSession }) {
     ['放松', s.cooldown ?? []],
   ]
   const tLabel = targetTypeLabel(s.target_type)
+  const isStrength = s.sport === 'strength'
+  const rests = (s.strength ?? []).map((st) => st.rest_sec).filter((x) => typeof x === 'number' && x > 0)
+  const restRangeText =
+    rests.length === 0
+      ? '60–150s'
+      : Math.min(...rests) === Math.max(...rests)
+        ? `${Math.min(...rests)}s`
+        : `${Math.min(...rests)}–${Math.max(...rests)}s`
   const metaParts = [
-    tLabel && tLabel !== '未指定' ? `目标 ${tLabel}` : '',
-    s.target_hr_zone ? `强度 ${s.target_hr_zone}` : '',
+    !isStrength && tLabel && tLabel !== '未指定' ? `目标 ${tLabel}` : '',
+    !isStrength && s.target_hr_zone ? `强度 ${s.target_hr_zone}` : '',
     s.duration_min ? `总时长 ${s.duration_min} min` : '',
     s.distance_m ? `距离 ${s.distance_m} m` : '',
   ].filter(Boolean)
@@ -83,7 +91,7 @@ export function SessionPrescription({ s }: { s: FullSession }) {
 
       {s.sport === 'strength' && (
         <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p2)' }}>
-          防失眠护栏：默认建议 19:30 前完成，组间休息 60–90s；禁止连续两天力量或高强度跑次日力量。
+          防失眠护栏：工作日建议 19:30 前完课，本课组间休息 {restRangeText}；禁止连续两天力量或高强度跑次日力量。
         </p>
       )}
 

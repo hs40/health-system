@@ -11,11 +11,13 @@ import type {
   BenchmarkScheduleTestResponse,
   Plan12Week,
   Plan12WeekGenerateRequest,
+  Plan12WeekItem,
+  PlanConflict,
   WeekPlanDay,
   WeeklyPlan,
   WeeklySyncGarminResponse,
 } from '../api/types'
-import { DayCard } from '../components/plan/weekly/DayCard'
+import { DayCard, type ConflictMark } from '../components/plan/weekly/DayCard'
 import { SessionPrescription } from '../components/plan/weekly/SessionPrescription'
 import { WeekHeader } from '../components/plan/weekly/WeekHeader'
 import { STATUS_LABEL, type FullSession } from '../components/plan/weekly/format'
@@ -56,7 +58,9 @@ export default function Plan12wPage() {
   const currentMonday = mondayOf(todayISO())
   const [openWeeks, setOpenWeeks] = useState<string[]>([currentMonday])
   const [nightShifts, setNightShifts] = useState<string[]>([])
+  const [noNightWeeks, setNoNightWeeks] = useState<string[]>([])
   const [nightInit, setNightInit] = useState(false)
+  const [showNewCycleModal, setShowNewCycleModal] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const toggleWeek = (ws: string) =>
@@ -80,35 +84,63 @@ export default function Plan12wPage() {
   })
 
   useEffect(() => {
-    if (!nightInit && plan.data?.night_shift_days) {
-      setNightShifts(plan.data.night_shift_days)
+    if (!nightInit && plan.data) {
+      setNightShifts(plan.data.night_shift_days ?? [])
+      setNoNightWeeks(plan.data.no_night_shift_weeks ?? [])
       setNightInit(true)
     }
-  }, [nightInit, plan.data?.night_shift_days])
+  }, [nightInit, plan.data])
 
-  const roll = useMutation<Plan12Week, ApiError>({
-    mutationFn: () => {
+  const roll = useMutation<Plan12Week, ApiError, boolean>({
+    mutationFn: (forceNewCycle: boolean) => {
       const body: Plan12WeekGenerateRequest = {
         start_date: currentMonday,
         night_shift_days: nightShifts,
+        no_night_shift_weeks: noNightWeeks,
+        force_new_cycle: forceNewCycle,
         roll_from_previous: true,
         use_llm: false,
       }
       return api.post<Plan12Week>('/api/reports/plan12w/generate', body)
     },
     onSuccess: (res) => {
-      setOpenWeeks((prev) => (prev.includes(res.start_date) ? prev : [res.start_date, ...prev]))
-      setStatusMsg('已完成 12 周计划制定/滚动更新（仅更新本地计划与前两周草案，未写入佳明）')
+      setShowNewCycleModal(false)
+      setOpenWeeks((prev) => (prev.includes(currentMonday) ? prev : [currentMonday, ...prev]))
+      setNightShifts(res.night_shift_days ?? [])
+      setNoNightWeeks(res.no_night_shift_weeks ?? [])
+      setStatusMsg('已完成 12 周计划滚动更新（已保护已确认周计划；未勾选夜班排班的周暂不出日课表）')
       void qc.invalidateQueries({ queryKey: ['plan12w'] })
       void qc.invalidateQueries({ queryKey: ['plan12w', 'week'] })
       void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
       void qc.invalidateQueries({ queryKey: ['coachCapability'] })
     },
-    onError: (e) => setStatusMsg(`滚动更新失败：[${e.code}] ${e.message}`),
+    onError: (e) => {
+      setShowNewCycleModal(false)
+      setStatusMsg(`滚动更新失败：[${e.code}] ${e.message}`)
+    },
   })
 
   const toggleNightShift = (d: string) => {
-    setNightShifts((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()))
+    const ws = mondayOf(d)
+    setNightShifts((prev) => {
+      const next = prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()
+      if (next.includes(d)) {
+        setNoNightWeeks((nw) => nw.filter((w) => w !== ws))
+      }
+      return next
+    })
+  }
+
+  const toggleNoNightWeek = (ws: string) => {
+    const wEnd = addDays(ws, 6)
+    setNoNightWeeks((prev) => {
+      const adding = !prev.includes(ws)
+      if (adding) {
+        setNightShifts((ns) => ns.filter((d) => d < ws || d > wEnd))
+        return [...prev, ws].sort()
+      }
+      return prev.filter((x) => x !== ws)
+    })
   }
 
   const cap = capability.data
@@ -148,9 +180,19 @@ export default function Plan12wPage() {
           </span>
         )}
         <div className="ml-auto flex flex-wrap gap-2">
+          {d && (
+            <button
+              type="button"
+              className="hs-btn"
+              onClick={() => setShowNewCycleModal(true)}
+              disabled={roll.isPending}
+            >
+              开启新一轮 12 周
+            </button>
+          )}
           <button
             className="hs-btn hs-btn-primary"
-            onClick={() => roll.mutate()}
+            onClick={() => roll.mutate(false)}
             disabled={roll.isPending}
           >
             {roll.isPending ? '滚动生成中…' : '制定 / 滚动更新 12 周计划'}
@@ -220,39 +262,82 @@ export default function Plan12wPage() {
           </div>
 
           <div>
-            <div className="mb-1.5 text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
-              未来两周夜班勾选（已选 {nightShifts.length} 天，一周一行对齐）：
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[var(--hs-fs-micro)]">
+              <span className="font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
+                未来两周夜班滚动勾选（始终显示本周 + 下周；未勾夜班且未点「本周无夜班」的周暂不出日课表）：
+              </span>
+              <span style={{ color: 'var(--hs-ink-4)' }}>已选 {nightShifts.length} 个夜班日</span>
             </div>
             <div className="overflow-x-auto">
-              <div className="min-w-[660px] space-y-2">
-                {nightWeeks.map((weekDates, wIdx) => (
-                  <div key={wIdx} className="grid grid-cols-[112px_repeat(7,minmax(0,1fr))] items-center gap-1.5">
-                    <span className="whitespace-nowrap text-[var(--hs-fs-micro)] font-semibold tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>
-                      第 {wIdx + 1} 周（{weekDates[0]?.slice(5)}）
-                    </span>
-                    {weekDates.map((dt, dIdx) => {
-                      const active = nightShifts.includes(dt)
-                      const wd = WEEKDAYS[dIdx] ?? ''
-                      return (
-                        <button
-                          key={dt}
-                          type="button"
-                          onClick={() => toggleNightShift(dt)}
-                          className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-center text-[var(--hs-fs-micro)] tabular-nums transition"
-                          style={{
-                            borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
-                            background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
-                            color: active ? 'var(--hs-p2)' : 'var(--hs-ink-2)',
-                            fontWeight: active ? 700 : 500,
-                          }}
-                        >
-                          {dt.slice(5)} {wd}
-                          {active ? ' · 夜' : ''}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ))}
+              <div className="min-w-[820px] space-y-2">
+                {nightWeeks.map((weekDates, wIdx) => {
+                  const ws = weekDates[0] ?? currentMonday
+                  const wEnd = weekDates[6] ?? addDays(ws, 6)
+                  const weekMeta = (d?.weeks ?? []).find((item) => item.week_start === ws)
+                  const weekLabel = weekMeta ? `W${weekMeta.week_index}` : `第 ${wIdx + 1} 周`
+                  const weekNights = nightShifts.filter((dt) => dt >= ws && dt <= wEnd).length
+                  const isNoNight = noNightWeeks.includes(ws)
+                  const declared = weekNights > 0 || isNoNight
+                  return (
+                    <div
+                      key={ws}
+                      className="grid grid-cols-[120px_repeat(7,minmax(0,1fr))_148px] items-center gap-1.5"
+                    >
+                      <span
+                        className="whitespace-nowrap text-[var(--hs-fs-micro)] font-semibold tabular-nums"
+                        style={{ color: 'var(--hs-ink-3)' }}
+                      >
+                        {weekLabel}（{ws.slice(5)}）
+                      </span>
+                      {weekDates.map((dt, dIdx) => {
+                        const active = nightShifts.includes(dt)
+                        const wd = WEEKDAYS[dIdx] ?? ''
+                        return (
+                          <button
+                            key={dt}
+                            type="button"
+                            onClick={() => toggleNightShift(dt)}
+                            className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-center text-[var(--hs-fs-micro)] tabular-nums transition"
+                            style={{
+                              borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
+                              background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
+                              color: active ? 'var(--hs-p2)' : 'var(--hs-ink-2)',
+                              fontWeight: active ? 700 : 500,
+                            }}
+                          >
+                            {dt.slice(5)} {wd}
+                            {active ? ' · 夜' : ''}
+                          </button>
+                        )
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => toggleNoNightWeek(ws)}
+                        className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-[var(--hs-fs-micro)] transition"
+                        style={{
+                          borderColor: isNoNight
+                            ? 'var(--hs-p4)'
+                            : declared
+                              ? 'var(--hs-border)'
+                              : 'var(--hs-p2)',
+                          background: isNoNight ? 'var(--hs-p4-soft)' : 'var(--hs-surface)',
+                          color: isNoNight
+                            ? 'var(--hs-p4)'
+                            : declared
+                              ? 'var(--hs-ink-3)'
+                              : 'var(--hs-p2)',
+                          fontWeight: isNoNight ? 700 : 500,
+                        }}
+                      >
+                        {isNoNight
+                          ? '✓ 本周无夜班'
+                          : weekNights > 0
+                            ? `已勾 ${weekNights} 夜`
+                            : '本周无夜班'}
+                      </button>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -395,7 +480,12 @@ export default function Plan12wPage() {
                                   </span>
                                 </div>
                               </div>
-                              <WeekDays weekStart={w.week_start} />
+                              <WeekDays
+                                weekStart={w.week_start}
+                                weekMeta={w}
+                                nightShifts={nightShifts}
+                                noNightWeeks={noNightWeeks}
+                              />
                             </td>
                           </tr>
                         )}
@@ -414,6 +504,17 @@ export default function Plan12wPage() {
       )}
 
       <AutoBenchmarkCard />
+
+      {showNewCycleModal && (
+        <ConfirmDialog
+          title="开启新一轮 12+1 周计划"
+          body={`确定从本周（${currentMonday}）起重新开始新的 12+1 周训练周期吗？当前进行中的周期进度将从 W1 基础期重新计算，但已保存为最终计划的单周课表不会被删除。`}
+          confirmText="确认开启新周期"
+          busy={roll.isPending}
+          onCancel={() => setShowNewCycleModal(false)}
+          onConfirm={() => roll.mutate(true)}
+        />
+      )}
     </Page>
   )
 }
@@ -628,16 +729,84 @@ function AutoBenchmarkCard() {
   )
 }
 
-/** 展开区：读取该周周计划，支持同周内卡片拖动换位、处方查看、直接确认与同步佳明课程库 */
-function WeekDays({ weekStart }: { weekStart: string }) {
+function ConfirmDialog({
+  title,
+  body,
+  confirmText,
+  busy = false,
+  onCancel,
+  onConfirm,
+}: {
+  title: string
+  body: string
+  confirmText: string
+  busy?: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="w-full max-w-md rounded-[var(--hs-r)] border p-5 shadow-xl"
+        style={{ borderColor: 'var(--hs-border-strong)', background: 'var(--hs-surface)' }}
+      >
+        <h3 className="text-[var(--hs-fs-h3)] font-bold" style={{ color: 'var(--hs-ink)' }}>
+          {title}
+        </h3>
+        <p className="mt-2 text-[var(--hs-fs-small)] leading-relaxed" style={{ color: 'var(--hs-ink-2)' }}>
+          {body}
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className="hs-btn" onClick={onCancel} disabled={busy}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="hs-btn hs-btn-primary"
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? '处理中…' : confirmText}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 展开区：读取该周周计划，支持同周卡片拖动、单日设休息、冲突实时警告、确认锁定、二次弹窗解锁、传导每日计划与同步佳明 */
+function WeekDays({
+  weekStart,
+  weekMeta,
+  nightShifts,
+  noNightWeeks,
+}: {
+  weekStart: string
+  weekMeta: Plan12WeekItem
+  nightShifts: string[]
+  noNightWeeks: string[]
+}) {
   const qc = useQueryClient()
   const [days, setDays] = useState<WeekPlanDay[] | null>(null)
   const [expandedDay, setExpandedDay] = useState<string | null>(null)
   const [dragFrom, setDragFrom] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'save' | 'confirm' | 'garmin' | null>(null)
+  const [busy, setBusy] = useState<'save' | 'confirm' | 'unlock' | 'garmin' | 'gen' | null>(null)
+  const [showUnlockModal, setShowUnlockModal] = useState(false)
   const [msg, setMsg] = useState<{ text: string; isError?: boolean } | null>(null)
   const [syncResult, setSyncResult] = useState<WeeklySyncGarminResponse | null>(null)
+
+  const weekEnd = addDays(weekStart, 6)
+  const weekNightDates = useMemo(
+    () => nightShifts.filter((dt) => dt >= weekStart && dt <= weekEnd),
+    [nightShifts, weekStart, weekEnd],
+  )
+  const hasNoNight = noNightWeeks.includes(weekStart)
+  const isDeclared = weekNightDates.length > 0 || hasNoNight
 
   const q = useQuery<WeeklyPlan, ApiError>({
     queryKey: ['plan12w', 'week', weekStart],
@@ -656,6 +825,27 @@ function WeekDays({ weekStart }: { weekStart: string }) {
     void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
   }
 
+  const reloadDailyPropagation = () => {
+    reloadWeek()
+    void qc.invalidateQueries({ queryKey: ['plan12w'] })
+    void qc.invalidateQueries({ queryKey: ['dailyProposal'] })
+    void qc.invalidateQueries({ queryKey: ['report', 'daily'] })
+  }
+
+  const generateWeek = useMutation<WeeklyPlan, ApiError>({
+    mutationFn: () =>
+      api.post<WeeklyPlan>(`/api/plan/weekly/${weekStart}/generate`, {
+        night_shift_days: weekNightDates,
+        no_night_shift: hasNoNight,
+      }),
+    onSettled: () => setBusy(null),
+    onSuccess: () => {
+      setMsg({ text: '已按蓝图确定性引擎生成本周 7 天课表草稿' })
+      reloadWeek()
+    },
+    onError: (e) => setMsg({ text: `生成失败：[${e.code}] ${e.message}`, isError: true }),
+  })
+
   const saveDraft = useMutation<WeeklyPlan, ApiError, WeekPlanDay[]>({
     mutationFn: (next) =>
       api.put<WeeklyPlan>(`/api/plan/weekly/${weekStart}`, {
@@ -665,8 +855,13 @@ function WeekDays({ weekStart }: { weekStart: string }) {
         version: q.data?.version ?? 1,
       }),
     onSettled: () => setBusy(null),
-    onSuccess: () => {
-      setMsg({ text: '调整已保存为草稿（未覆盖最终计划）' })
+    onSuccess: (res) => {
+      setMsg({
+        text: res.has_hard_block
+          ? '调整已保存草稿，但存在硬性安全冲突（红框标注），请调整后再保存为最终计划'
+          : '调整已保存为草稿（尚未传导到每日计划，请确认后生效）',
+        isError: Boolean(res.has_hard_block),
+      })
       reloadWeek()
     },
     onError: (e) => {
@@ -678,11 +873,29 @@ function WeekDays({ weekStart }: { weekStart: string }) {
   const confirm = useMutation<WeeklyPlan, ApiError>({
     mutationFn: () => api.post<WeeklyPlan>(`/api/plan/weekly/${weekStart}/confirm`, {}),
     onSettled: () => setBusy(null),
-    onSuccess: () => {
-      setMsg({ text: '已保存为最终周计划' })
-      reloadWeek()
+    onSuccess: (res) => {
+      setMsg({
+        text: res.propagation_note || '已保存为最终周计划并传导至每日训练计划',
+      })
+      reloadDailyPropagation()
     },
     onError: (e) => setMsg({ text: `确认失败：[${e.code}] ${e.message}`, isError: true }),
+  })
+
+  const unlock = useMutation<WeeklyPlan, ApiError>({
+    mutationFn: () => api.post<WeeklyPlan>(`/api/plan/weekly/${weekStart}/unlock`, {}),
+    onSettled: () => setBusy(null),
+    onSuccess: () => {
+      setShowUnlockModal(false)
+      setMsg({
+        text: '已解锁为草稿编辑态（重新点击「保存为最终计划」前，每日计划仍按原最终版执行）',
+      })
+      reloadWeek()
+    },
+    onError: (e) => {
+      setShowUnlockModal(false)
+      setMsg({ text: `解锁失败：[${e.code}] ${e.message}`, isError: true })
+    },
   })
 
   const syncGarmin = useMutation<WeeklySyncGarminResponse, ApiError>({
@@ -700,12 +913,44 @@ function WeekDays({ weekStart }: { weekStart: string }) {
 
   /** 同周内拖动互换：仅互换 session（同步更新 session.date），不互换夜班日历标记 */
   const swap = (fromDate: string, toDate: string) => {
+    if (q.data?.status === 'confirmed') return
     if (!days || fromDate === toDate || !days.some((item) => item.date === fromDate)) return
     const next = days.map((item) => {
       if (item.date !== fromDate && item.date !== toDate) return item
       const other = days.find((x) => x.date === (item.date === fromDate ? toDate : fromDate))
       const sess = other?.session ? { ...other.session, date: item.date } : null
-      return { ...item, session: sess }
+      const orig = other?.original_session ? { ...other.original_session, date: item.date } : null
+      return { ...item, session: sess, original_session: orig }
+    })
+    setDays(next)
+    setBusy('save')
+    saveDraft.mutate(next)
+  }
+
+  /** 单日轻量切换：设为休息日 / 恢复原课 */
+  const toggleRest = (targetDate: string) => {
+    if (q.data?.status === 'confirmed' || !days) return
+    const next = days.map((item) => {
+      if (item.date !== targetDate) return item
+      if (item.session) {
+        return {
+          ...item,
+          original_session: item.original_session ?? item.session,
+          session: null,
+          note: '已设为休息日（点击「恢复原课」可还原）',
+        }
+      }
+      if (item.original_session) {
+        return {
+          ...item,
+          session: { ...item.original_session, date: item.date },
+          original_session: null,
+          note: item.is_night_shift
+            ? '夜班日（Day 0）：建议 19:30 前完成且单次 <=45min'
+            : null,
+        }
+      }
+      return item
     })
     setDays(next)
     setBusy('save')
@@ -716,22 +961,107 @@ function WeekDays({ weekStart }: { weekStart: string }) {
 
   if (q.error && !days) {
     const notFound = q.error instanceof ApiError && q.error.status === 404
+    if (!notFound) {
+      return (
+        <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>
+          读取失败：[{q.error.code}] {q.error.message}
+        </p>
+      )
+    }
     return (
-      <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>
-        {notFound
-          ? '该周属于远期宏观规划（目前先精细排定 W1–W2 日课表，随每周滚动自动展开）。'
-          : `读取失败：[${q.error.code}] ${q.error.message}`}
-      </p>
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2.5 text-[var(--hs-fs-small)]"
+        style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
+      >
+        <span style={{ color: 'var(--hs-ink-3)' }}>
+          {isDeclared
+            ? '本周夜班排班已明确，尚未生成 7 天日课表草稿。'
+            : '该周尚未勾选夜班排班（请先在上方勾选夜班日或「本周无夜班」），暂不生成日课表。'}
+        </span>
+        {isDeclared && (
+          <button
+            type="button"
+            className="hs-btn hs-btn-primary"
+            disabled={busy === 'gen'}
+            onClick={() => {
+              setBusy('gen')
+              generateWeek.mutate()
+            }}
+          >
+            {busy === 'gen' ? '生成中…' : '生成本周草稿'}
+          </button>
+        )}
+      </div>
     )
   }
 
   const weekDays = days ?? []
   const picked = weekDays.find((d) => d.date === expandedDay)?.session as FullSession | undefined
   const status = q.data?.status ?? 'draft'
+  const locked = status === 'confirmed'
   const isBusy = busy !== null
+  const conflicts: PlanConflict[] = q.data?.conflicts ?? []
+  const hasHardBlock = Boolean(q.data?.has_hard_block) || conflicts.some((c) => c.hard_block)
+
+  const conflictMap: Record<string, ConflictMark> = {}
+  for (const c of conflicts) {
+    for (const dayIso of c.days ?? []) {
+      const entry = conflictMap[dayIso] ?? { hard: false, kinds: new Set<string>() }
+      if (c.hard_block) entry.hard = true
+      if (c.kind) entry.kinds.add(c.kind)
+      conflictMap[dayIso] = entry
+    }
+  }
+
+  const totalMinutes = weekDays.reduce((sum, d) => sum + (d.session?.duration_min ?? 0), 0)
+  const runCount = weekDays.filter(
+    (d) => d.session && (d.session.sport === 'running' || d.session.sport === 'indoorCardio'),
+  ).length
+  const strengthCount = weekDays.filter((d) => d.session?.sport === 'strength').length
+  const mobilityCount = weekDays.filter((d) => d.session?.sport === 'mobility').length
+  const totalStrengthSets = weekDays.reduce(
+    (sum, d) =>
+      sum +
+      (d.session?.sport === 'strength'
+        ? (d.session.strength ?? []).reduce((s, x) => s + (x.sets || 0), 0)
+        : 0),
+    0,
+  )
 
   return (
     <div className="space-y-2.5">
+      {/* 本周量化汇总条 */}
+      <div
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--hs-r-sm)] border px-3 py-1.5 text-[var(--hs-fs-micro)]"
+        style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}
+      >
+        <span className="font-semibold">本周总时长：{totalMinutes} min</span>
+        <span>
+          有氧 {runCount} 节 · 力量 {strengthCount} 节{mobilityCount > 0 ? ` · 柔韧 ${mobilityCount} 节` : ''}
+        </span>
+        {totalStrengthSets > 0 && <span>力量总组数：{totalStrengthSets} 组</span>}
+        <span>目标系数：{weekMeta.target_load_factor.toFixed(2)}×</span>
+        {locked && <Chip tone="p4">已锁定为最终计划</Chip>}
+      </div>
+
+      {conflicts.length > 0 && (
+        <div
+          className="space-y-1 rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-micro)]"
+          style={{
+            borderColor: hasHardBlock ? 'var(--hs-p1)' : 'var(--hs-p2)',
+            background: hasHardBlock ? 'var(--hs-p1-soft)' : 'var(--hs-p2-soft)',
+            color: hasHardBlock ? 'var(--hs-p1)' : 'var(--hs-p2)',
+          }}
+        >
+          {conflicts.map((c, idx) => (
+            <div key={idx}>
+              {c.hard_block ? '【硬阻断】' : '【提示】'}
+              {c.message}
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="overflow-x-auto pb-1">
         <div className="min-w-[720px]">
           <WeekHeader days={weekDays} />
@@ -748,6 +1078,8 @@ function WeekDays({ weekStart }: { weekStart: string }) {
                 key={day.date}
                 day={day}
                 card={q.data?.cards?.[day.date]}
+                conflict={conflictMap[day.date]}
+                locked={locked}
                 isOpen={expandedDay === day.date}
                 isDragging={dragFrom === day.date}
                 isDragOver={dragOver === day.date}
@@ -767,6 +1099,7 @@ function WeekDays({ weekStart }: { weekStart: string }) {
                   }
                 }}
                 onClick={(date) => setExpandedDay((cur) => (cur === date ? null : date))}
+                onToggleRest={locked ? undefined : toggleRest}
               />
             ))}
 
@@ -803,7 +1136,7 @@ function WeekDays({ weekStart }: { weekStart: string }) {
         </div>
       </div>
 
-      {/* 本周局部操作条：仅保留确认与同步佳明（无 AI 评估、无撤销） */}
+      {/* 本周局部操作条：草稿确认锁定 / 二次弹窗解锁修改 / 同步佳明门禁 */}
       <div
         className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2"
         style={{
@@ -813,7 +1146,7 @@ function WeekDays({ weekStart }: { weekStart: string }) {
       >
         <div className="flex flex-wrap items-center gap-2">
           {q.data && (
-            <Chip tone={status === 'confirmed' ? 'p4' : 'neutral'}>
+            <Chip tone={locked ? 'p4' : 'neutral'}>
               {STATUS_LABEL[status] ?? status} · v{q.data.version}
             </Chip>
           )}
@@ -821,31 +1154,50 @@ function WeekDays({ weekStart }: { weekStart: string }) {
             className="text-[var(--hs-fs-micro)]"
             style={{ color: msg?.isError ? 'var(--hs-p1)' : 'var(--hs-ink-3)' }}
           >
-            {msg?.text ?? '拖动同周内卡片可互换位置并自动存草稿'}
+            {msg?.text ??
+              (locked
+                ? '最终计划已锁定并同步传导到每日训练计划；如需调整请点「修改训练计划」'
+                : '拖动同周内卡片可互换位置，或点击「设为休息日」调整；保存为最终计划后传导至每日训练')}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="hs-btn hs-btn-primary"
-            disabled={isBusy || status === 'confirmed' || weekDays.length === 0}
-            onClick={() => {
-              setBusy('confirm')
-              confirm.mutate()
-            }}
-          >
-            {busy === 'confirm' ? '保存中…' : status === 'confirmed' ? '已保存为最终计划' : '保存为最终计划'}
-          </button>
+          {locked ? (
+            <button
+              type="button"
+              className="hs-btn"
+              disabled={isBusy}
+              onClick={() => setShowUnlockModal(true)}
+            >
+              {busy === 'unlock' ? '解锁中…' : '修改训练计划'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hs-btn hs-btn-primary"
+              disabled={isBusy || hasHardBlock || weekDays.length === 0}
+              title={hasHardBlock ? '存在硬性安全冲突，请先调整课表' : '确认后锁定本周课表并传导至每日训练计划'}
+              onClick={() => {
+                setBusy('confirm')
+                confirm.mutate()
+              }}
+            >
+              {busy === 'confirm' ? '保存中…' : '保存为最终计划'}
+            </button>
+          )}
           <button
             type="button"
             className="hs-btn"
-            disabled={isBusy || weekDays.length === 0}
+            disabled={isBusy || !locked || weekDays.length === 0}
             onClick={() => {
               setBusy('garmin')
               syncGarmin.mutate()
             }}
-            title="将本周课表同步至佳明课程库（不排手表日历，不删除旧课程）"
+            title={
+              locked
+                ? '将本周课表同步至佳明课程库（不排手表日历，不删除旧课程）'
+                : '请先点击「保存为最终计划」确认本周课表'
+            }
           >
             {busy === 'garmin' ? '同步中…' : '同步本周至佳明课程库'}
           </button>
@@ -873,6 +1225,20 @@ function WeekDays({ weekStart }: { weekStart: string }) {
             ))}
           </div>
         </div>
+      )}
+
+      {showUnlockModal && (
+        <ConfirmDialog
+          title="确认修改本周训练计划？"
+          body="解锁后本周课表将切回草稿编辑态，可重新拖拽换位或设为休息日；在重新点击「保存为最终计划」前，不会影响正在执行的每日训练计划。"
+          confirmText="确认解锁修改"
+          busy={busy === 'unlock'}
+          onCancel={() => setShowUnlockModal(false)}
+          onConfirm={() => {
+            setBusy('unlock')
+            unlock.mutate()
+          }}
+        />
       )}
     </div>
   )
