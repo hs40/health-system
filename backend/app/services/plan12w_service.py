@@ -19,10 +19,8 @@ import logging
 from sqlmodel import Session, select
 
 from app.config import Settings
-from app.db.models import Plan12WeekRow, TrainingLoadRow, WeeklyPlanRow
-from app.domain import equipment
+from app.db.models import Plan12WeekRow, WeeklyPlanRow
 from app.domain.dates import week_start as _monday_of
-from app.domain.load.acwr import load_metrics_on
 from app.domain.plan12w_templates import (
     WeekSchedulingSignals,
     WeekTemplateResult,
@@ -32,27 +30,16 @@ from app.domain.plan12w_templates import (
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.season_policy import build_season_policy
 from app.domain.training_profile import TrainingProfile
-from app.schemas.api import AthleteProfileResponse, Plan12Week, WeeklyPlan
+from app.schemas.api import Plan12Week, WeeklyPlan
 from app.schemas.enums import AuditCategory
-from app.services.capability_service import _load_activities_by_day, get_objective_fitness_snapshot
+from app.services.plan12w_signals import collect_scheduling_signals
 from app.services.plan_context import strategy_link
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_training_profile
-from app.storage.derived_store import all_latest_baselines, load_range
-from app.storage.standard_store import load_standard_range
 
 logger = logging.getLogger("hs.services.plan12w")
 
 PLAN12W_WEEKS = 13
-_MAJOR_MUSCLES = (
-    "CHEST",
-    "TRICEPS",
-    "LATS",
-    "HAMSTRINGS",
-    "GLUTES",
-    "QUADS",
-    "SHOULDERS",
-)
 
 
 def latest_plan12w(session: Session) -> Plan12Week | None:
@@ -81,12 +68,22 @@ def is_week_schedule_declared(
     week_start: dt.date,
     night_shift_days: set[dt.date],
     no_night_shift_weeks: set[dt.date],
+    confirmed_schedule_weeks: set[dt.date] | None = None,
 ) -> bool:
-    """判断该周夜班排班是否已明确：勾选了至少 1 天夜班，或显式标记「本周无夜班」。"""
-    if week_start in no_night_shift_weeks:
-        return True
+    """判断该周夜班排班是否已明确并锁定。
+
+    - 勾选了至少 1 天夜班，或显式标记「本周无夜班」；
+    - 当传入 ``confirmed_schedule_weeks``（非 ``None``）时，还须点击「确定」锁定该周排班。
+    """
     week_end = week_start + dt.timedelta(days=6)
-    return any(week_start <= d <= week_end for d in night_shift_days)
+    has_choice = week_start in no_night_shift_weeks or any(
+        week_start <= d <= week_end for d in night_shift_days
+    )
+    if not has_choice:
+        return False
+    if confirmed_schedule_weeks is not None:
+        return week_start in confirmed_schedule_weeks
+    return True
 
 
 def _save_weekly_draft(
@@ -136,221 +133,6 @@ def _save_weekly_draft(
     return plan
 
 
-def _recent_run_volume_28d(
-    settings: Settings, as_of: dt.date, snapshot: AthleteProfileResponse
-) -> tuple[float | None, float | None]:
-    """统计近 28 天实测跑步单次均时与周均跑时（无足够样本时回退 84d 快照）。"""
-    acts_by_day = _load_activities_by_day(settings.raw_data_dir, as_of)
-    win_start = as_of - dt.timedelta(days=27)
-    run_mins: list[float] = []
-    for day, acts in acts_by_day.items():
-        if not (win_start <= day <= as_of):
-            continue
-        for a in acts:
-            if not isinstance(a, dict):
-                continue
-            tk = str((a.get("activityType") or {}).get("typeKey") or "").lower()
-            if "run" not in tk:
-                continue
-            sec = float(a.get("durationSeconds") or a.get("duration") or 0.0)
-            if sec >= 600:
-                run_mins.append(sec / 60.0)
-
-    if len(run_mins) >= 2:
-        avg_min = round(sum(run_mins) / len(run_mins), 1)
-        weekly_min = round(sum(run_mins) / 4.0, 1)
-        return avg_min, weekly_min
-
-    rec_run = ((snapshot.metrics_summary or {}).get("recent") or {}).get("running") or {}
-    snap_avg = rec_run.get("avg_duration_min")
-    return (float(snap_avg) if snap_avg is not None else None), None
-
-
-def _outdoor_ef_and_decoupling(
-    session: Session, as_of: dt.date
-) -> tuple[float | None, bool]:
-    """读取近 28 天室外跑步的 EF 趋势与近 14 天平均解耦率 Pa:HR。"""
-    rows = session.exec(
-        select(TrainingLoadRow).where(
-            TrainingLoadRow.date >= as_of - dt.timedelta(days=27),
-            TrainingLoadRow.date <= as_of,
-        )
-    ).all()
-    run_rows = [r for r in rows if "running" in (r.by_sport or {})]
-    cutoff_14 = as_of - dt.timedelta(days=13)
-    decouplings = [
-        float(r.decoupling_pct)
-        for r in run_rows
-        if r.decoupling_pct is not None and r.date >= cutoff_14
-    ]
-    avg_dec = round(sum(decouplings) / len(decouplings), 2) if decouplings else None
-
-    ef_recent = [
-        float(r.aerobic_efficiency)
-        for r in run_rows
-        if r.aerobic_efficiency is not None and r.date >= cutoff_14
-    ]
-    ef_prev = [
-        float(r.aerobic_efficiency)
-        for r in run_rows
-        if r.aerobic_efficiency is not None and r.date < cutoff_14
-    ]
-    ef_declining = (
-        len(ef_recent) >= 2
-        and len(ef_prev) >= 2
-        and (sum(ef_recent) / len(ef_recent)) < (sum(ef_prev) / len(ef_prev)) * 0.95
-    )
-    return avg_dec, ef_declining
-
-
-def _chronic_recovery_status(
-    session: Session, as_of: dt.date
-) -> tuple[bool, str]:
-    """评估近 7–14 天慢性恢复趋势（睡眠不足 / HRV 偏低叠加 RHR 偏高）。"""
-    dailies = load_standard_range(session, as_of - dt.timedelta(days=13), as_of)
-    recent_7 = [d for d in dailies if d.date >= as_of - dt.timedelta(days=6)]
-    if not recent_7:
-        return False, ""
-
-    sleep_hrs = [
-        d.sleep_duration_sec / 3600.0
-        for d in recent_7
-        if d.sleep_duration_sec is not None and d.sleep_duration_sec > 0
-    ]
-    sleep_scores = [d.sleep_score for d in recent_7 if d.sleep_score is not None]
-    if len(sleep_hrs) >= 3 and (sum(sleep_hrs) / len(sleep_hrs)) < 6.0:
-        avg_h = sum(sleep_hrs) / len(sleep_hrs)
-        return True, f"近 7 天日均睡眠仅 {avg_h:.1f}h (<6h)，下调本周负荷并屏蔽极限间歇"
-    if len(sleep_scores) >= 3 and (sum(sleep_scores) / len(sleep_scores)) < 60.0:
-        avg_s = sum(sleep_scores) / len(sleep_scores)
-        return True, f"近 7 天平均睡眠评分 {avg_s:.0f} (<60)，下调本周负荷并屏蔽极限间歇"
-
-    baselines = all_latest_baselines(session)
-    hrv_b = baselines.get("hrv_last_night_avg")
-    rhr_b = baselines.get("resting_heart_rate")
-    if hrv_b is not None and rhr_b is not None:
-        hrv_cut = hrv_b.mean - max(3.0, hrv_b.std)
-        rhr_cut = rhr_b.mean + 3.0
-        strained = sum(
-            1
-            for d in recent_7
-            if (
-                d.hrv_last_night_avg is not None
-                and d.resting_heart_rate is not None
-                and d.hrv_last_night_avg < hrv_cut
-                and d.resting_heart_rate >= rhr_cut
-            )
-        )
-        if strained >= 3:
-            return True, f"近 7 天有 {strained} 天 HRV 偏低叠加静息心率抬升，本周温和降载"
-    return False, ""
-
-
-def collect_scheduling_signals(
-    session: Session,
-    settings: Settings,
-    as_of: dt.date,
-    profile: TrainingProfile,
-) -> tuple[AthleteProfileResponse, WeekSchedulingSignals, int, str]:
-    """统一聚合 12 周/单周共享排课信号（不调 LLM）。"""
-    snapshot = get_objective_fitness_snapshot(session, settings, as_of=as_of)
-    loads_rows = load_range(session, as_of - dt.timedelta(days=84), as_of)
-    loads = {r.date: float(r.combined or 0.0) for r in loads_rows}
-    load_state = load_metrics_on(loads, as_of)
-
-    rec = (snapshot.metrics_summary or {}).get("recent") or {}
-    load_v3 = (snapshot.metrics_summary or {}).get("load_v3") or {}
-    recent_freq = float(rec.get("weekly_avg_sessions") or 0.0)
-    acwr_val = float(load_state["acwr"]) if load_state.get("acwr") is not None else None
-    tsb_val = float(load_state["tsb"]) if load_state.get("tsb") is not None else None
-    ctl_val = float(load_state["ctl"]) if load_state.get("ctl") is not None else None
-    mono_val = (
-        float(load_state["monotony_7d"])
-        if load_state.get("monotony_7d") is not None
-        else None
-    )
-    streak = int(load_state.get("rest_days_streak") or 0)
-
-    avg_run_min, weekly_run_min = _recent_run_volume_28d(settings, as_of, snapshot)
-    dec_pct, ef_declining = _outdoor_ef_and_decoupling(session, as_of)
-    chronic_poor, chronic_note = _chronic_recovery_status(session, as_of)
-
-    # e1RM 映射
-    raw_e1rm = load_v3.get("e1rm_latest") or {}
-    e1rm_map = {
-        k: float(v["e1rm_kg"])
-        for k, v in raw_e1rm.items()
-        if isinstance(v, dict) and v.get("e1rm_kg")
-    } or None
-
-    # 17 肌群近 8 周有效硬组数短板（仅当已有实测力量记录时启用，避免冷启动虚增组数）
-    str_count = int(((rec.get("strength") or {}).get("count")) or 0)
-    muscle_sets = load_v3.get("muscle_weekly_sets_8w") or {}
-    weak_muscles: tuple[str, ...] = ()
-    if str_count >= 2 and muscle_sets:
-        ranked_weak = sorted(
-            (
-                (m, float(muscle_sets.get(m, 0.0)))
-                for m in _MAJOR_MUSCLES
-                if float(muscle_sets.get(m, 0.0)) < 6.0
-            ),
-            key=lambda kv: kv[1],
-        )
-        weak_muscles = tuple(m for m, _ in ranked_weak[:3])
-
-    # 单杠 4 阶与死挂基准联动
-    bms = load_v3.get("benchmarks_latest") or {}
-    hang_val = (bms.get("dead_hang_sec") or {}).get("value")
-    pullup_reps = (bms.get("pullups_reps") or bms.get("pullup_max_reps") or {}).get("value")
-    pu_stage = equipment.next_pullup_stage(
-        profile.pullup_stage,
-        hang_sec=float(hang_val) if hang_val is not None else None,
-        strict_reps=int(round(float(pullup_reps))) if pullup_reps is not None else None,
-    )
-    stage_override = int(pu_stage["next_stage"])
-    hang_override = int(round(float(hang_val))) if hang_val is not None else None
-
-    body_weight = (rec.get("recovery") or {}).get("weight_latest_kg")
-
-    # 按蓝图真实频次 + CTL + ACWR/TSB + 恢复态判定 4 vs 5 练（废除机械缺练锁死）
-    if (
-        profile.weekly_days_max >= 5
-        and recent_freq >= 4.0
-        and (ctl_val is None or ctl_val >= 12.0)
-        and (acwr_val is None or acwr_val < 1.25)
-        and (tsb_val is None or tsb_val >= -15.0)
-        and not chronic_poor
-    ):
-        sessions_target = 5
-    else:
-        sessions_target = min(5, max(4, profile.weekly_days_min))
-
-    signals = WeekSchedulingSignals(
-        acwr=acwr_val,
-        tsb=tsb_val,
-        monotony_7d=mono_val,
-        rest_days_streak=streak,
-        ctl=ctl_val,
-        recent_run_avg_min=avg_run_min,
-        recent_weekly_run_min=weekly_run_min,
-        outdoor_decoupling_pct=dec_pct,
-        ef_declining=ef_declining,
-        chronic_recovery_poor=chronic_poor,
-        chronic_recovery_note=chronic_note,
-        e1rm_map=e1rm_map,
-        weak_muscles=weak_muscles,
-        body_weight_kg=float(body_weight) if body_weight is not None else None,
-        pullup_stage_override=stage_override,
-        hang_sec_override=hang_override,
-    )
-    freq_reason = (
-        f"近况周均 {recent_freq:.1f} 练 · CTL={ctl_val or 0:.1f}"
-        + (f" · ACWR={acwr_val:.2f}" if acwr_val is not None else "")
-        + (f" · 肌群短板={'、'.join(weak_muscles)}" if weak_muscles else "")
-    )
-    return snapshot, signals, sessions_target, freq_reason
-
-
 def build_and_save_week_draft(
     session: Session,
     *,
@@ -365,6 +147,7 @@ def build_and_save_week_draft(
     profile: TrainingProfile,
     strategy: dict,
     season_weights: dict[str, float] | None = None,
+    confirmed_schedule_weeks: set[dt.date] | None = None,
     force_overwrite_confirmed: bool = False,
 ) -> tuple[WeeklyPlan | None, WeekTemplateResult | None, str]:
     """W1 / W2 / W3 与单周共用的统一排课落库入口。"""
@@ -374,7 +157,12 @@ def build_and_save_week_draft(
     ):
         return None, None, "skipped_confirmed"
 
-    if not is_week_schedule_declared(week_start, night_shift_days, no_night_shift_weeks):
+    if not is_week_schedule_declared(
+        week_start,
+        night_shift_days,
+        no_night_shift_weeks,
+        confirmed_schedule_weeks=confirmed_schedule_weeks,
+    ):
         return None, None, "skipped_night_shift_undeclared"
 
     week_end = week_start + dt.timedelta(days=6)
@@ -403,10 +191,14 @@ def _merge_schedule_declarations(
     today_monday: dt.date,
     night_shift_days: list[dt.date] | None,
     no_night_shift_weeks: list[dt.date] | None,
-) -> tuple[set[dt.date], set[dt.date]]:
-    """保留历史周排班记录，继承/合并未来两周夜班与无夜班周声明。"""
+    confirmed_schedule_weeks: list[dt.date] | None = None,
+) -> tuple[set[dt.date], set[dt.date], set[dt.date]]:
+    """保留历史周排班记录，继承/合并未来周夜班、无夜班周与「已确定锁定」周声明。"""
     prev_nights = set(prev.night_shift_days) if prev is not None else set()
     prev_no_weeks = {_monday_of(w) for w in (prev.no_night_shift_weeks if prev else [])}
+    prev_confirmed = {
+        _monday_of(w) for w in (prev.confirmed_schedule_weeks if prev else [])
+    }
 
     if night_shift_days is None:
         merged_nights = set(prev_nights)
@@ -424,7 +216,86 @@ def _merge_schedule_declarations(
     for d in merged_nights:
         merged_no_weeks.discard(_monday_of(d))
 
-    return merged_nights, merged_no_weeks
+    if confirmed_schedule_weeks is None:
+        merged_confirmed = set(prev_confirmed)
+    else:
+        kept_past_confirmed = {w for w in prev_confirmed if w < today_monday}
+        merged_confirmed = kept_past_confirmed | {
+            _monday_of(w) for w in confirmed_schedule_weeks
+        }
+
+    # 一致性约束：既无夜班日也未标记无夜班的周不可保留在已确定集合中
+    declared_weeks = merged_no_weeks | {_monday_of(d) for d in merged_nights}
+    merged_confirmed &= declared_weeks
+
+    return merged_nights, merged_no_weeks, merged_confirmed
+
+
+def update_plan12w_schedule(
+    session: Session,
+    settings: Settings,
+    *,
+    anchor_date: dt.date | None = None,
+    night_shift_days: list[dt.date] | None = None,
+    no_night_shift_weeks: list[dt.date] | None = None,
+    confirmed_schedule_weeks: list[dt.date] | None = None,
+) -> Plan12Week:
+    """静默保存夜班排班勾选与「确定/解锁」状态，不触发重排课表、不动已确认周计划。"""
+    anchor_monday = _monday_of(anchor_date or dt.date.today())
+    prev = latest_plan12w(session)
+    if prev is None:
+        prev = generate_plan12w(
+            session,
+            settings,
+            start_date=anchor_monday,
+            night_shift_days=[],
+            no_night_shift_weeks=[],
+            confirmed_schedule_weeks=[],
+            roll_from_previous=False,
+        )
+
+    night_set, no_night_weeks, confirmed_weeks = _merge_schedule_declarations(
+        prev,
+        anchor_monday,
+        night_shift_days,
+        no_night_shift_weeks,
+        confirmed_schedule_weeks,
+    )
+    updated = prev.model_copy(
+        update={
+            "night_shift_days": sorted(night_set),
+            "no_night_shift_weeks": sorted(no_night_weeks),
+            "confirmed_schedule_weeks": sorted(confirmed_weeks),
+        }
+    )
+    existing = session.exec(
+        select(Plan12WeekRow)
+        .where(Plan12WeekRow.start_date == prev.start_date)
+        .order_by(Plan12WeekRow.version.desc())  # type: ignore[attr-defined]
+    ).first()
+    next_version = (existing.version + 1) if existing is not None else 1
+    session.add(
+        Plan12WeekRow(
+            start_date=prev.start_date,
+            payload=updated.model_dump(mode="json"),
+            version=next_version,
+        )
+    )
+    session.commit()
+    audit(
+        session,
+        AuditCategory.PLAN_VERSION,
+        ref=f"plan12w:{prev.start_date.isoformat()}",
+        detail={
+            "op": "update_schedule",
+            "anchor_monday": anchor_monday.isoformat(),
+            "night_shift_days": sorted(d.isoformat() for d in night_set),
+            "no_night_shift_weeks": sorted(w.isoformat() for w in no_night_weeks),
+            "confirmed_schedule_weeks": sorted(w.isoformat() for w in confirmed_weeks),
+        },
+        audit_dir=settings.audit_dir,
+    )
+    return updated
 
 
 def generate_plan12w(
@@ -435,6 +306,7 @@ def generate_plan12w(
     goal_weights: dict[str, float] | None = None,
     night_shift_days: list[dt.date] | None = None,
     no_night_shift_weeks: list[dt.date] | None = None,
+    confirmed_schedule_weeks: list[dt.date] | None = None,
     force_new_cycle: bool = False,
     roll_from_previous: bool = True,
     use_llm: bool = False,
@@ -464,11 +336,12 @@ def generate_plan12w(
         min(PLAN12W_WEEKS - 1, (anchor_monday - cycle_start).days // 7),
     )
 
-    night_set, no_night_weeks = _merge_schedule_declarations(
+    night_set, no_night_weeks, confirmed_weeks = _merge_schedule_declarations(
         prev,
         anchor_monday,
         night_shift_days,
         no_night_shift_weeks,
+        confirmed_schedule_weeks,
     )
 
     # 2) 读取截至当下的真实体能/负荷/EF/肌群/e1RM/恢复信号
@@ -539,6 +412,7 @@ def generate_plan12w(
             load_factor=float(weeks[idx]["target_load_factor"]),
             night_shift_days=night_set,
             no_night_shift_weeks=no_night_weeks,
+            confirmed_schedule_weeks=confirmed_weeks,
             signals=week_sig,
             sessions_target=sessions_target,
             profile=profile,
@@ -570,7 +444,14 @@ def generate_plan12w(
                 weeks[idx]["adaptation_note"] = f"{msg}；{old_note}" if old_note else msg
         elif status_tag == "skipped_night_shift_undeclared":
             old_note = str(weeks[idx].get("adaptation_note") or "").strip()
-            msg = "待勾选该周夜班排班（或本周无夜班）后生成日课表"
+            has_choice = is_week_schedule_declared(
+                ws, night_set, no_night_weeks, confirmed_schedule_weeks=None
+            )
+            msg = (
+                "已勾选夜班排班，请点击「确定」锁定后生成日课表"
+                if has_choice
+                else "待勾选该周夜班排班（或本周无夜班）并点击「确定」后生成日课表"
+            )
             if msg not in old_note:
                 weeks[idx]["adaptation_note"] = f"{msg}；{old_note}" if old_note else msg
 
@@ -588,6 +469,7 @@ def generate_plan12w(
         roll_summary=roll_summary,
         night_shift_days=sorted(night_set),
         no_night_shift_weeks=sorted(no_night_weeks),
+        confirmed_schedule_weeks=sorted(confirmed_weeks),
         strategy=strat,
     )
     existing = session.exec(
@@ -619,6 +501,7 @@ def generate_plan12w(
             "capability_ref": snapshot.id,
             "night_shift_days": sorted(d.isoformat() for d in night_set),
             "no_night_shift_weeks": sorted(w.isoformat() for w in no_night_weeks),
+            "confirmed_schedule_weeks": sorted(w.isoformat() for w in confirmed_weeks),
             "seasons": [w["season"] for w in weeks],
         },
         audit_dir=settings.audit_dir,

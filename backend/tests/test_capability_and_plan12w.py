@@ -177,6 +177,7 @@ def test_generate_plan12w_rolls_with_night_shifts_and_adherence(tmp_path):
             start_date=monday,
             night_shift_days=[night1],
             no_night_shift_weeks=[monday + dt.timedelta(days=7)],
+            confirmed_schedule_weeks=[monday, monday + dt.timedelta(days=7)],
             roll_from_previous=True,
             use_llm=False,
         )

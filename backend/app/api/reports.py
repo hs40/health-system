@@ -18,6 +18,7 @@ from app.schemas.api import (
     MonthlyReport,
     Plan12Week,
     Plan12WeekGenerateRequest,
+    Plan12WeekScheduleUpdateRequest,
     WeeklyReport,
 )
 from app.schemas.enums import ErrorCode
@@ -199,9 +200,28 @@ def generate_plan12w_endpoint(
         start_date=effective_start,
         night_shift_days=req.night_shift_days if req else None,
         no_night_shift_weeks=req.no_night_shift_weeks if req else None,
+        confirmed_schedule_weeks=req.confirmed_schedule_weeks if req else None,
         force_new_cycle=req.force_new_cycle if req else False,
         roll_from_previous=req.roll_from_previous if req else True,
         use_llm=req.use_llm if req else False,
+    )
+
+
+@router.put("/plan12w/night-shifts", response_model=Plan12Week)
+def update_plan12w_night_shifts(
+    req: Plan12WeekScheduleUpdateRequest,
+    session: Session = Depends(get_session),
+) -> Plan12Week:
+    """静默保存 12 周计划的夜班排班与「确定/解锁」状态（不重排课表）。"""
+    from app.services.plan_service import update_plan12w_schedule
+
+    return update_plan12w_schedule(
+        session,
+        get_settings(),
+        anchor_date=req.anchor_date,
+        night_shift_days=req.night_shift_days,
+        no_night_shift_weeks=req.no_night_shift_weeks,
+        confirmed_schedule_weeks=req.confirmed_schedule_weeks,
     )
 
 

@@ -21,6 +21,7 @@ from app.services.daily_coach_service import generate_daily_proposal
 from app.services.plan12w_service import (
     generate_plan12w,
     latest_confirmed_weekly_plan,
+    update_plan12w_schedule,
 )
 from app.services.plan_service import (
     confirm_weekly_plan,
@@ -59,19 +60,33 @@ def test_true_13_week_rolling_and_night_shift_gate(tmp_path):
     night_w1 = w1 + dt.timedelta(days=2)
 
     with _make_session() as sess:
-        # 初始生成：声明 W1 有夜班，W2 未声明 -> 只出 W1，不出 W2
+        # 初始生成：勾选 W1 夜班但未「确定」锁定 -> W1 也不出课表
+        p0 = generate_plan12w(
+            sess,
+            s,
+            start_date=w1,
+            night_shift_days=[night_w1],
+            no_night_shift_weeks=[],
+            confirmed_schedule_weeks=[],
+        )
+        assert p0.start_date == w1
+        assert latest_weekly_plan(sess, w1) is None
+        assert latest_weekly_plan(sess, w2) is None
+
+        # 锁定 W1 后滚动：只出 W1，W2 未声明仍不出
         p1 = generate_plan12w(
             sess,
             s,
             start_date=w1,
             night_shift_days=[night_w1],
             no_night_shift_weeks=[],
+            confirmed_schedule_weeks=[w1],
         )
         assert p1.start_date == w1
         assert latest_weekly_plan(sess, w1) is not None
         assert latest_weekly_plan(sess, w2) is None
 
-        # 确认 W1，并开启第 2 周滚动（未显式传夜班参数，如每周一定时任务）
+        # 确认 W1，并开启第 2 周滚动（勾选并锁定 W2 无夜班）
         confirm_weekly_plan(sess, w1, s)
         p1_v2 = generate_plan12w(
             sess,
@@ -79,12 +94,13 @@ def test_true_13_week_rolling_and_night_shift_gate(tmp_path):
             start_date=w1,
             night_shift_days=None,
             no_night_shift_weeks=[w2],
+            confirmed_schedule_weeks=[w1, w2],
         )
         assert p1_v2.start_date == w1
         # 已确认的 W1 绝不被新草稿覆盖
         w1_latest = latest_weekly_plan(sess, w1)
         assert w1_latest is not None and w1_latest.status == "confirmed"
-        # W2 已声明无夜班 -> 生成 W2
+        # W2 已声明并锁定无夜班 -> 生成 W2
         assert latest_weekly_plan(sess, w2) is not None
 
         # 滚动到第 3 周（w3）：仍延续 cycle start = w1（不重置为 W1！），
@@ -101,13 +117,29 @@ def test_true_13_week_rolling_and_night_shift_gate(tmp_path):
         assert w2 in p_roll3.no_night_shift_weeks
         assert latest_weekly_plan(sess, w3) is None
 
-        # 单周生成未声明夜班同样被拦截
+        # 静默勾选 W3 无夜班但尚未点击「确定」锁定 -> 单周与滚动均被门禁拦住
+        update_plan12w_schedule(
+            sess,
+            s,
+            anchor_date=w3,
+            night_shift_days=[],
+            no_night_shift_weeks=[w3],
+            confirmed_schedule_weeks=[],
+        )
         with pytest.raises(AppError) as ei:
             generate_weekly_plan(sess, w3, s)
         assert ei.value.code == ErrorCode.VALIDATION
 
-        # 为 W3 声明无夜班后即可生成（与 12 周滚动共用同一引擎，使用 W3 的 phase & 1.20× 系数）
-        w3_plan = generate_weekly_plan(sess, w3, s, no_night_shift=True)
+        # 点击「确定」锁定 W3 后即可生成（与 12 周滚动共用同一引擎）
+        update_plan12w_schedule(
+            sess,
+            s,
+            anchor_date=w3,
+            night_shift_days=[],
+            no_night_shift_weeks=[w3],
+            confirmed_schedule_weeks=[w3],
+        )
+        w3_plan = generate_weekly_plan(sess, w3, s)
         assert w3_plan is not None
         assert len(w3_plan.days) == 7
 
@@ -222,6 +254,7 @@ def test_blueprint_signals_drive_scheduling(tmp_path):
             s,
             start_date=mon,
             no_night_shift_weeks=[mon],
+            confirmed_schedule_weeks=[mon],
         )
         assert p12.weeks[0].target_load_factor < 1.00
         assert "ACWR" in (p12.weeks[0].adaptation_note or "")

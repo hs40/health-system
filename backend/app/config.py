@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     # —— 调度 ——
     sched_tz: str = "Asia/Shanghai"
     daily_job_cron: str = "30 7 * * *"
-    weekly_job_cron: str = "0 9 * * 1"
+    weekly_job_cron: str = "0 0 * * 1"  # 每周一 00:00：生成上周周报 + 滚动生成本周/下周计划
     monthly_job_cron: str = "0 9 1 * *"
 
     # —— 睡眠未结束的重试（2026-10-30）——

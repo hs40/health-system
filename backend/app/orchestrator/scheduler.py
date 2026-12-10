@@ -3,7 +3,7 @@
 任务编排（Asia/Shanghai）：
 - **日任务**（默认 07:30）：Garmin 同步 → 标准化 → 日报 → LLM 分析 → 当日计划
   → （未拦截则）**上传到课程库（不排期）**。
-- **周任务**（默认周一 09:00）：生成上周回顾与本周计划草稿（阶段 B）。
+- **周任务**（默认周一 00:00）：生成上周周报并按回溯规则滚动生成本周 + 下周计划草稿（阶段 B/C）。
 - **月任务**（默认每月 1 日 09:00）：生成上月月报（阶段 C）。
 
 设计约束：
@@ -209,11 +209,12 @@ def run_sleep_retry_job(*, now: dt.datetime | None = None) -> dict:
         return _run_daily_core(session, target, settings, now, retry=True)
 
 
-def run_weekly_job() -> dict:
-    """周任务（阶段 B/C）：上周回顾 + 本周计划草稿。"""
+def run_weekly_job(today: dt.date | None = None) -> dict:
+    """周任务（默认周一 00:00）：生成上周周报 + 滚动生成本周与下周计划草稿。"""
     settings = get_settings()
-    today = dt.date.today()
-    this_monday = today - dt.timedelta(days=today.weekday())
+    base_day = today or dt.date.today()
+    this_monday = base_day - dt.timedelta(days=base_day.weekday())
+    next_monday = this_monday + dt.timedelta(days=7)
     out: dict = {"week_start": this_monday.isoformat(), "steps": {}}
 
     with log_context(task_id="weekly", date=this_monday), session_scope() as session:
@@ -222,6 +223,7 @@ def run_weekly_job() -> dict:
             out["steps"]["weekly_review"] = report.week_start.isoformat()
         except Exception as e:  # noqa: BLE001
             out["steps"]["weekly_review"] = f"failed: {e}"
+            _record_step_fault(session, step="weekly_review", day=this_monday, exc=e)
 
         try:
             plan12w = generate_plan12w(
@@ -235,10 +237,17 @@ def run_weekly_job() -> dict:
         try:
             plan = latest_weekly_plan(session, this_monday)
             out["steps"]["weekly_plan"] = (
-                f"v{plan.version}" if plan is not None else "awaiting_night_shift_declaration"
+                f"v{plan.version}" if plan is not None else "awaiting_night_shift_confirmation"
+            )
+            next_plan = latest_weekly_plan(session, next_monday)
+            out["steps"]["next_weekly_plan"] = (
+                f"v{next_plan.version}"
+                if next_plan is not None
+                else "awaiting_night_shift_confirmation"
             )
         except Exception as e:  # noqa: BLE001
             out["steps"]["weekly_plan"] = f"failed: {e}"
+            _record_step_fault(session, step="weekly_plan", day=this_monday, exc=e)
 
     return out
 

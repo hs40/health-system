@@ -38,6 +38,7 @@ from app.services.plan12w_service import (
     is_week_schedule_declared,
     latest_confirmed_weekly_plan,
     latest_plan12w,
+    update_plan12w_schedule,
 )
 from app.services.plan_context import strategy_link
 from app.services.plan_upload import (
@@ -159,9 +160,10 @@ def generate_weekly_plan(
     week_end = week_start + dt.timedelta(days=6)
     p12 = latest_plan12w(session)
 
-    # 合并夜班与无夜班声明（调用方未传时继承 12 周计划里已存的排班声明）
+    # 合并夜班与无夜班声明（调用方未传时继承 12 周计划里已存且已「确定」锁定的排班声明）
     nights: set[dt.date] = set(night_shift_days or [])
     no_weeks: set[dt.date] = {week_start} if no_night_shift else set()
+    confirmed_gate: set[dt.date] | None = None
     if not nights and not no_night_shift and p12 is not None:
         nights = {
             d
@@ -170,11 +172,17 @@ def generate_weekly_plan(
         }
         if week_start in set(p12.no_night_shift_weeks):
             no_weeks.add(week_start)
+        confirmed_gate = set(p12.confirmed_schedule_weeks)
 
-    if not is_week_schedule_declared(week_start, nights, no_weeks):
+    if not is_week_schedule_declared(
+        week_start,
+        nights,
+        no_weeks,
+        confirmed_schedule_weeks=confirmed_gate,
+    ):
         raise AppError(
             ErrorCode.VALIDATION,
-            "请先勾选本周夜班排班或勾选「本周无夜班」后再生成课表",
+            "请先勾选本周夜班排班（或「本周无夜班」）并点击「确定」锁定后再生成课表",
         )
 
     prof = effective_training_profile(session, settings)
@@ -422,5 +430,6 @@ __all__ = [
     "scheduled_on",
     "sync_weekly_plan_to_garmin",
     "unlock_weekly_plan",
+    "update_plan12w_schedule",
     "upload_session",
 ]

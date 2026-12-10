@@ -85,3 +85,99 @@ def test_unsupported_range_syntax_raises() -> None:
 
     with pytest.raises(ValueError):
         _crontab_trigger("0 9 * * 1-5", "Asia/Shanghai")
+
+
+def test_default_weekly_job_cron_is_monday_midnight() -> None:
+    """默认周任务改为每周一凌晨 00:00（Asia/Shanghai）。"""
+    from app.config import Settings
+    from app.orchestrator.scheduler import _crontab_trigger
+
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s.weekly_job_cron == "0 0 * * 1"
+    trigger = _crontab_trigger(s.weekly_job_cron, s.sched_tz)
+    nxt = trigger.get_next_fire_time(None, NOW)
+    assert nxt is not None
+    local = nxt.astimezone(TZ)
+    assert local.strftime("%A") == "Monday"
+    assert (local.hour, local.minute) == (0, 0)
+
+
+def test_run_weekly_job_generates_w1_report_and_rolls_w2_w3(tmp_path, monkeypatch) -> None:
+    """W2 周一 00:00 触发：生成 W1 周报，并按已确定排班滚动生成 W2 和 W3 计划。"""
+    from contextlib import contextmanager
+
+    from sqlmodel import Session, SQLModel, create_engine, select
+
+    from app.config import Settings
+    from app.db.models import WeeklyReportRow
+    from app.orchestrator import scheduler
+    from app.services.plan12w_service import generate_plan12w, update_plan12w_schedule
+    from app.services.plan_service import confirm_weekly_plan, latest_weekly_plan
+
+    s = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        raw_data_dir=tmp_path / "raw",
+        db_path=tmp_path / "db" / "health.db",
+        audit_dir=tmp_path / "audit",
+        garmin_tokenstore=tmp_path / "tokens",
+    )
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+
+    w1 = dt.date(2026, 10, 5)
+    w2 = w1 + dt.timedelta(days=7)
+    w3 = w1 + dt.timedelta(days=14)
+    w2_night = w2 + dt.timedelta(days=1)
+
+    with Session(engine) as sess:
+        # W1 期间：生成并确认 W1；提前勾选并「确定」锁定 W2（夜班）和 W3（无夜班）
+        generate_plan12w(
+            sess,
+            s,
+            start_date=w1,
+            night_shift_days=[w1 + dt.timedelta(days=2)],
+            no_night_shift_weeks=[],
+            confirmed_schedule_weeks=[w1],
+        )
+        confirm_weekly_plan(sess, w1, s)
+        update_plan12w_schedule(
+            sess,
+            s,
+            anchor_date=w1,
+            night_shift_days=[w1 + dt.timedelta(days=2), w2_night],
+            no_night_shift_weeks=[w3],
+            confirmed_schedule_weeks=[w1, w2, w3],
+        )
+        # 静默保存排班本身不触发生成 W2/W3 课表
+        assert latest_weekly_plan(sess, w2) is None
+        assert latest_weekly_plan(sess, w3) is None
+
+    @contextmanager
+    def _fake_scope():
+        with Session(engine) as sess:
+            yield sess
+
+    monkeypatch.setattr(scheduler, "get_settings", lambda: s)
+    monkeypatch.setattr(scheduler, "session_scope", _fake_scope)
+
+    out = scheduler.run_weekly_job(today=w2)
+    assert out["week_start"] == w2.isoformat()
+    assert out["steps"]["weekly_review"] == w1.isoformat()
+    assert out["steps"]["plan12w_roll"] == w1.isoformat()
+    assert out["steps"]["weekly_plan"].startswith("v")
+    assert out["steps"]["next_weekly_plan"].startswith("v")
+
+    with Session(engine) as sess:
+        rep = sess.exec(
+            select(WeeklyReportRow).where(WeeklyReportRow.week_start == w1)
+        ).first()
+        assert rep is not None
+        # W1 已确认版本受保护
+        w1_plan = latest_weekly_plan(sess, w1)
+        assert w1_plan is not None and w1_plan.status == "confirmed"
+        # W2 与 W3 均已滚动生成 7 天草稿，且 W2 夜班生效
+        w2_plan = latest_weekly_plan(sess, w2)
+        w3_plan = latest_weekly_plan(sess, w3)
+        assert w2_plan is not None and len(w2_plan.days) == 7
+        assert any(d.date == w2_night and d.is_night_shift for d in w2_plan.days)
+        assert w3_plan is not None and len(w3_plan.days) == 7

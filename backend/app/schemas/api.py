@@ -113,6 +113,7 @@ class Plan12Week(BaseModel):
     roll_summary: str | None = None
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift_weeks: list[date] = Field(default_factory=list)
+    confirmed_schedule_weeks: list[date] = Field(default_factory=list)
     strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.1）
 
 
@@ -122,9 +123,19 @@ class Plan12WeekGenerateRequest(BaseModel):
     start_date: date | None = None
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift_weeks: list[date] = Field(default_factory=list)
+    confirmed_schedule_weeks: list[date] | None = None
     force_new_cycle: bool = False
     roll_from_previous: bool = True
     use_llm: bool = True
+
+
+class Plan12WeekScheduleUpdateRequest(BaseModel):
+    """静默保存 12 周计划的夜班排班勾选与「确定/修改」锁定态（不重排课表）。"""
+
+    anchor_date: date | None = None
+    night_shift_days: list[date] = Field(default_factory=list)
+    no_night_shift_weeks: list[date] = Field(default_factory=list)
+    confirmed_schedule_weeks: list[date] = Field(default_factory=list)
 
 
 # ============================================================
@@ -878,6 +889,7 @@ __all__ = [
     "Plan12Week",
     "Plan12WeekGenerateRequest",
     "Plan12WeekItem",
+    "Plan12WeekScheduleUpdateRequest",
     "PlanConflict",
     "PlanEvaluation",
     "PrecheckResponse",

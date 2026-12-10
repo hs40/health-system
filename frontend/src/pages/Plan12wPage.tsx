@@ -12,6 +12,7 @@ import type {
   Plan12Week,
   Plan12WeekGenerateRequest,
   Plan12WeekItem,
+  Plan12WeekScheduleUpdateRequest,
   PlanConflict,
   WeekPlanDay,
   WeeklyPlan,
@@ -59,15 +60,20 @@ export default function Plan12wPage() {
   const [openWeeks, setOpenWeeks] = useState<string[]>([currentMonday])
   const [nightShifts, setNightShifts] = useState<string[]>([])
   const [noNightWeeks, setNoNightWeeks] = useState<string[]>([])
+  const [confirmedScheduleWeeks, setConfirmedScheduleWeeks] = useState<string[]>([])
   const [nightInit, setNightInit] = useState(false)
   const [showNewCycleModal, setShowNewCycleModal] = useState(false)
+  const [unlockScheduleTarget, setUnlockScheduleTarget] = useState<{
+    weekStart: string
+    label: string
+  } | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const toggleWeek = (ws: string) =>
     setOpenWeeks((prev) => (prev.includes(ws) ? prev.filter((x) => x !== ws) : [...prev, ws]))
 
-  const twoWeekDates = useMemo(
-    () => Array.from({ length: 14 }, (_, i) => addDays(currentMonday, i)),
+  const threeWeekDates = useMemo(
+    () => Array.from({ length: 21 }, (_, i) => addDays(currentMonday, i)),
     [currentMonday],
   )
 
@@ -87,9 +93,34 @@ export default function Plan12wPage() {
     if (!nightInit && plan.data) {
       setNightShifts(plan.data.night_shift_days ?? [])
       setNoNightWeeks(plan.data.no_night_shift_weeks ?? [])
+      setConfirmedScheduleWeeks(plan.data.confirmed_schedule_weeks ?? [])
       setNightInit(true)
     }
   }, [nightInit, plan.data])
+
+  const saveSchedule = useMutation<
+    Plan12Week,
+    ApiError,
+    {
+      payload: Plan12WeekScheduleUpdateRequest
+      notice?: string
+    }
+  >({
+    mutationFn: ({ payload }) =>
+      api.put<Plan12Week>('/api/reports/plan12w/night-shifts', payload),
+    onSuccess: (res, vars) => {
+      qc.setQueryData(['plan12w'], res)
+      setNightShifts(res.night_shift_days ?? [])
+      setNoNightWeeks(res.no_night_shift_weeks ?? [])
+      setConfirmedScheduleWeeks(res.confirmed_schedule_weeks ?? [])
+      if (vars.notice) {
+        setStatusMsg(vars.notice)
+      }
+    },
+    onError: (e) => {
+      setStatusMsg(`保存夜班排班失败：[${e.code}] ${e.message}`)
+    },
+  })
 
   const roll = useMutation<Plan12Week, ApiError, boolean>({
     mutationFn: (forceNewCycle: boolean) => {
@@ -97,6 +128,7 @@ export default function Plan12wPage() {
         start_date: currentMonday,
         night_shift_days: nightShifts,
         no_night_shift_weeks: noNightWeeks,
+        confirmed_schedule_weeks: confirmedScheduleWeeks,
         force_new_cycle: forceNewCycle,
         roll_from_previous: true,
         use_llm: false,
@@ -108,7 +140,8 @@ export default function Plan12wPage() {
       setOpenWeeks((prev) => (prev.includes(currentMonday) ? prev : [currentMonday, ...prev]))
       setNightShifts(res.night_shift_days ?? [])
       setNoNightWeeks(res.no_night_shift_weeks ?? [])
-      setStatusMsg('已完成 12 周计划滚动更新（已保护已确认周计划；未勾选夜班排班的周暂不出日课表）')
+      setConfirmedScheduleWeeks(res.confirmed_schedule_weeks ?? [])
+      setStatusMsg('已完成 12 周计划滚动更新（已保护已确认周计划；仅对已点击「确定」锁定夜班排班的周生成日课表）')
       void qc.invalidateQueries({ queryKey: ['plan12w'] })
       void qc.invalidateQueries({ queryKey: ['plan12w', 'week'] })
       void qc.invalidateQueries({ queryKey: ['weeklyPlan'] })
@@ -122,24 +155,75 @@ export default function Plan12wPage() {
 
   const toggleNightShift = (d: string) => {
     const ws = mondayOf(d)
-    setNightShifts((prev) => {
-      const next = prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()
-      if (next.includes(d)) {
-        setNoNightWeeks((nw) => nw.filter((w) => w !== ws))
-      }
-      return next
+    if (confirmedScheduleWeeks.includes(ws)) return
+    const nextNights = nightShifts.includes(d)
+      ? nightShifts.filter((x) => x !== d)
+      : [...nightShifts, d].sort()
+    const nextNoWeeks = nextNights.includes(d)
+      ? noNightWeeks.filter((w) => w !== ws)
+      : noNightWeeks
+    setNightShifts(nextNights)
+    setNoNightWeeks(nextNoWeeks)
+    saveSchedule.mutate({
+      payload: {
+        anchor_date: currentMonday,
+        night_shift_days: nextNights,
+        no_night_shift_weeks: nextNoWeeks,
+        confirmed_schedule_weeks: confirmedScheduleWeeks,
+      },
     })
   }
 
   const toggleNoNightWeek = (ws: string) => {
+    if (confirmedScheduleWeeks.includes(ws)) return
     const wEnd = addDays(ws, 6)
-    setNoNightWeeks((prev) => {
-      const adding = !prev.includes(ws)
-      if (adding) {
-        setNightShifts((ns) => ns.filter((d) => d < ws || d > wEnd))
-        return [...prev, ws].sort()
-      }
-      return prev.filter((x) => x !== ws)
+    const adding = !noNightWeeks.includes(ws)
+    const nextNoWeeks = adding
+      ? [...noNightWeeks, ws].sort()
+      : noNightWeeks.filter((x) => x !== ws)
+    const nextNights = adding
+      ? nightShifts.filter((d) => d < ws || d > wEnd)
+      : nightShifts
+    setNoNightWeeks(nextNoWeeks)
+    setNightShifts(nextNights)
+    saveSchedule.mutate({
+      payload: {
+        anchor_date: currentMonday,
+        night_shift_days: nextNights,
+        no_night_shift_weeks: nextNoWeeks,
+        confirmed_schedule_weeks: confirmedScheduleWeeks,
+      },
+    })
+  }
+
+  const confirmScheduleWeek = (ws: string, label: string) => {
+    const nextConfirmed = confirmedScheduleWeeks.includes(ws)
+      ? confirmedScheduleWeeks
+      : [...confirmedScheduleWeeks, ws].sort()
+    setConfirmedScheduleWeeks(nextConfirmed)
+    saveSchedule.mutate({
+      payload: {
+        anchor_date: currentMonday,
+        night_shift_days: nightShifts,
+        no_night_shift_weeks: noNightWeeks,
+        confirmed_schedule_weeks: nextConfirmed,
+      },
+      notice: `已确定并锁定 ${label}（${ws}）夜班排班，周一 00:00 自动滚动与手动滚动更新均将生效`,
+    })
+  }
+
+  const unlockScheduleWeek = (ws: string, label: string) => {
+    const nextConfirmed = confirmedScheduleWeeks.filter((w) => w !== ws)
+    setConfirmedScheduleWeeks(nextConfirmed)
+    setUnlockScheduleTarget(null)
+    saveSchedule.mutate({
+      payload: {
+        anchor_date: currentMonday,
+        night_shift_days: nightShifts,
+        no_night_shift_weeks: noNightWeeks,
+        confirmed_schedule_weeks: nextConfirmed,
+      },
+      notice: `已解锁 ${label}（${ws}）夜班排班，修改完成后请重新点击「确定」锁定`,
     })
   }
 
@@ -165,7 +249,11 @@ export default function Plan12wPage() {
       0
     return [key, Number(val)]
   })
-  const nightWeeks = [twoWeekDates.slice(0, 7), twoWeekDates.slice(7, 14)]
+  const nightWeeks = [
+    threeWeekDates.slice(0, 7),
+    threeWeekDates.slice(7, 14),
+    threeWeekDates.slice(14, 21),
+  ]
 
   return (
     <Page className="space-y-[var(--hs-gap)] py-[var(--hs-gap)]">
@@ -244,7 +332,7 @@ export default function Plan12wPage() {
       {/* 2. 夜班排班勾选与五项目标优先级 */}
       <Section
         title="排班与目标约束（发版前核对）"
-        hint="不区分工作日与周末，训练日按夜班分布均匀错峰；勾选未来 14 天内的夜班日后点击「制定 / 滚动更新」自动避开夜班次日高强度"
+        hint="不区分工作日与周末，训练日按夜班分布均匀错峰；勾选后自动静默保存，点击每周「确定」锁定后，周一 00:00 将自动生成上周周报并滚动生成本周与下周课表"
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -264,28 +352,38 @@ export default function Plan12wPage() {
           <div>
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[var(--hs-fs-micro)]">
               <span className="font-semibold" style={{ color: 'var(--hs-ink-3)' }}>
-                未来两周夜班滚动勾选（始终显示本周 + 下周；未勾夜班且未点「本周无夜班」的周暂不出日课表）：
+                未来两周夜班滚动勾选（始终列出本周 + 未来两周共 3 周；勾选后点击「确定」锁定，未锁定的周暂不自动出日课表）：
               </span>
-              <span style={{ color: 'var(--hs-ink-4)' }}>已选 {nightShifts.length} 个夜班日</span>
+              <span style={{ color: 'var(--hs-ink-4)' }}>
+                {saveSchedule.isPending ? '保存排班中… · ' : ''}
+                已选 {nightShifts.length} 个夜班日
+              </span>
             </div>
             <div className="overflow-x-auto">
-              <div className="min-w-[820px] space-y-2">
+              <div className="min-w-[920px] space-y-2">
                 {nightWeeks.map((weekDates, wIdx) => {
                   const ws = weekDates[0] ?? currentMonday
                   const wEnd = weekDates[6] ?? addDays(ws, 6)
                   const weekMeta = (d?.weeks ?? []).find((item) => item.week_start === ws)
-                  const weekLabel = weekMeta ? `W${weekMeta.week_index}` : `第 ${wIdx + 1} 周`
+                  const weekLabel = weekMeta
+                    ? `W${weekMeta.week_index}`
+                    : wIdx === 0
+                      ? '本周'
+                      : wIdx === 1
+                        ? '下周'
+                        : '下下周'
                   const weekNights = nightShifts.filter((dt) => dt >= ws && dt <= wEnd).length
                   const isNoNight = noNightWeeks.includes(ws)
                   const declared = weekNights > 0 || isNoNight
+                  const isLocked = declared && confirmedScheduleWeeks.includes(ws)
                   return (
                     <div
                       key={ws}
-                      className="grid grid-cols-[120px_repeat(7,minmax(0,1fr))_148px] items-center gap-1.5"
+                      className="grid grid-cols-[120px_repeat(7,minmax(0,1fr))_128px_88px] items-center gap-1.5"
                     >
                       <span
                         className="whitespace-nowrap text-[var(--hs-fs-micro)] font-semibold tabular-nums"
-                        style={{ color: 'var(--hs-ink-3)' }}
+                        style={{ color: isLocked ? 'var(--hs-p4)' : 'var(--hs-ink-3)' }}
                       >
                         {weekLabel}（{ws.slice(5)}）
                       </span>
@@ -296,8 +394,9 @@ export default function Plan12wPage() {
                           <button
                             key={dt}
                             type="button"
+                            disabled={isLocked}
                             onClick={() => toggleNightShift(dt)}
-                            className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-center text-[var(--hs-fs-micro)] tabular-nums transition"
+                            className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-center text-[var(--hs-fs-micro)] tabular-nums transition disabled:cursor-not-allowed disabled:opacity-75"
                             style={{
                               borderColor: active ? 'var(--hs-p2)' : 'var(--hs-border)',
                               background: active ? 'var(--hs-p2-soft)' : 'var(--hs-surface)',
@@ -312,8 +411,9 @@ export default function Plan12wPage() {
                       })}
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() => toggleNoNightWeek(ws)}
-                        className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-[var(--hs-fs-micro)] transition"
+                        className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-[var(--hs-fs-micro)] transition disabled:cursor-not-allowed disabled:opacity-75"
                         style={{
                           borderColor: isNoNight
                             ? 'var(--hs-p4)'
@@ -335,6 +435,42 @@ export default function Plan12wPage() {
                             ? `已勾 ${weekNights} 夜`
                             : '本周无夜班'}
                       </button>
+                      {isLocked ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnlockScheduleTarget({ weekStart: ws, label: weekLabel })
+                          }
+                          disabled={saveSchedule.isPending}
+                          className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-[var(--hs-fs-micro)] font-semibold transition"
+                          style={{
+                            borderColor: 'var(--hs-border)',
+                            background: 'var(--hs-surface-2)',
+                            color: 'var(--hs-ink-2)',
+                          }}
+                        >
+                          修改
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!declared || saveSchedule.isPending}
+                          title={
+                            declared
+                              ? '点击锁定该周夜班排班，允许参与自动滚动排课'
+                              : '请先勾选夜班日或点击「本周无夜班」'
+                          }
+                          onClick={() => confirmScheduleWeek(ws, weekLabel)}
+                          className="flex h-9 items-center justify-center whitespace-nowrap rounded-[var(--hs-r-sm)] border px-2 text-[var(--hs-fs-micro)] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+                          style={{
+                            borderColor: declared ? 'var(--hs-accent)' : 'var(--hs-border)',
+                            background: declared ? 'var(--hs-accent)' : 'var(--hs-surface)',
+                            color: declared ? '#fff' : 'var(--hs-ink-4)',
+                          }}
+                        >
+                          确定
+                        </button>
+                      )}
                     </div>
                   )
                 })}
@@ -485,6 +621,7 @@ export default function Plan12wPage() {
                                 weekMeta={w}
                                 nightShifts={nightShifts}
                                 noNightWeeks={noNightWeeks}
+                                confirmedScheduleWeeks={confirmedScheduleWeeks}
                               />
                             </td>
                           </tr>
@@ -513,6 +650,19 @@ export default function Plan12wPage() {
           busy={roll.isPending}
           onCancel={() => setShowNewCycleModal(false)}
           onConfirm={() => roll.mutate(true)}
+        />
+      )}
+
+      {unlockScheduleTarget && (
+        <ConfirmDialog
+          title={`修改 ${unlockScheduleTarget.label} 夜班排班`}
+          body={`确定要解锁修改 ${unlockScheduleTarget.label}（${unlockScheduleTarget.weekStart}）的夜班排班吗？解锁后在重新点击「确定」锁定前，该周将暂不参与自动滚动排课；已保存为最终版的周课表不会被覆盖。`}
+          confirmText="确认解锁修改"
+          busy={saveSchedule.isPending}
+          onCancel={() => setUnlockScheduleTarget(null)}
+          onConfirm={() =>
+            unlockScheduleWeek(unlockScheduleTarget.weekStart, unlockScheduleTarget.label)
+          }
         />
       )}
     </Page>
@@ -784,11 +934,13 @@ function WeekDays({
   weekMeta,
   nightShifts,
   noNightWeeks,
+  confirmedScheduleWeeks,
 }: {
   weekStart: string
   weekMeta: Plan12WeekItem
   nightShifts: string[]
   noNightWeeks: string[]
+  confirmedScheduleWeeks: string[]
 }) {
   const qc = useQueryClient()
   const [days, setDays] = useState<WeekPlanDay[] | null>(null)
@@ -807,6 +959,7 @@ function WeekDays({
   )
   const hasNoNight = noNightWeeks.includes(weekStart)
   const isDeclared = weekNightDates.length > 0 || hasNoNight
+  const isScheduleConfirmed = isDeclared && confirmedScheduleWeeks.includes(weekStart)
 
   const q = useQuery<WeeklyPlan, ApiError>({
     queryKey: ['plan12w', 'week', weekStart],
@@ -974,11 +1127,13 @@ function WeekDays({
         style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}
       >
         <span style={{ color: 'var(--hs-ink-3)' }}>
-          {isDeclared
-            ? '本周夜班排班已明确，尚未生成 7 天日课表草稿。'
-            : '该周尚未勾选夜班排班（请先在上方勾选夜班日或「本周无夜班」），暂不生成日课表。'}
+          {isScheduleConfirmed
+            ? '本周夜班排班已确定锁定，尚未生成 7 天日课表草稿。'
+            : isDeclared
+              ? '该周已勾选夜班排班，请先在上方点击「确定」锁定后再生成日课表。'
+              : '该周尚未勾选夜班排班（请先在上方勾选夜班日或「本周无夜班」并点击「确定」锁定），暂不生成日课表。'}
         </span>
-        {isDeclared && (
+        {isScheduleConfirmed && (
           <button
             type="button"
             className="hs-btn hs-btn-primary"
