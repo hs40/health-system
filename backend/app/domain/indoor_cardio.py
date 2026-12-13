@@ -94,6 +94,26 @@ def _hr_step(
     return out
 
 
+def _cue_step(
+    name: str,
+    duration_sec: int,
+    *,
+    pct_mas: float | None = None,
+    pace_low: float | None = None,
+    pace_high: float | None = None,
+    kind: str | None = None,
+) -> dict[str, Any]:
+    """<90s 或 >100% MAS 短间歇/恢复步骤：禁用 HR 控强，改用速度/%MAS/体感提示。"""
+    out: dict[str, Any] = {"name": name, "duration_sec": duration_sec}
+    if pct_mas is not None:
+        out["pct_mas"] = float(pct_mas)
+    if pace_low is not None and pace_high is not None:
+        out["pace_low"], out["pace_high"] = float(pace_low), float(pace_high)
+    if kind is not None:
+        out["kind"] = kind
+    return out
+
+
 def _mk_cardio(
     day: dt.date,
     title: str,
@@ -134,7 +154,6 @@ def build_no_equipment_indoor_cardio(
     """生成可直接推送至 Garmin Venu 3 的 5 档无器械室内有氧课表（蓝图 §4.5）。"""
     z1 = zone_bounds("Z1", profile) or (116, 129)
     z2 = zone_bounds("Z2", profile) or (129, 142)
-    z3 = zone_bounds("Z3", profile) or (142, 154)
     z4 = zone_bounds("Z4", profile) or (154, 167)
     dur = max(20, min(profile.session_max_minutes, int(duration_min)))
 
@@ -182,9 +201,9 @@ def build_no_equipment_indoor_cardio(
             "Z3", total_min, 300, 360, [{
                 "repeat": rounds,
                 "steps": [
-                    _hr_step(
-                        f"轻快开合跳/高抬腿40s+快踏步20s ({z3[0]}~{z3[1]} bpm)",
-                        60, 3, z3[0], z3[1], kind="interval",
+                    _cue_step(
+                        "轻快开合跳/高抬腿40s+快踏步20s（~105% MAS / 体感节奏，无心率强控）",
+                        60, pct_mas=105.0, kind="interval",
                     ),
                     _hr_step(
                         f"低冲原地慢踏步调整 ({z2[0]}~{z2[1]} bpm)",
@@ -223,9 +242,9 @@ def build_no_equipment_indoor_cardio(
                     f"原地小步慢跑与宽蹲侧移 ({z2[0]}~{z2[1]} bpm)",
                     120, 2, z2[0], z2[1], kind="main",
                 ),
-                _hr_step(
-                    f"原地轻松步行调整呼吸 ({z1[0]}~{z2[0]} bpm)",
-                    60, 1, z1[0], z2[0], kind="recovery",
+                _cue_step(
+                    "原地轻松步行调整呼吸（60s 体感自然回落）",
+                    60, kind="recovery",
                 ),
             ],
         }], profile, adjusted=adjusted,

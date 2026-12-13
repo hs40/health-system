@@ -52,11 +52,34 @@ def _step(
     hr_high: int | None = None,
     pace_low: float | None = None,
     pace_high: float | None = None,
+    pct_mas: float | None = None,
+    css_sec_per_100m: float | None = None,
+    css_offset_sec_per_100m: float | None = None,
 ) -> dict[str, Any]:
     end_cond, end_val = (
         (_COND_DIST, float(distance_m)) if distance_m is not None
         else (_COND_TIME, float(duration_sec or 0))
     )
+    if (
+        pace_low is None
+        and pace_high is None
+        and css_sec_per_100m is not None
+        and css_offset_sec_per_100m is not None
+    ):
+        target_sec = max(20.0, float(css_sec_per_100m) + float(css_offset_sec_per_100m))
+        mid_mps = 100.0 / target_sec
+        pace_low, pace_high = round(mid_mps * 0.96, 3), round(mid_mps * 1.04, 3)
+
+    # 硬红线：<90s 或 >100% MAS 严禁心率控强（归于速度/配速/无心率体感锚点）
+    forbid_hr = (
+        (duration_sec is not None and float(duration_sec) < 90.0)
+        or (pct_mas is not None and float(pct_mas) > 100.0)
+    )
+    if forbid_hr:
+        hr_zone = None
+        hr_low = None
+        hr_high = None
+
     use_pace = (
         pace_low is not None and pace_high is not None and 0 < float(pace_low) <= float(pace_high)
     )
@@ -97,6 +120,9 @@ def _step_from_dict(
         hr_high=s.get("hr_high"),
         pace_low=s.get("pace_low") if allow_pace else None,
         pace_high=s.get("pace_high") if allow_pace else None,
+        pct_mas=s.get("pct_mas"),
+        css_sec_per_100m=s.get("css_sec_per_100m"),
+        css_offset_sec_per_100m=s.get("css_offset_sec_per_100m"),
     )
 
 
@@ -160,7 +186,7 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
         else:
             steps.append(
                 _step_from_dict(
-                    len(steps) + 1, _norm_kind(s.get("kind"), "main"), s, allow_pace=False
+                    len(steps) + 1, _norm_kind(s.get("kind"), "main"), s, allow_pace=True
                 )
             )
 

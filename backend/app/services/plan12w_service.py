@@ -223,6 +223,10 @@ def generate_plan12w(
             wk["running_sessions"] = sum(1 for s in sports if s in ("running", "indoorCardio"))
             wk["strength_sessions"] = sum(1 for s in sports if s == "strength")
             wk["mobility_sessions"] = sum(1 for s in sports if s == "mobility")
+            if outcome.cr_advisories:
+                wk["cr_advisories"] = list(outcome.cr_advisories)
+            if outcome.weekly_pattern_sets:
+                wk["weekly_pattern_sets"] = dict(outcome.weekly_pattern_sets)
             if outcome.adaptation_reasons:
                 _prepend_note(wk, "；".join(outcome.adaptation_reasons), dedup=False)
         elif status_tag == "skipped_confirmed":

@@ -10,6 +10,7 @@ from enum import StrEnum
 from app.domain.load.hr import ZONE_NAMES
 from app.schemas.domain import TrainingSession, WeekPlanDay
 from app.schemas.enums import Sport
+from sse.periodization import audit_concurrent_plan, check_weekly_volume_spike
 
 VALID_ZONES: frozenset[str] = frozenset(ZONE_NAMES)
 _HARD, _MOD = frozenset({"Z4", "Z5"}), frozenset({"Z3", "Z4", "Z5"})
@@ -33,6 +34,7 @@ class ConflictType(StrEnum):
     POLARIZATION_CAP = "polarization_cap"
     HIEE_FREQ_CAP = "hiee_freq_cap"
     WEEKLY_PROGRESSION_CAP = "weekly_progression_cap"
+    CONCURRENCY_INTERFERENCE = "concurrency_interference"
 
 
 class ConflictSeverity(StrEnum):
@@ -116,7 +118,16 @@ def _pair_and_streak_conflicts(ordered: list[WeekPlanDay]) -> list[PlanConflict]
             out.append(_mk(
                 pair, CT.RECOVERY_GAP, CS.BLOCK,
                 f"{_wd(p.date)}高强度跑步后，{_wd(c.date)}禁止紧接力量训练"
-                "（力量防失眠与下肢恢复护栏）。建议改为休息、柔韧拉伸或轻松有氧。",
+                "（CR-06 力量前 24h 无冲击白名单 + 防失眠护栏）。"
+                "建议改为休息、柔韧拉伸或轻松有氧。",
+            ))
+        elif a.sport is Sport.STRENGTH and _is_hard(b) and b.sport in (
+            Sport.RUNNING, Sport.INDOOR_CARDIO
+        ):
+            out.append(_mk(
+                pair, CT.CONCURRENCY_INTERFERENCE, CS.WARN,
+                f"CR-03 同期干扰提示：{_wd(p.date)}力量训练后次日{_wd(c.date)}安排高强耐力课，"
+                "请确保两课间隔 ≥ 24 小时（否则易影响糖原与肌力输出，建议改 Z2 或延后）。",
             ))
         elif a.sport is Sport.STRENGTH and b.sport is Sport.STRENGTH:
             out.append(_mk(
@@ -293,7 +304,14 @@ def _running_structure_conflicts(
             f"本周高强度有氧（Z4+Z5）时间占比 {high_s / total_s * 100:.0f}% 偏高，"
             "建议严格守住 80/20 极化分布（低强度 Z1-Z2 >=80%）。",
         ))
-    if (
+    spike_pct, is_cliff = check_weekly_volume_spike(prev_week_run_min, total_min)
+    if is_cliff and spike_pct is not None:
+        out.append(_mk(
+            [], CT.WEEKLY_PROGRESSION_CAP, CS.BLOCK,
+            f"本周有氧总时长较上周激增 +{spike_pct:.0f}%（突破 >30% 伤病悬崖硬红线），"
+            "已触发强制阻断并需下调本周容量。",
+        ))
+    elif (
         prev_week_run_min is not None and prev_week_run_min > 0
         and (growth := (total_min - prev_week_run_min) / prev_week_run_min) > 0.10 + 1e-6
     ):
@@ -302,6 +320,48 @@ def _running_structure_conflicts(
             f"本周有氧总时长较上周增长 {growth * 100:.0f}%"
             "（超过 10% 渐进上限），建议适度平缓增量。",
         ))
+    return out
+
+
+_PATTERN_KEYWORDS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("卧推", "俯卧撑", "推胸"), "horizontal_push"),
+    (("划船", "反向划船"), "horizontal_pull"),
+    (("推举", "肩推"), "vertical_push"),
+    (("引体", "下拉", "死挂"), "vertical_pull"),
+    (("深蹲", "箭步", "分腿蹲"), "knee_dominant"),
+    (("硬拉", "臀桥", "屈膝", "滑地"), "hip_dominant"),
+)
+
+
+def _concurrency_conflicts(ordered: list[WeekPlanDay]) -> list[PlanConflict]:
+    """CR-01~CR-09 同期训练结构干扰审计。"""
+    pattern_sets: dict[str, float] = {}
+    hi_count = 0
+    for d in ordered:
+        ts = d.session
+        if ts is None:
+            continue
+        if ts.sport is Sport.RUNNING and _zone(ts) in _MOD:
+            hi_count += 1
+        if ts.sport is Sport.STRENGTH:
+            for st in ts.strength or []:
+                for kws, pat in _PATTERN_KEYWORDS:
+                    if any(k in st.exercise for k in kws):
+                        pattern_sets[pat] = pattern_sets.get(pat, 0.0) + st.sets
+                        break
+
+    if not pattern_sets and hi_count == 0:
+        return []
+    audit = audit_concurrent_plan(
+        high_impact_endurance_per_week=hi_count,
+        weekly_pattern_sets=pattern_sets,
+    )
+    out: list[PlanConflict] = []
+    for msg in audit.hard_blocks:
+        out.append(_mk([], ConflictType.CONCURRENCY_INTERFERENCE, ConflictSeverity.BLOCK, msg))
+    for msg in audit.violations:
+        if msg.startswith("CR-08") and len(pattern_sets) >= 2:
+            out.append(_mk([], ConflictType.CONCURRENCY_INTERFERENCE, ConflictSeverity.WARN, msg))
     return out
 
 
@@ -316,6 +376,7 @@ def check_plan(
     out = [
         *_pair_and_streak_conflicts(ordered), *_night_and_spike_conflicts(ordered),
         *_running_structure_conflicts(ordered, prev_week_run_min=prev_week_run_min),
+        *_concurrency_conflicts(ordered),
         *_goal_conflicts(days, goal_weights),
     ]
     out.sort(key=lambda c: (_SEV_ORDER[c.severity], c.days))

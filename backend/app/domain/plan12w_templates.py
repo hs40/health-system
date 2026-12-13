@@ -16,6 +16,8 @@ from app.domain.warmup_templates import (
 )
 from app.schemas.domain import TrainingSession, WeekPlanDay
 from app.schemas.enums import SessionStatus, Sport
+from sse.periodization import PeriodizationPhase, audit_concurrent_plan
+from sse.schemas import PrimaryGoal
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,8 @@ class WeekTemplateResult:
     effective_phase: str
     effective_load_factor: float
     adaptation_reasons: list[str] = field(default_factory=list)
+    cr_advisories: list[str] = field(default_factory=list)
+    weekly_pattern_sets: dict[str, float] = field(default_factory=dict)
 
 
 _LOAD_FACTORS = (1.00, 1.10, 1.20, 0.80, 1.05, 1.15, 1.25, 0.85, 1.10, 1.20, 1.30, 0.68, 0.50)
@@ -103,6 +107,15 @@ def _split(season: str, phase: str, avail: int) -> tuple[int, int, int]:
     return (3, 2, 0) if avail >= 5 else (2, 2, 0)
 
 
+_SSE_PHASE_MAP: dict[str, str] = {
+    "base": PeriodizationPhase.PREPARATORY_GPP.value,
+    "build": PeriodizationPhase.PREPARATORY_SPP.value,
+    "peak": PeriodizationPhase.PRE_COMPETITIVE.value,
+    "deload": PeriodizationPhase.PREPARATORY_SPP.value,
+    "transition": PeriodizationPhase.TRANSITION.value,
+}
+
+
 def build_macro_weeks(
     start_monday: dt.date, *, sessions_per_week: int = 5, night_shift_days: set[str] | None = None,
     adherence_note: str = "", season_override: Season | None = None,
@@ -120,7 +133,9 @@ def build_macro_weeks(
         focus, key_tpl = _PHASE_META[ph]
         weeks.append({
             "week_index": i + 1, "week_start": ws.isoformat(),
-            "week_end": (ws + dt.timedelta(days=6)).isoformat(), "phase": ph, "focus": focus,
+            "week_end": (ws + dt.timedelta(days=6)).isoformat(), "phase": ph,
+            "sse_phase": _SSE_PHASE_MAP.get(ph, PeriodizationPhase.PREPARATORY_GPP.value),
+            "loading_wave": "step_3_1", "focus": focus,
             "season": pol.season,
             "season_focus": (
                 f"{pol.season}季权重 · 每周 {rn + sn + mn} 练"
@@ -144,9 +159,23 @@ def _clamp(m: int, prof: TrainingProfile, *, floor: int | None = None) -> int:
 def _step(
     name: str, sec: int, z: int, b: tuple[int, int] | None = None, *, kind: str | None = None
 ) -> dict[str, Any]:
-    out: dict[str, Any] = {"name": name, "duration_sec": sec, "hr_zone": z}
-    if b is not None:
-        out["hr_low"], out["hr_high"] = b
+    out: dict[str, Any] = {"name": name, "duration_sec": sec}
+    if sec >= 90:
+        out["hr_zone"] = z
+        if b is not None:
+            out["hr_low"], out["hr_high"] = b
+    if kind is not None:
+        out["kind"] = kind
+    return out
+
+
+def _no_hr_step(
+    name: str, sec: int, *, pct_mas: float | None = None, kind: str | None = None
+) -> dict[str, Any]:
+    """<90s 或 >100% MAS 步骤：严禁心率控强，改用 %MAS / 体感速度锚点。"""
+    out: dict[str, Any] = {"name": name, "duration_sec": sec}
+    if pct_mas is not None:
+        out["pct_mas"] = float(pct_mas)
     if kind is not None:
         out["kind"] = kind
     return out
@@ -186,8 +215,11 @@ def _session_run_easy(
                 max(900, main_s - 240), 2, z2,
             ),
             {"repeat": 4, "steps": [
-                _step("20s 大步幅流畅加速 (Strides)", 20, 4, kind="interval"),
-                _step("40s 慢走恢复", 40, 1, kind="recovery"),
+                _no_hr_step(
+                    "20s 大步幅流畅加速 (Strides @ 108% MAS / 轻快节奏)",
+                    20, pct_mas=108.0, kind="interval",
+                ),
+                _no_hr_step("40s 慢走恢复（体感恢复）", 40, kind="recovery"),
             ]},
         ]
         title = f"有氧轻松跑+Strides {dur}min @{z2[0]}~{z2[1]}"
@@ -221,11 +253,19 @@ def _session_run_interval(
         rs, zn, b, kl = 150, 4, z4, "VO2max 间歇跑"
     wm = ws // 60 if ws % 60 == 0 else round(ws / 60.0, 1)
     dur = _clamp(16 + int(round(rep * (ws + rs) / 60.0)), prof)
+    main_iv = (
+        _no_hr_step(
+            "60s 法特莱克快步冲刺（~102% MAS / 体感节奏，无心率强控）",
+            ws, pct_mas=102.0, kind="interval",
+        )
+        if ws < 90
+        else _step(f"主段强刺激 ({b[0]}~{b[1]} bpm)", ws, zn, b, kind="interval")
+    )
     return _mk_ts(
         day, Sport.RUNNING, f"{rep}×{wm}min @{b[0]}~{b[1]} {kl}", f"Z{zn}", dur,
         build_ramp_warmup("run_interval", profile=prof, total_sec=480),
         [{"repeat": rep, "steps": [
-            _step(f"主段强刺激 ({b[0]}~{b[1]} bpm)", ws, zn, b, kind="interval"),
+            main_iv,
             _step(f"慢跑恢复 ({z2[0]}~{z2[1]} bpm)", rs, 2, z2, kind="recovery"),
         ]}], build_static_cooldown("running", total_sec=480),
     )
@@ -336,6 +376,72 @@ def _day_note(d: dt.date, ts: TrainingSession | None, is_n: bool, pn: set[dt.dat
     return build_rest_day_flexibility_note() if ts is None else None
 
 
+def _classify_strength_pattern(name: str) -> tuple[str | None, str]:
+    """根据力量动作名识别 Contreras 8 大模式与腘绳肌近/远端属性。"""
+    t = str(name or "")
+    if any(k in t for k in ("卧推", "俯卧撑", "推胸", "飞鸟")):
+        return "horizontal_push", "none"
+    if any(k in t for k in ("划船", "俯身拉", "反向划船")):
+        return "horizontal_pull", "none"
+    if any(k in t for k in ("推举", "肩推")):
+        return "vertical_push", "none"
+    if any(k in t for k in ("引体", "下拉", "死挂", "悬吊")):
+        return "vertical_pull", "none"
+    if any(k in t for k in ("深蹲", "箭步", "分腿蹲", "弓步")):
+        return "knee_dominant", "none"
+    if any(k in t for k in ("硬拉", "臀桥", "早安")):
+        return "hip_dominant", "proximal_hip_hinge"
+    if any(k in t for k in ("屈膝", "滑地", "腿弯举", "北欧")):
+        return "hip_dominant", "distal_knee_flexion"
+    if any(k in t for k in ("侧桥", "抗旋", "斜向下劈", "转髋", "农夫走")):
+        return "core_lateral_rotary", "none"
+    if any(k in t for k in ("死虫", "平板", "卷腹")):
+        return "core_linear", "none"
+    return None, "none"
+
+
+def _audit_week_concurrency(
+    days: list[WeekPlanDay], sig: WeekSchedulingSignals,
+) -> tuple[dict[str, float], list[str]]:
+    pattern_sets: dict[str, float] = {}
+    prox_ham = dist_ham = 0.0
+    hi_run_count = hiit_count = 0
+    for d in days:
+        ts = d.session
+        if ts is None:
+            continue
+        if ts.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO) and (
+            ts.target_hr_zone in ("Z3", "Z4", "Z5")
+        ):
+            hi_run_count += 1
+            if ts.target_hr_zone in ("Z4", "Z5"):
+                hiit_count += 1
+        if ts.sport is Sport.STRENGTH:
+            for st in ts.strength or []:
+                pat, ham = _classify_strength_pattern(st.exercise)
+                if pat:
+                    pattern_sets[pat] = pattern_sets.get(pat, 0.0) + float(st.sets)
+                if ham == "proximal_hip_hinge":
+                    prox_ham += float(st.sets)
+                elif ham == "distal_knee_flexion":
+                    dist_ham += float(st.sets)
+    curr_run_min = sum(
+        float(d.session.duration_min or 0)
+        for d in days if d.session and d.session.sport in (Sport.RUNNING, Sport.INDOOR_CARDIO)
+    )
+    audit = audit_concurrent_plan(
+        primary_goal=PrimaryGoal.BODY_COMP_HEALTH,
+        high_impact_endurance_per_week=hi_run_count,
+        hiit_per_week=hiit_count,
+        weekly_pattern_sets=pattern_sets,
+        proximal_hamstring_sets=prox_ham,
+        distal_hamstring_sets=dist_ham,
+        prev_week_load=sig.recent_weekly_run_min,
+        curr_week_load=curr_run_min if sig.recent_weekly_run_min else None,
+    )
+    return pattern_sets, [*audit.hard_blocks, *audit.violations, *audit.advisories]
+
+
 def build_week_days_with_outcome(
     week_start: dt.date, *, phase: str = "base", night_shift_days: set[str] | None = None,
     sessions_target: int = 5, profile: TrainingProfile | None = None, week_index: int = 1,
@@ -413,8 +519,11 @@ def build_week_days_with_outcome(
         is_n = d in n_set
         days.append(WeekPlanDay(date=d, weekday=i, session=ts, is_night_shift=is_n,
                                 note=_day_note(d, ts, is_n, pn)))
-    return WeekTemplateResult(days=days, effective_phase=eff_ph, effective_load_factor=eff_f,
-                              adaptation_reasons=rs)
+    pattern_sets, cr_notes = _audit_week_concurrency(days, sig)
+    return WeekTemplateResult(
+        days=days, effective_phase=eff_ph, effective_load_factor=eff_f,
+        adaptation_reasons=rs, cr_advisories=cr_notes, weekly_pattern_sets=pattern_sets,
+    )
 
 
 def build_week_days_template(week_start: dt.date, **kwargs: Any) -> list[WeekPlanDay]:

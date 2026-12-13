@@ -26,10 +26,11 @@ def _step(
     bounds: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {"name": name, "duration_sec": duration_sec}
-    if hr_zone is not None:
-        out["hr_zone"] = hr_zone
-    if bounds is not None:
-        out["hr_low"], out["hr_high"] = bounds
+    if duration_sec >= 90:
+        if hr_zone is not None:
+            out["hr_zone"] = hr_zone
+        if bounds is not None:
+            out["hr_low"], out["hr_high"] = bounds
     return out
 
 
