@@ -1,10 +1,9 @@
-"""阈值校准应用服务（编排 DB 读取 + 纯计算 ``domain/calibration.py``）。"""
+"""阈值校准应用服务（编排历史样本读取与 domain/calibration 纯计算）。"""
 
 from __future__ import annotations
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from app.db.models import AcwrRow, DailyReportRow, StandardDailyRow
 from app.domain import rule_registry as rr
 from app.domain.calibration import (
     DEFAULT_SAMPLE_LIMIT,
@@ -13,7 +12,7 @@ from app.domain.calibration import (
     build_candidate_rules,
     evaluate_with,
 )
-from app.services.strategy_replay import _latest_baselines, _to_risk_input
+from app.services.strategy_replay import iter_risk_inputs
 
 
 def calibrate(
@@ -23,34 +22,19 @@ def calibrate(
     limit: int = DEFAULT_SAMPLE_LIMIT,
     baseline: dict[str, rr.RuleSpec] | None = None,
 ) -> CalibrationReport:
-    """同一批历史数据，用「当前阈值」与「候选阈值」各求值一次，输出差异。"""
+    """同一批历史数据，用当前阈值与候选阈值各求值一次并输出差异。"""
     candidate = build_candidate_rules(overrides, base=baseline)
     base_rules = baseline if baseline is not None else rr.effective_rules()
-
-    baselines = _latest_baselines(session)
-    records = session.exec(
-        select(DailyReportRow).order_by(DailyReportRow.date.asc())  # type: ignore[attr-defined]
-    ).all()
-    standards = {r.date: r for r in session.exec(select(StandardDailyRow)).all()}
-    acwr = {r.date: r.acwr_42d for r in session.exec(select(AcwrRow)).all()}
-
-    shifts: list[DayShift] = []
-    for rep in records[-limit:]:
-        sd = standards.get(rep.date)
-        if sd is None:
-            continue
-        inp = _to_risk_input(sd, baselines, acwr.get(rep.date))
-        before = evaluate_with(base_rules, inp)
-        after = evaluate_with(candidate, inp)
-        shifts.append(
-            DayShift(
-                date=rep.date,
-                baseline_priority=before,
-                candidate_priority=after,
-                changed_rules=tuple(sorted(overrides)),
-            )
+    changed_rules = tuple(sorted(overrides))
+    shifts = [
+        DayShift(
+            date=day,
+            baseline_priority=evaluate_with(base_rules, inp),
+            candidate_priority=evaluate_with(candidate, inp),
+            changed_rules=changed_rules,
         )
-
+        for day, inp in iter_risk_inputs(session, limit=limit)
+    ]
     return CalibrationReport(
         overrides=overrides,
         total=len(shifts),

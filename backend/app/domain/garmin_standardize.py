@@ -1,7 +1,4 @@
-"""Garmin 原始日数据 → ``StandardDaily`` 纯映射（无 IO）。
-
-从 ``adapters/garmin.py`` 抽出，使标准化口径成为纯函数、可独立单测。
-"""
+"""Garmin 原始日数据 → ``StandardDaily`` 纯映射（无 IO）。"""
 
 from __future__ import annotations
 
@@ -25,6 +22,10 @@ def _float(v: Any) -> float | None:
         return None
 
 
+def _dict(v: Any) -> dict[str, Any]:
+    return v if isinstance(v, dict) else {}
+
+
 def _grams_to_kg(v: Any) -> float | None:
     f = _float(v)
     return round(f / 1000.0, 1) if f is not None else None
@@ -34,14 +35,13 @@ def _epoch_ms_to_local(v: Any) -> dt.datetime | None:
     ms = _int(v)
     if ms is None:
         return None
-    # Garmin 的 sleepStartTimestampLocal 名义为"本地时间戳"，此处按 UTC 还原墙钟时间。
+    # Garmin sleepStartTimestampLocal 名义为本地时间戳，按 UTC 还原墙钟时间
     return dt.datetime.fromtimestamp(ms / 1000.0, tz=dt.UTC).replace(tzinfo=None)
 
 
 def _first(v: Any) -> Any:
     if isinstance(v, list) and v:
-        item = v[0]
-        return item.get("value") if isinstance(item, dict) else item
+        return v[0].get("value") if isinstance(v[0], dict) else v[0]
     return None
 
 
@@ -57,17 +57,12 @@ def standardize_day(
     source_refs: list[RawDailyRef] | None = None,
 ) -> StandardDaily:
     """把 Garmin 原始日快照 dict 归一化为 ``StandardDaily``。"""
-    s = summary if isinstance(summary, dict) else {}
-    sl = sleep if isinstance(sleep, dict) else {}
-    hv = hrv if isinstance(hrv, dict) else {}
-    sp = spo2 if isinstance(spo2, dict) else {}
-    rp = resp if isinstance(resp, dict) else {}
-    wt = weight_raw if isinstance(weight_raw, dict) else {}
-
-    dto = sl.get("dailySleepDTO", {}) if isinstance(sl.get("dailySleepDTO"), dict) else {}
-    hrv_summary = hv.get("hrvSummary", {}) if isinstance(hv.get("hrvSummary"), dict) else {}
-    hrv_base = hrv_summary.get("baseline")
-    hrv_base = hrv_base if isinstance(hrv_base, dict) else {}
+    s, sl, hv, sp, rp, wt = (
+        _dict(summary), _dict(sleep), _dict(hrv), _dict(spo2), _dict(resp), _dict(weight_raw)
+    )
+    dto = _dict(sl.get("dailySleepDTO"))
+    hrv_summary = _dict(hv.get("hrvSummary"))
+    hrv_base = _dict(hrv_summary.get("baseline"))
 
     return StandardDaily(
         date=day,
@@ -85,7 +80,7 @@ def standardize_day(
         hrv_status=(hrv_summary.get("status") or None),
         body_battery_wake=_int(s.get("bodyBatteryMostRecentValue")),
         body_battery_morning=_int(s.get("bodyBatteryAtWakeTime")),
-        sleep_score=_int((dto.get("sleepScores") or {}).get("overall", {}).get("value")),
+        sleep_score=_int(_dict(_dict(dto.get("sleepScores")).get("overall")).get("value")),
         weight_kg=_grams_to_kg(wt.get("weight") or s.get("weight")),
         steps=_int(s.get("totalSteps")),
         active_calories=_int(s.get("activeKilocalories")),

@@ -1,27 +1,14 @@
-"""训练负荷与 ACWR 重算编排（需求第十章，开发计划 4.9）。
+"""训练负荷、ACWR 与周期报告重算编排服务。
 
-业务规则（用户 2026-10-20 确认，逐条对应需求）：
-
-- **10.1 自动触发**：数据补充/修正校验通过后自动重算，**不新增手动重算入口**
-  （``POST /data/change`` 只登记变更并触发，不接受「重算某日」的直接请求）。
-- **10.2 范围**：从**最早受影响日期**重算**至当前日期**，逐日更新日负荷汇总，
-  再从最早受影响日回放 EWMA/ACWR（不能只补当天，否则递推断链）。
-- **10.3 合并**：重叠任务合并，取最早受影响日为起算点。
-- **10.4 执行中的任务不中途合并**：执行中到达的变更只落 ``pending``，
-  当前任务跑完后**再触发新任务**（不在同一次执行里追加重算范围）。
-- **10.5 沿用现有机制**：状态机 ``task_run``、幂等键、并发控制、审计，
-  不新增专用日志表/审计表。
-- **10.6（2026-10-31 用户修订）**：负荷变化后，区间内**所有日报**都重生成
-  （原「只更新当天」作废）；重算执行期间禁止外部生成日报（Q4）。
-
-Q4：重算执行期间**不生成当天日报**（``report_service.generate_daily`` 会拒绝，
-返回 ``E_TASK_IN_PROGRESS``）；重算结束后由本模块在任务末尾生成当天日报。
+规则：数据变更后从最早受影响日重算至今天（负荷 → ACWR → 区间内全部日报 → 覆盖周报/月报）；
+重叠变更合并取最早起点；执行中到达的变更写入 pending；重算期间外部 generate_daily 被拦截。
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Callable, Iterable
 
 from sqlmodel import Session, select
 
@@ -32,32 +19,24 @@ from app.services import report_service
 from app.storage import task_state
 from app.storage.audit_store import record as audit
 
-# 任务类型与状态口径（权威定义在 storage/task_state.py，此处透出保持兼容）
 RECOMPUTE_TYPE = task_state.RECOMPUTE_TYPE
 RUNNING_STATUSES = task_state.RUNNING_STATUSES
 STALE_TASK_AFTER = task_state.STALE_TASK_AFTER
 
 
-def _settings():  # noqa: ANN202 - 延迟导入避免启动期循环依赖
+def _settings():  # noqa: ANN202
     from app.config import get_settings
 
     return get_settings()
 
 
-# ============================================================
-# 执行中判定（供日报生成入口与调用方复用）
-# ============================================================
 def running_task(session: Session) -> TaskRunRow | None:
-    """当前是否有重算任务在执行中（纯读，不回收僵尸）。"""
     return task_state.running_recompute_task(session)
 
 
 def blocking_task(session: Session) -> TaskRunRow | None:
-    """日报闸门与变更登记共用的「执行中」判定：**先收割僵尸再返回**。"""
     return task_state.blocking_recompute_task(
-        session,
-        audit_dir=_settings().audit_dir,
-        stale_after=STALE_TASK_AFTER,
+        session, audit_dir=_settings().audit_dir, stale_after=STALE_TASK_AFTER
     )
 
 
@@ -65,9 +44,6 @@ def is_running(session: Session) -> bool:
     return running_task(session) is not None
 
 
-# ============================================================
-# 范围合并（10.3 / 10.4）
-# ============================================================
 def _latest_task(session: Session) -> TaskRunRow | None:
     return session.exec(
         select(TaskRunRow)
@@ -77,7 +53,6 @@ def _latest_task(session: Session) -> TaskRunRow | None:
 
 
 def _parse_checkpoint(raw: str | None) -> dict[str, str]:
-    """解析 checkpoint：新格式为 JSON dict；旧格式为空格分隔的 ``key=value``（向后兼容）。"""
     if not raw:
         return {}
     text = raw.strip()
@@ -87,21 +62,14 @@ def _parse_checkpoint(raw: str | None) -> dict[str, str]:
         except json.JSONDecodeError:
             return {}
         return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
-    out: dict[str, str] = {}
-    for token in text.split():
-        if "=" in token:
-            key, value = token.split("=", 1)
-            out[key] = value
-    return out
+    return dict(tok.split("=", 1) for tok in text.split() if "=" in tok)
 
 
 def _format_checkpoint(data: dict[str, str]) -> str:
-    """checkpoint 统一写为 JSON（结构化，避免「改写法必须同时改写入方与解析方」）。"""
     return json.dumps(data, ensure_ascii=False, sort_keys=True)
 
 
 def _pending_start(row: TaskRunRow | None) -> dt.date | None:
-    """从 checkpoint 里读出「待处理起点」（执行期间到达、尚未处理的变更）。"""
     value = _parse_checkpoint(row.checkpoint if row is not None else None).get("pending")
     if not value:
         return None
@@ -111,32 +79,26 @@ def _pending_start(row: TaskRunRow | None) -> dt.date | None:
         return None
 
 
-# ============================================================
-# 入口：登记变更并自动触发（10.1 / 10.3 / 10.4）
-# ============================================================
-def request(session: Session, earliest_affected: dt.date) -> dict:
-    """登记一次数据变更并**自动触发**重算（需求 10.1）。
+def _set_pending(session: Session, row: TaskRunRow, day: dt.date) -> None:
+    data = _parse_checkpoint(row.checkpoint)
+    pending = _pending_start(row)
+    data["pending"] = (day if pending is None else min(pending, day)).isoformat()
+    row.checkpoint = _format_checkpoint(data)
+    session.add(row)
+    session.commit()
 
-    - 无执行中任务 → 立即重算 ``earliest_affected`` → 今天（10.2）；
-      若上次任务还留有 ``pending``，一并取更早者（10.3 合并）；
-    - 已有执行中任务 → **不在本次执行里追加重算范围**（10.4），
-      只把起点记为该任务的 ``pending``，由调用方在该任务结束后再次触发。
-    """
+
+def request(session: Session, earliest_affected: dt.date) -> dict:
+    """登记数据变更并触发重算；若有执行中任务则记录 pending 起点并合并。"""
     today = dt.date.today()
-    running = blocking_task(session)
-    if running is not None:
+    if (running := blocking_task(session)) is not None:
         queued_from = min(earliest_affected, _pending_start(running) or earliest_affected)
         _set_pending(session, running, queued_from)
         return {
-            "accepted": True,
-            "merged": True,
-            "task_id": running.id,
-            "from": None,
-            "to": today.isoformat(),
-            "status": running.status,
+            "accepted": True, "merged": True, "task_id": running.id, "from": None,
+            "to": today.isoformat(), "status": running.status,
             "queued_from": queued_from.isoformat(),
         }
-
     pending = _pending_start(_latest_task(session))
     start = min(earliest_affected, pending) if pending else earliest_affected
     result = run(session, start, today)
@@ -144,167 +106,103 @@ def request(session: Session, earliest_affected: dt.date) -> dict:
     return result
 
 
-def _set_pending(session: Session, row: TaskRunRow, day: dt.date) -> None:
-    """把执行中到达的变更记为待处理起点（不改变本任务已定的范围）。"""
-    data = _parse_checkpoint(row.checkpoint)
-    pending = _pending_start(row)
-    earliest = day if pending is None else min(pending, day)
-    data["pending"] = earliest.isoformat()
-    row.checkpoint = _format_checkpoint(data)
-    session.add(row)
-    session.commit()
-
-
-# ============================================================
-# 执行（10.2 / 10.5 / 10.6 / Q4）
-# ============================================================
 def week_starts_in_range(start: dt.date, end: dt.date) -> list[dt.date]:
-    """区间覆盖的所有周一（含 ``start`` 所在周）。"""
     first = start - dt.timedelta(days=start.weekday())
-    out: list[dt.date] = []
-    day = first
-    while day <= end:
-        out.append(day)
-        day += dt.timedelta(days=7)
-    return out
+    return [first + dt.timedelta(days=7 * i) for i in range((end - first).days // 7 + 1)]
 
 
 def months_in_range(start: dt.date, end: dt.date) -> list[str]:
-    """区间覆盖的月份（``YYYY-MM``）。"""
-    out: list[str] = []
-    year, month = start.year, start.month
-    while (year, month) <= (end.year, end.month):
-        out.append(f"{year:04d}-{month:02d}")
-        month += 1
-        if month > 12:
-            year, month = year + 1, 1
-    return out
+    s_i, e_i = start.year * 12 + (start.month - 1), end.year * 12 + (end.month - 1)
+    return [f"{i // 12:04d}-{i % 12 + 1:02d}" for i in range(s_i, e_i + 1)]
+
+
+def _run_isolated[T](session: Session, items: Iterable[T], fn: Callable[[T], object]) -> int:
+    ok = 0
+    for item in items:
+        try:
+            fn(item)
+            ok += 1
+        except Exception:  # noqa: BLE001
+            session.rollback()
+    return ok
 
 
 def regenerate_aggregates(
     session: Session, start: dt.date, end: dt.date, settings
 ) -> dict[str, int]:
-    """重生成区间覆盖的**周报与月报**（口径变更后与日报保持一致）。
-
-    为什么需要：只重算派生层不改聚合层，会让「日报是新口径、周月报是旧快照」——
-    2026-10-25 实测 4/16 月报、2/6 周报与 ``risk_assessment`` 不一致，
-    用户看到的月度风险分布与日报告自相矛盾。
-
-    单期失败不阻断其余（与逐日重算同策略）：某一周/月生成失败时 rollback 后继续。
-    """
-    weekly_ok = monthly_ok = 0
-    for week_start in week_starts_in_range(start, end):
-        try:
-            report_service.generate_weekly(session, week_start, settings)
-            weekly_ok += 1
-        except Exception:  # noqa: BLE001 — 单期失败不阻断
-            session.rollback()
-    for month in months_in_range(start, end):
-        try:
-            report_service.generate_monthly(session, month, settings)
-            monthly_ok += 1
-        except Exception:  # noqa: BLE001 — 单期失败不阻断
-            session.rollback()
-    return {"weekly": weekly_ok, "monthly": monthly_ok}
+    """重生成区间覆盖的周报与月报（单期失败 rollback 后继续）。"""
+    return {
+        "weekly": _run_isolated(
+            session, week_starts_in_range(start, end),
+            lambda ws: report_service.generate_weekly(session, ws, settings),
+        ),
+        "monthly": _run_isolated(
+            session, months_in_range(start, end),
+            lambda ym: report_service.generate_monthly(session, ym, settings),
+        ),
+    }
 
 
 def run(session: Session, start: dt.date, end: dt.date) -> dict:
-    """执行重算：``start`` → ``end`` 逐日重算负荷，再从 ``start`` 回放 ACWR。
-
-    区间内**逐日重生成日报**（2026-10-31 用户修订，取代原 10.6「只更新当天」），
-    并**重生成区间覆盖的周报/月报**（2026-10-25 缺口 1）。
-    单日失败不阻断后续日期，最终状态按失败范围落 ``partial`` / ``failed``。
-    """
-    key = f"recompute:{start.isoformat()}~{end.isoformat()}"
+    """逐日重算 start..end 负荷/ACWR/日报，并重生成覆盖周报与月报。"""
+    s_iso, e_iso = start.isoformat(), end.isoformat()
+    key = f"recompute:{s_iso}~{e_iso}"
     row = task_state.begin(
-        session,
-        TaskType.RECOMPUTE,
-        key,
-        checkpoint=_format_checkpoint({"from": start.isoformat(), "to": end.isoformat()}),
+        session, TaskType.RECOMPUTE, key,
+        checkpoint=_format_checkpoint({"from": s_iso, "to": e_iso}),
     )
-
     errors: list[str] = []
     reports_ok = 0
+    days = (end - start).days + 1 if end >= start else 0
     try:
-        days = 0
-        d = start
-        while d <= end:
+        for offset in range(days):
+            d = start + dt.timedelta(days=offset)
             try:
-                # 与「全套重算」脚本同序：负荷 → ACWR → 日报。
-                # generate_daily 内部还会再算一次负荷/ACWR（幂等）；保留顺序便于对照。
-                report_service.recompute_day_load(session, d, _settings())
+                settings = _settings()
+                report_service.recompute_day_load(session, d, settings)
                 report_service.refresh_acwr(session, d)
-                report_service.generate_daily(
-                    session, d, _settings(), during_recompute=True
-                )
+                report_service.generate_daily(session, d, settings, during_recompute=True)
                 reports_ok += 1
-            except Exception as exc:  # noqa: BLE001 - 单日失败不阻断后续日期
-                # 失败的那次 flush 已让会话进入 PendingRollbackError，
-                # 必须 rollback 才能继续后续日期（否则每天都抛同一个错）
+            except Exception as exc:  # noqa: BLE001
                 session.rollback()
                 errors.append(f"day {d.isoformat()}: {exc}")
-            days += 1
-            d += dt.timedelta(days=1)
 
-        # 聚合层（周报/月报）必须跟着重生成，否则会出现「日报新口径、周月报旧快照」
         try:
             aggregates = regenerate_aggregates(session, start, end, _settings())
         except Exception as exc:  # noqa: BLE001
             aggregates = {"weekly": 0, "monthly": 0}
             errors.append(f"aggregates: {exc}")
 
-        status = TaskStatus.SUCCESS
-        if errors:
-            status = TaskStatus.PARTIAL if reports_ok > 0 else TaskStatus.FAILED
+        status = (
+            TaskStatus.SUCCESS if not errors
+            else (TaskStatus.PARTIAL if reports_ok > 0 else TaskStatus.FAILED)
+        )
     except Exception as exc:  # noqa: BLE001
-        # 先 rollback 再落终态：否则 finish() 自己的 commit 也会被
-        # PendingRollbackError 顶掉，任务永远停在 retry（僵尸）。
         session.rollback()
         task_state.finish(
-            session,
-            row.id,
-            TaskStatus.FAILED,
+            session, row.id, TaskStatus.FAILED,
             error=TaskError(code=ErrorCode.DATA_CORRUPT.value, message=str(exc)),
         )
         raise
 
-    # 保留执行期间 _set_pending 追加的 pending（否则 finish 覆盖会丢，违反 10.3）
     final_ckpt = _parse_checkpoint(session.get(TaskRunRow, row.id).checkpoint)  # type: ignore[union-attr]
-    final_ckpt.update(
-        {"from": start.isoformat(), "to": end.isoformat(), "days": str(days)}
-    )
+    final_ckpt.update({"from": s_iso, "to": e_iso, "days": str(days)})
     task_state.finish(
-        session,
-        row.id,
-        status,
+        session, row.id, status,
         error=TaskError(code=ErrorCode.DATA_CORRUPT.value, message="；".join(errors[:5]))
-        if errors
-        else None,
+        if errors else None,
         checkpoint=_format_checkpoint(final_ckpt),
     )
     audit(
-        session,
-        AuditCategory.CALCULATION,
-        ref=f"recompute:{start.isoformat()}~{end.isoformat()}",
+        session, AuditCategory.CALCULATION, ref=key,
         detail={
-            "task_id": row.id,
-            "from": start.isoformat(),
-            "to": end.isoformat(),
-            "days": days,
-        "aggregates": aggregates,
-            "status": status.value,
-            "errors": errors,
-            "daily_report": reports_ok == days,
+            "task_id": row.id, "from": s_iso, "to": e_iso, "days": days,
+            "aggregates": aggregates, "status": status.value,
+            "errors": errors, "daily_report": reports_ok == days,
         },
         audit_dir=_settings().audit_dir,
     )
     return {
-        "accepted": True,
-        "task_id": row.id,
-        "from": start.isoformat(),
-        "to": end.isoformat(),
-        "days": days,
-        "status": status.value,
-        "errors": errors,
-        "daily_report_generated": reports_ok == days,
+        "accepted": True, "task_id": row.id, "from": s_iso, "to": e_iso, "days": days,
+        "status": status.value, "errors": errors, "daily_report_generated": reports_ok == days,
     }

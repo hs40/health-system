@@ -1,4 +1,4 @@
-"""系统消息接口（阶段③ T3.10；Plan §4.3.2 / REQ §10）。"""
+"""系统消息接口：列表、已读、已解决与清理。"""
 
 from __future__ import annotations
 
@@ -7,11 +7,7 @@ from sqlmodel import Session
 
 from app.db.session import get_session
 from app.errors import AppError
-from app.schemas.api import (
-    MessageDeleteRequest,
-    MessageDeleteResponse,
-    MessageListResponse,
-)
+from app.schemas.api import MessageDeleteRequest, MessageDeleteResponse, MessageListResponse
 from app.schemas.domain import Message
 from app.schemas.enums import ErrorCode
 from app.services import notify_service
@@ -35,7 +31,7 @@ def list_messages(
 
 @router.post("/{message_id}/read", response_model=Message)
 def mark_read(message_id: str, session: Session = Depends(get_session)) -> Message:
-    """标记已读（**不触发任何策略变化**，§10.3）。"""
+    """标记已读（不触发策略变化）。"""
     try:
         return notify_service.mark_read(session, message_id)
     except KeyError as exc:
@@ -44,13 +40,12 @@ def mark_read(message_id: str, session: Session = Depends(get_session)) -> Messa
 
 @router.post("/read-all")
 def mark_all_read(session: Session = Depends(get_session)) -> dict:
-    updated = notify_service.mark_all_read(session)
-    return {"updated": updated}
+    return {"updated": notify_service.mark_all_read(session)}
 
 
 @router.post("/{message_id}/resolve", response_model=Message)
 def mark_resolved(message_id: str, session: Session = Depends(get_session)) -> Message:
-    """标记已解决（与已读分离，§10.3）。"""
+    """标记已解决（与已读分离）。"""
     try:
         return notify_service.mark_resolved(session, message_id)
     except KeyError as exc:
@@ -61,6 +56,5 @@ def mark_resolved(message_id: str, session: Session = Depends(get_session)) -> M
 def delete_messages(
     payload: MessageDeleteRequest, session: Session = Depends(get_session)
 ) -> MessageDeleteResponse:
-    """清理消息（**仅删消息行**；底层审计/故障记录不删，§10.5）。"""
-    deleted = notify_service.delete_messages(session, payload.ids)
-    return MessageDeleteResponse(deleted=deleted)
+    """仅删除消息行（底层审计与故障记录不删）。"""
+    return MessageDeleteResponse(deleted=notify_service.delete_messages(session, payload.ids))

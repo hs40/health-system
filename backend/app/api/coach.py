@@ -1,4 +1,4 @@
-"""教练 v2 接口：历史能力评估与每日动态调课闭环（无主观反馈表单）。"""
+"""教练 v2 接口：客观体能快照、每日动态调课闭环与基准测试。"""
 
 from __future__ import annotations
 
@@ -73,8 +73,7 @@ def generate_proposal(
     session: Session = Depends(get_session),
 ) -> DailyProposalResponse:
     """生成或刷新指定日期的动态调课建议单（绝不静默上传佳明）。"""
-    target = day or dt.date.today()
-    return generate_daily_proposal(session, target, get_settings(), use_llm=use_llm)
+    return generate_daily_proposal(session, day or dt.date.today(), get_settings(), use_llm=use_llm)
 
 
 @router.post("/daily-proposal/{proposal_id}/confirm", response_model=DailyProposalConfirmResponse)
@@ -118,10 +117,7 @@ def schedule_benchmark_test(
 ) -> BenchmarkScheduleTestResponse:
     """把缺失基准对应的测试训练课安排进本周计划草稿。"""
     res = schedule_benchmark_test_workout(
-        session,
-        get_settings(),
-        test_key=req.test_key,
-        target_date=req.target_date,
+        session, get_settings(), test_key=req.test_key, target_date=req.target_date
     )
     return BenchmarkScheduleTestResponse(**res)
 

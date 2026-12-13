@@ -1,4 +1,4 @@
-"""API 层契约：请求 / 响应模型（Plan §4）。"""
+"""API 层契约：请求与响应模型（所有公开类名与属性严格对齐 OpenAPI 契约）。"""
 
 from __future__ import annotations
 
@@ -25,9 +25,7 @@ from app.schemas.domain import (
 from app.schemas.enums import ErrorCode
 
 
-# ============================================================
-# 统一错误
-# ============================================================
+# ---- 通用 / 错误 ----
 class ApiErrorDetail(BaseModel):
     code: ErrorCode
     message: str
@@ -38,60 +36,42 @@ class ApiError(BaseModel):
     error: ApiErrorDetail
 
 
-# ============================================================
-# 报告
-# ============================================================
+# ---- 报告与 12 周计划 ----
 class WeeklyReport(BaseModel):
-    """周报（阶段 B）。"""
-
-    week_start: date  # 周一
+    week_start: date
     review: dict = Field(default_factory=dict)
     plan_vs_actual: dict = Field(default_factory=dict)
-    # 周计划执行块（§12.4；2026-10-20 决策 Q7）：六态计数 + 计划/实际量分列 +
-    # 调整日 + 逐日明细与差异原因 + 未判定日披露。数据从一周 7 份日报的
-    # yesterday_completion 提取聚合（日报判定一次，周报不重算）。
     execution: dict = Field(default_factory=dict)
     load: dict = Field(default_factory=dict)
     recovery: dict = Field(default_factory=dict)
     goal_progress: dict = Field(default_factory=dict)
     lifestyle: dict | None = None
     deviation_reason: str | None = None
-    strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.3）
-    strategy_changes: list[dict] = Field(default_factory=list)  # 本周策略变化（§11.3）
-    # G-16：本报告使用的口径版本；旧 payload 无该键 → 空 dict（legacy）
+    strategy: dict | None = None
+    strategy_changes: list[dict] = Field(default_factory=list)
     algo_versions: dict[str, str] = Field(default_factory=dict)
 
 
 class MonthlyReport(BaseModel):
-    """月报（阶段 C）。"""
-
-    month: str  # YYYY-MM
+    month: str
     review: dict = Field(default_factory=dict)
     adherence: float | None = None
     goal_progress: dict = Field(default_factory=dict)
     long_term_adjustment: str | None = None
-    strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.4）
-    strategy_changes: list[dict] = Field(default_factory=list)  # 本月策略变化（§11.4）
-    # G-16：本报告使用的口径版本；旧 payload 无该键 → 空 dict（legacy）
+    strategy: dict | None = None
+    strategy_changes: list[dict] = Field(default_factory=list)
     algo_versions: dict[str, str] = Field(default_factory=dict)
 
 
 class Plan12WeekItem(BaseModel):
-    """12 周计划中的一周。
-
-    字段与 ``plan12w_service`` 的产出逐一对齐；此前它在 ``Plan12Week.weeks`` 里
-    是裸 ``dict``，前端拿到的全是 ``unknown``——契约没有描述，就只能靠猜。
-    """
-
     week_index: int
     week_start: date
     week_end: date
-    phase: str  # base | build | peak | deload
+    phase: str
     focus: str
     season: str = ""
     season_focus: str = ""
     season_weights: dict[str, float] = Field(default_factory=dict)
-    # 长期优先级排序（cardio / fatLossMuscle / flexibility / muscleEndurance / maxStrength）
     long_term_priority: list[str] = Field(default_factory=list)
     target_load_factor: float
     evaluation_due: bool = False
@@ -103,8 +83,6 @@ class Plan12WeekItem(BaseModel):
 
 
 class Plan12Week(BaseModel):
-    """滚动 12 周计划（阶段 C + 双层滚动升级）。"""
-
     start_date: date
     weeks: list[Plan12WeekItem] = Field(default_factory=list)
     goal_weights: dict[str, float] = Field(default_factory=dict)
@@ -114,12 +92,10 @@ class Plan12Week(BaseModel):
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift_weeks: list[date] = Field(default_factory=list)
     confirmed_schedule_weeks: list[date] = Field(default_factory=list)
-    strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.1）
+    strategy: dict | None = None
 
 
 class Plan12WeekGenerateRequest(BaseModel):
-    """生成 / 每周滚动更新 12 周计划入参（支持夜班轮班勾选）。"""
-
     start_date: date | None = None
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift_weeks: list[date] = Field(default_factory=list)
@@ -130,37 +106,26 @@ class Plan12WeekGenerateRequest(BaseModel):
 
 
 class Plan12WeekScheduleUpdateRequest(BaseModel):
-    """静默保存 12 周计划的夜班排班勾选与「确定/修改」锁定态（不重排课表）。"""
-
     anchor_date: date | None = None
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift_weeks: list[date] = Field(default_factory=list)
     confirmed_schedule_weeks: list[date] = Field(default_factory=list)
 
 
-# ============================================================
-# 计划
-# ============================================================
+# ---- 周计划 ----
 class PlanConflict(BaseModel):
-    """结构化冲突（2026-10-22）：可直接挂到日期卡片上，并区分能否阻断。
-
-    ``hard_block=True`` 表示硬性安全问题——**不得因用户确认而绕过**，
-    确认接口会拒绝该计划（见 ``plan_service.confirm_weekly_plan``）。
-    """
-
-    days: list[str] = Field(default_factory=list)  # 涉及的日期（ISO）；空 = 周级问题
-    kind: str = ""  # recovery_gap | night_shift | load_spike | sport_conflict | goal_mismatch
-    severity: str = "info"  # info | warn | block
+    days: list[str] = Field(default_factory=list)
+    kind: str = ""
+    severity: str = "info"
     hard_block: bool = False
     message: str = ""
-    source: str = "rule"  # rule = 确定性规则 / ai = LLM 输出
+    source: str = "rule"
 
 
 class PlanEvaluation(BaseModel):
     week_start: date
     findings: list[str] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
-    # 兼容旧客户端：纯文本冲突视图（= structured_conflicts 的 message 列表）
     conflicts: list[str] = Field(default_factory=list)
     structured_conflicts: list[PlanConflict] = Field(default_factory=list)
     hard_block: bool = False
@@ -169,12 +134,6 @@ class PlanEvaluation(BaseModel):
 
 
 class WeekPlanCard(BaseModel):
-    """周计划卡片视图（§12.3）：原安排 / 调整后 / 原因 / 日报引用 / 实际。
-
-    结构对应 ``domain.adjustment.card_view()``；此前是裸 ``dict``，
-    前端只能拿到 ``{[k: string]: unknown}``。
-    """
-
     date: date
     original: str | None = None
     adjusted: str | None = None
@@ -186,43 +145,33 @@ class WeekPlanCard(BaseModel):
 
 
 class WeeklyPlan(BaseModel):
-    week_start: date  # 周一
+    week_start: date
     days: list[WeekPlanDay] = Field(default_factory=list)
-    status: str = "draft"  # draft | evaluated | confirmed
+    status: str = "draft"
     version: int = 1
-    strategy: dict | None = None  # 生成时有效策略版本关联（T4.1，§11.1）
-    # 周计划卡片标识（§12.3；2026-10-20 决策 Q10）：**读取时现算、不落库**。
-    # key = 日期 ISO；value = card_view() 输出（badge/is_adjusted/reason/
-    # report_ref/actual）。旧 payload 无此字段 → 空 dict，由接口现算填充。
+    strategy: dict | None = None
     cards: dict[str, WeekPlanCard] = Field(default_factory=dict)
     conflicts: list[PlanConflict] = Field(default_factory=list)
     has_hard_block: bool = False
     has_confirmed_version: bool = False
     propagation_note: str | None = None
-    # 最近一次 AI 评估结果（含结构化冲突与硬阻断标记）。读取时带出，
-    # 前端刷新后仍能看到"评估过/被阻断"的状态，不会误以为可确认。
     evaluation: PlanEvaluation | None = None
 
 
 class WeeklyPlanGenerateRequest(BaseModel):
-    """生成周计划的入参（D18：夜班日由用户手动告知）。"""
-
     night_shift_days: list[date] = Field(default_factory=list)
     no_night_shift: bool = False
 
 
 class UploadResult(BaseModel):
     session_id: str
-    # uploaded | scheduled | unknown | failed | skipped | blocked（blocked=E25 恢复日禁止上传）
     status: str
     garmin_workout_id: int | None = None
     garmin_scheduled_id: int | None = None
     message: str | None = None
 
 
-# ============================================================
-# 数据
-# ============================================================
+# ---- 数据序列与标准层 ----
 class SeriesPoint(BaseModel):
     date: date
     value: float
@@ -242,8 +191,6 @@ class HrZone(BaseModel):
 
 
 class HrParamsView(BaseModel):
-    """当日生效的心率参数（Karvonen 五区），图表图例与日报共用同一份口径。"""
-
     max_hr: int
     rest_hr: int
     method: str
@@ -252,8 +199,6 @@ class HrParamsView(BaseModel):
 
 
 class NotComputableItem(BaseModel):
-    """不可计算的活动（必需字段缺失）：保留了原因，不填 0、不静默丢弃（需求 4.5）。"""
-
     activity_id: str
     sport: str
     raw: float = 0.0
@@ -267,12 +212,6 @@ class NotComputableItem(BaseModel):
 
 
 class LoadSeriesDay(BaseModel):
-    """负荷序列的逐日点（需求 4.5 / 8.1）：堆叠柱 + ACWR 折线的最小单元。
-
-    无训练日也保留（``total=0``），保证 EWMA 不断轴；
-    ``acwr=None`` + ``acwr_state="not_available"`` 表示慢性负荷为 0，不伪造数值。
-    """
-
     date: date
     total: float
     by_sport: dict[str, float] = Field(default_factory=dict)
@@ -303,19 +242,12 @@ class LoadSeriesResponse(BaseModel):
 
 
 class StandardDetail(BaseModel):
-    """标准层详情（REQ-UI-003 数据浏览 / REQ-DATA-004 可回溯）。
-
-    某一天的**标准化取值** + 这些取值**来自哪些原始文件**（只读引用，不复制内容）。
-    """
-
     date: date
-    metrics: dict[str, Any] = Field(default_factory=dict)  # 键为 Garmin 原始字段名
+    metrics: dict[str, Any] = Field(default_factory=dict)
     source_refs: list[RawDailyRef] = Field(default_factory=list)
 
 
-# ============================================================
-# 运维
-# ============================================================
+# ---- 运维 / 同步 / 故障 / 消息 / 环境 / 策略 ----
 class DepStatus(BaseModel):
     name: str
     ok: bool
@@ -330,10 +262,10 @@ class HealthResponse(BaseModel):
 
 
 class SyncRequest(BaseModel):
-    mode: str = "incremental"  # incremental | full
-    task: str | None = None  # 可选：限定单个任务类型
-    date: str | None = None  # 可选：指定同步日期（YYYY-MM-DD），缺省为今天
-    refresh: bool = False  # 可选：窗口内覆盖 raw（手动「同步数据」用它修复占位数据）
+    mode: str = "incremental"
+    task: str | None = None
+    date: str | None = None
+    refresh: bool = False
 
 
 class TaskListResponse(BaseModel):
@@ -341,14 +273,8 @@ class TaskListResponse(BaseModel):
 
 
 class DataChangeRequest(BaseModel):
-    """数据补充/修正的登记入参（需求 10.1）。
-
-    只描述「哪一天的数据变了」，重算范围与时机由服务端自动决定——
-    调用方不能指定重算区间，系统也不提供手动重算入口。
-    """
-
     earliest_affected_date: date
-    kind: str = "correction"  # correction | supplement
+    kind: str = "correction"
     detail: dict = Field(default_factory=dict)
 
 
@@ -356,11 +282,8 @@ class AuditListResponse(BaseModel):
     events: list[AuditEvent] = Field(default_factory=list)
 
 
-# ============================================================
-# 环境（阶段② T2.2）
-# ============================================================
 class EnvironmentResponse(EnvironmentDaily):
-    """环境日数据响应（``available=False`` 表示缺失，不编造）。"""
+    pass
 
 
 class LocationsResponse(BaseModel):
@@ -371,11 +294,8 @@ class LocationsUpdateRequest(BaseModel):
     locations: list[str] = Field(default_factory=list)
 
 
-# ============================================================
-# 策略版本（阶段③ T3.2）
-# ============================================================
 class StrategyResponse(StrategyVersion):
-    """策略版本响应（同领域模型）。"""
+    pass
 
 
 class StrategyListResponse(BaseModel):
@@ -397,9 +317,6 @@ class StrategyRestoreRequest(BaseModel):
     reason: str = "用户手动恢复"
 
 
-# ============================================================
-# 故障恢复（阶段③ T3.9）
-# ============================================================
 class FaultListResponse(BaseModel):
     faults: list[FaultRecoveryTask] = Field(default_factory=list)
 
@@ -414,9 +331,6 @@ class FaultReportRequest(BaseModel):
     fix_measures: str = ""
 
 
-# ============================================================
-# 消息（阶段③ T3.10）
-# ============================================================
 class MessageListResponse(BaseModel):
     items: list[Message] = Field(default_factory=list)
     unread_count: int = 0
@@ -430,14 +344,7 @@ class MessageDeleteResponse(BaseModel):
     deleted: int = 0
 
 
-# ============================================================
-# 运动训练页面（三期 §7/§8）
-# ============================================================
-# 2026-11-08：此前 ``/api/activities/*`` 返回裸 ``dict``，OpenAPI 里是
-# ``{[key: string]: unknown}``，前端只能手抄一套 interface。补上契约后
-# ``frontend/src/api/training.ts`` 改为从 ``schema.d.ts`` 派生。
-# 关键字段 ``hr_data_state`` 让前端能区分「FIT 明细未同步」与「本次确实
-# 无逐秒心率」——NAS 单容器缺 fit_jsonl 时两张 HR 图一起空白的根因。
+# ---- 运动训练页面 ----
 class CalendarItem(BaseModel):
     seq: int
     activity_id: str
@@ -488,8 +395,6 @@ class HrZoneRow(BaseModel):
 
 
 class HrZoneStats(BaseModel):
-    """Q8：逐秒 record + 项目 Karvonen 五区；缺失秒数单独披露，不补 0。"""
-
     zones: list[HrZoneRow] = Field(default_factory=list)
     counted_seconds: int
     below_zone_seconds: int
@@ -512,8 +417,6 @@ class TrainingEffect(BaseModel):
 
 
 class SegmentRow(BaseModel):
-    """跑步 Lap 分段与 HIIT/力量动作段共用，字段按模板取用（可缺省）。"""
-
     index: int | None = None
     kind: Literal["exercise", "rest"] | None = None
     label: str | None = None
@@ -536,25 +439,23 @@ class StrengthTimeline(BaseModel):
     formal_exercises: list[str] = Field(default_factory=list)
 
 
-class MuscleRow(BaseModel):
+class _MuscleTagBase(BaseModel):
     code: str
     zh: str
     en: str
+
+
+class ExerciseMuscleTag(_MuscleTagBase):
+    pass
+
+
+class MuscleRow(_MuscleTagBase):
     primary_moves: list[str] = Field(default_factory=list)
     secondary_moves: list[str] = Field(default_factory=list)
 
 
-class MuscleRegion(BaseModel):
-    code: str
-    zh: str
-    en: str
+class MuscleRegion(_MuscleTagBase):
     level: Literal["primary", "secondary", "none"]
-
-
-class ExerciseMuscleTag(BaseModel):
-    code: str
-    zh: str
-    en: str
 
 
 class ExerciseDetailInfo(BaseModel):
@@ -593,9 +494,7 @@ class SwimmingData(BaseModel):
     lengths: list[SwimmingLength] = Field(default_factory=list)
 
 
-DetailTemplate = Literal[
-    "running", "indoor_cardio", "hiit", "strength", "swimming", "other"
-]
+DetailTemplate = Literal["running", "indoor_cardio", "hiit", "strength", "swimming", "other"]
 HrDataState = Literal["ok", "no_hr_samples", "fit_missing"]
 
 
@@ -612,7 +511,6 @@ class ActivityDetail(BaseModel):
     hr_data_state: HrDataState
     training_effect: TrainingEffect
     segments: list[SegmentRow] = Field(default_factory=list)
-    # 以下五组仅对应模板的活动才带出，其余为 None（running_dynamics 严禁带入室内活动）
     timeline: StrengthTimeline | None = None
     muscle_table: list[MuscleRow] | None = None
     muscles: list[MuscleRegion] | None = None
@@ -664,16 +562,22 @@ class HealthBackfillRequest(BaseModel):
     )
 
 
-# ============================================================
-# 运行时配置与教练 v2（2026-12）
-# ============================================================
-class LlmConfigView(BaseModel):
+# ---- 运行时配置与教练 v2 ----
+class _LlmConfigBase(BaseModel):
     provider: str = "deepseek"
     base_url: str = "https://api.deepseek.com/v1"
     model_daily: str = "deepseek-chat"
     model_reasoning: str = "deepseek-reasoner"
+
+
+class LlmConfigView(_LlmConfigBase):
     has_api_key: bool = False
     api_key_masked: str | None = None
+
+
+class LlmConfigUpdate(_LlmConfigBase):
+    api_key: str | None = None
+    clear_api_key: bool = False
 
 
 class SystemConfigResponse(BaseModel):
@@ -692,15 +596,6 @@ class SystemConfigResponse(BaseModel):
     sex: str = "male"
     lthr_bpm: int | None = None
     lt_pace_sec_per_km: float | None = None
-
-
-class LlmConfigUpdate(BaseModel):
-    provider: str = "deepseek"
-    base_url: str = "https://api.deepseek.com/v1"
-    model_daily: str = "deepseek-chat"
-    model_reasoning: str = "deepseek-reasoner"
-    api_key: str | None = None
-    clear_api_key: bool = False
 
 
 class SystemConfigUpdateRequest(BaseModel):
@@ -832,96 +727,27 @@ class BenchmarkScheduleTestResponse(BaseModel):
 
 
 __all__ = [
-    "ActivityDetail",
-    "ApiError",
-    "ApiErrorDetail",
-    "AthleteProfileResponse",
-    "AuditListResponse",
-    "Baseline",
-    "BenchmarkCreateRequest",
-    "BenchmarkItemResponse",
-    "BenchmarkListResponse",
-    "BenchmarkScheduleTestRequest",
-    "BenchmarkScheduleTestResponse",
-    "CalendarDay",
-    "CalendarItem",
-    "CalendarResponse",
-    "CalendarType",
-    "DailyProposalConfirmRequest",
+    "ActivityDetail", "ApiError", "ApiErrorDetail", "AthleteProfileResponse", "AuditListResponse",
+    "Baseline", "BenchmarkCreateRequest", "BenchmarkItemResponse", "BenchmarkListResponse",
+    "BenchmarkScheduleTestRequest", "BenchmarkScheduleTestResponse", "CalendarDay", "CalendarItem",
+    "CalendarResponse", "CalendarType", "DailyProposalConfirmRequest",
     "DailyProposalConfirmResponse",
-    "DailyProposalResponse",
-    "DailyReport",
-    "DataChangeRequest",
-    "DataQualityReport",
-    "DepStatus",
-    "DetailResponse",
-    "DetailTemplate",
-    "EnvironmentDaily",
-    "EnvironmentResponse",
-    "FaultListResponse",
-    "FaultReportRequest",
-    "FaultRecoveryTask",
-    "HealthBackfillRequest",
-    "HealthResponse",
-    "HrDataState",
-    "HrParamsView",
-    "HrPoint",
-    "HrZone",
-    "HrZoneRow",
-    "HrZoneStats",
-    "LlmConfigUpdate",
-    "LlmConfigView",
-    "LlmTestRequest",
-    "LlmTestResponse",
-    "LoadSeriesDay",
-    "LoadSeriesResponse",
-    "LocationsResponse",
-    "LocationsUpdateRequest",
-    "Message",
-    "MessageDeleteRequest",
-    "MessageDeleteResponse",
-    "MessageListResponse",
-    "MetricRow",
-    "MonthlyReport",
-    "MuscleRegion",
-    "MuscleRow",
-    "NotComputableItem",
-    "Plan12Week",
-    "Plan12WeekGenerateRequest",
-    "Plan12WeekItem",
-    "Plan12WeekScheduleUpdateRequest",
-    "PlanConflict",
-    "PlanEvaluation",
-    "PrecheckResponse",
-    "SegmentRow",
-    "SeriesPoint",
-    "SeriesResponse",
-    "StandardDetail",
-    "StrategyEvent",
-    "StrategyEventListResponse",
-    "StrategyListResponse",
-    "StrategyOptimizeRequest",
-    "StrategyResponse",
-    "StrategyRestoreRequest",
-    "StrategyVersion",
-    "StrengthTimeline",
-    "SwimmingData",
-    "SwimmingLength",
-    "SyncDatasetStatus",
-    "SyncLedgerSummary",
-    "SyncRequest",
-    "SyncStatusResponse",
-    "SyncVerificationSummary",
-    "SystemConfigResponse",
-    "SystemConfigUpdateRequest",
-    "TaskListResponse",
-    "TrainingEffect",
-    "TrainingSession",
-    "UploadResult",
-    "WeekPlanCard",
-    "WeeklyPlan",
-    "WeeklyPlanGenerateRequest",
-    "WeeklyReport",
-    "WeeklySyncGarminItem",
-    "WeeklySyncGarminResponse",
+    "DailyProposalResponse", "DailyReport", "DataChangeRequest", "DataQualityReport", "DepStatus",
+    "DetailResponse", "DetailTemplate", "EnvironmentDaily", "EnvironmentResponse",
+    "ExerciseDetailInfo", "ExerciseMuscleTag", "FaultListResponse", "FaultRecoveryTask",
+    "FaultReportRequest", "HealthBackfillRequest", "HealthResponse", "HrDataState", "HrParamsView",
+    "HrPoint", "HrZone", "HrZoneRow", "HrZoneStats", "LlmConfigUpdate", "LlmConfigView",
+    "LlmTestRequest", "LlmTestResponse", "LoadSeriesDay", "LoadSeriesResponse", "LocationsResponse",
+    "LocationsUpdateRequest", "Message", "MessageDeleteRequest", "MessageDeleteResponse",
+    "MessageListResponse", "MetricRow", "MonthlyReport", "MuscleRegion", "MuscleRow",
+    "NotComputableItem", "Plan12Week", "Plan12WeekGenerateRequest", "Plan12WeekItem",
+    "Plan12WeekScheduleUpdateRequest", "PlanConflict", "PlanEvaluation", "PrecheckResponse",
+    "SegmentRow", "SeriesPoint", "SeriesResponse", "StandardDetail", "StrategyEvent",
+    "StrategyEventListResponse", "StrategyListResponse", "StrategyOptimizeRequest",
+    "StrategyResponse", "StrategyRestoreRequest", "StrategyVersion", "StrengthTimeline",
+    "SwimmingData", "SwimmingLength", "SyncDatasetStatus", "SyncLedgerSummary", "SyncRequest",
+    "SyncStatusResponse", "SyncVerificationSummary", "SystemConfigResponse",
+    "SystemConfigUpdateRequest", "TaskListResponse", "TrainingEffect", "TrainingSession",
+    "UploadResult", "WeekPlanCard", "WeeklyPlan", "WeeklyPlanGenerateRequest", "WeeklyReport",
+    "WeeklySyncGarminItem", "WeeklySyncGarminResponse",
 ]

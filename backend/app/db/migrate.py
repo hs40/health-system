@@ -23,7 +23,6 @@ from app.config import get_settings
 logger = logging.getLogger("hs.db.migrate")
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
-_PREV_HEAD_BEFORE_V2 = "d4e6f8a1b3c5"
 
 
 def _alembic_config(db_path: Path) -> Config:
@@ -94,16 +93,13 @@ def backup_and_upgrade(db_path: Path | None = None, *, keep_backups: int = 5) ->
 
         if current_rev is None and "standard_daily" in tables:
             # 历史库通过 SQLModel.metadata.create_all() 建表且未记录 alembic_version
-            if {"system_config", "athlete_profile", "daily_plan_proposal"} <= tables:
-                command.stamp(cfg, "head")
-                return {
-                    "migrated": False,
-                    "stamped": "head",
-                    "head": head_rev,
-                    "backup": str(backup_file),
-                }
-            command.stamp(cfg, _PREV_HEAD_BEFORE_V2)
-            stamped_from = _PREV_HEAD_BEFORE_V2
+            command.stamp(cfg, "head")
+            return {
+                "migrated": False,
+                "stamped": "head",
+                "head": head_rev,
+                "backup": str(backup_file),
+            }
 
     command.upgrade(cfg, "head")
     logger.info("数据库迁移至 head=%s 完成", head_rev)

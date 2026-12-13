@@ -1,16 +1,4 @@
-"""Garmin 官方动作 → 肌群（三期 §8.4 肌肉热力图，Q9 数据源）。
-
-数据源：Garmin Connect 公开的 ``Exercises.json``，随代码放在本包内
-``garmin_exercises.json``（Q9=A；``data/`` 不入库，故不放 raw 目录）。
-
-结构::
-
-    categories[CATEGORY].exercises[EXERCISE] = {primaryMuscles, secondaryMuscles}
-    categories[CATEGORY]                     = {primaryMuscles, secondaryMuscles}  # 类别级默认值
-
-键格式 ``CATEGORY/SUBCATEGORY`` 与项目动作库（``moves_zh.json``）一致。
-类别级默认肌群用于「汇总项缺 subCategory」的兜底（Q9 实测 8 个真实键走此路径）。
-"""
+"""Garmin 官方动作 → 17 肌群映射（纯计算，支持运行时目录热覆盖）。"""
 
 from __future__ import annotations
 
@@ -26,8 +14,6 @@ GARMIN_EXERCISES_PATH = DATA_DIR / "garmin_exercises.json"
 
 @dataclass(frozen=True, slots=True)
 class Muscle:
-    """一个肌群分区：官方 code + 中文名（为主）+ 英文小字（Q11）。"""
-
     code: str
     zh: str
     en: str
@@ -35,15 +21,19 @@ class Muscle:
 
 @dataclass(frozen=True, slots=True)
 class MuscleHit:
-    """一个动作命中到的主/次肌群，以及命中来源。"""
-
     primary: tuple[Muscle, ...]
     secondary: tuple[Muscle, ...]
     source: str
 
 
-# Garmin 官方 17 个有效肌群枚举 → (中文名, 英文小字)。
-# 顺序按用户提供的正/背面肌肉热力标注图排列，供前端并排绘制（Q10）。
+@dataclass(frozen=True, slots=True)
+class MuscleGroupRow:
+    muscle: Muscle
+    primary_moves: tuple[str, ...]
+    secondary_moves: tuple[str, ...]
+
+
+# 正/背面肌肉热力标注图固定顺序（17 肌群）
 MUSCLE_LABELS: dict[str, tuple[str, str]] = {
     "CHEST": ("胸大肌", "chest"),
     "SHOULDERS": ("三角肌", "shoulders"),
@@ -64,114 +54,86 @@ MUSCLE_LABELS: dict[str, tuple[str, str]] = {
     "CALVES": ("小腿肌", "calves"),
 }
 
+_CATEGORY_MUSCLE_FALLBACKS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "SUSPENSION": (("LATS", "TRAPS"), ("BICEPS", "FOREARM", "SHOULDERS")),
+}
+
 
 def official_muscles() -> tuple[Muscle, ...]:
-    """全部 17 个官方肌群分区（前端据此绘制未涉及区域的灰显底图）。"""
     return tuple(Muscle(code, zh, en) for code, (zh, en) in MUSCLE_LABELS.items())
 
 
 def label(code: str) -> Muscle:
-    """枚举 → 带中英文标签的肌群；未登记的枚举不丢数据，回退英文原名。"""
     zh, en = MUSCLE_LABELS.get(code, (code, code.lower().replace("_", " ")))
     return Muscle(code=code, zh=zh, en=en)
 
 
-def _runtime_garmin_exercises_path() -> Path | None:
-    env_dir = os.environ.get("EXERCISE_CATALOG_DIR")
-    if env_dir:
-        return Path(env_dir) / "garmin_exercises.json"
+def runtime_catalog_dir() -> Path | None:
+    """获取运行时动作目录（优先环境变量，回退 ``Settings.exercise_catalog_dir``）。"""
+    if env_dir := os.environ.get("EXERCISE_CATALOG_DIR"):
+        return Path(env_dir)
     try:
         from app.config import get_settings
 
-        return Path(get_settings().exercise_catalog_dir) / "garmin_exercises.json"
+        return Path(get_settings().exercise_catalog_dir)
     except Exception:  # noqa: BLE001
         return None
 
 
 @lru_cache(maxsize=4)
 def _load_categories_by_path(rt_path_str: str) -> dict:
-    if rt_path_str:
-        rt_path = Path(rt_path_str)
-        if rt_path.exists():
-            try:
-                doc = json.loads(rt_path.read_text(encoding="utf-8"))
-                cats = doc.get("categories")
-                if isinstance(cats, dict) and cats:
-                    return cats
-            except (json.JSONDecodeError, UnicodeDecodeError, OSError):
-                pass
+    if rt_path_str and (rt_path := Path(rt_path_str)).exists():
+        try:
+            cats = json.loads(rt_path.read_text(encoding="utf-8")).get("categories")
+            if isinstance(cats, dict) and cats:
+                return cats
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+            pass
     if not GARMIN_EXERCISES_PATH.exists():
         return {}
-    doc = json.loads(GARMIN_EXERCISES_PATH.read_text(encoding="utf-8"))
-    return doc.get("categories") or {}
+    return json.loads(GARMIN_EXERCISES_PATH.read_text(encoding="utf-8")).get("categories") or {}
 
 
 def _categories() -> dict:
-    rt = _runtime_garmin_exercises_path()
-    return _load_categories_by_path(str(rt.resolve()) if rt is not None else "")
+    rt_dir = runtime_catalog_dir()
+    key = str((rt_dir / "garmin_exercises.json").resolve()) if rt_dir is not None else ""
+    return _load_categories_by_path(key)
 
 
 def reload_cache() -> None:
-    """清理肌群映射缓存（供每周动作库更新后热刷新）。"""
     _load_categories_by_path.cache_clear()
 
 
-_CATEGORY_MUSCLE_FALLBACKS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    # Garmin 官方类别树无 SUSPENSION 默认肌群；用户 2026-12-07 确认与单杠悬吊同源
-    "SUSPENSION": (("LATS", "TRAPS"), ("BICEPS", "FOREARM", "SHOULDERS")),
-}
-
-
 def _codes(values: object) -> tuple[Muscle, ...]:
-    if not isinstance(values, list):
-        return ()
-    # 官方数据有 1 处空串脏数据（PLANK/WEIGHTED_SIDE_PLANK_LIFT），不入图
-    return tuple(label(str(m)) for m in values if m)
+    return tuple(label(str(m)) for m in values if m) if isinstance(values, list) else ()
 
 
 def lookup(key: str) -> MuscleHit:
-    """``CATEGORY/SUBCATEGORY`` → 主/次肌群；精确命中动作级定义。"""
+    """``CATEGORY/SUBCATEGORY`` → 主/次肌群（动作级 → 类别级 → 兜底表）。"""
     cat, _, sub = str(key).partition("/")
     category = _categories().get(cat) or {}
     exercise = (category.get("exercises") or {}).get(sub)
-    if exercise is None:
-        # 汇总项常缺 subCategory（如 ``SQUAT/``）；用类别级默认肌群兜底
-        if "primaryMuscles" in category or "secondaryMuscles" in category:
-            return MuscleHit(
-                primary=_codes(category.get("primaryMuscles")),
-                secondary=_codes(category.get("secondaryMuscles")),
-                source="category",
-            )
-        fallback = _CATEGORY_MUSCLE_FALLBACKS.get(cat)
-        if fallback is not None:
-            return MuscleHit(
-                primary=tuple(label(c) for c in fallback[0]),
-                secondary=tuple(label(c) for c in fallback[1]),
-                source="category",
-            )
-        return MuscleHit((), (), "none")
-    return MuscleHit(
-        primary=_codes(exercise.get("primaryMuscles")),
-        secondary=_codes(exercise.get("secondaryMuscles")),
-        source="exercise",
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class MuscleGroupRow:
-    """表格一行：某肌群 + 以它为主/次的本次动作（Q11）。"""
-
-    muscle: Muscle
-    primary_moves: tuple[str, ...]
-    secondary_moves: tuple[str, ...]
+    if exercise is not None:
+        return MuscleHit(
+            _codes(exercise.get("primaryMuscles")),
+            _codes(exercise.get("secondaryMuscles")),
+            "exercise",
+        )
+    if "primaryMuscles" in category or "secondaryMuscles" in category:
+        return MuscleHit(
+            _codes(category.get("primaryMuscles")),
+            _codes(category.get("secondaryMuscles")),
+            "category",
+        )
+    if fallback := _CATEGORY_MUSCLE_FALLBACKS.get(cat):
+        return MuscleHit(
+            tuple(label(c) for c in fallback[0]), tuple(label(c) for c in fallback[1]), "category"
+        )
+    return MuscleHit((), (), "none")
 
 
 def aggregate(moves: list[tuple[str, str]]) -> tuple[MuscleGroupRow, ...]:
-    """``(CAT/SUB 键, 中文动作名)`` 列表 → 按「肌群 → 动作」聚合的表格行。
-
-    调用方传入去重后的动作列表；无肌群数据的键不产生行。行序按正/背面
-    肌肉图的分区顺序固定，便于前端「先表格后人体图」稳定渲染。
-    """
+    """``(CAT/SUB, 中文名)`` 列表 → 按官方肌群固定顺序聚合。"""
     primary: dict[str, list[str]] = {}
     secondary: dict[str, list[str]] = {}
     for key, zh in moves:
@@ -180,10 +142,9 @@ def aggregate(moves: list[tuple[str, str]]) -> tuple[MuscleGroupRow, ...]:
             primary.setdefault(m.code, []).append(zh)
         for m in hit.secondary:
             secondary.setdefault(m.code, []).append(zh)
-    rows: list[MuscleGroupRow] = []
-    for m in official_muscles():
-        p = tuple(primary.get(m.code, ()))
-        s = tuple(secondary.get(m.code, ()))
-        if p or s:
-            rows.append(MuscleGroupRow(muscle=m, primary_moves=p, secondary_moves=s))
-    return tuple(rows)
+    return tuple(
+        MuscleGroupRow(m, p, s)
+        for m in official_muscles()
+        for p, s in [(tuple(primary.get(m.code, ())), tuple(secondary.get(m.code, ())))]
+        if p or s
+    )

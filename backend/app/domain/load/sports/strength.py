@@ -1,22 +1,4 @@
-"""训练负荷域 —— 力量训练原始负荷（volume load 统一形式）。
-
-口径（用户 2026-10-20 确认，详见 ``app/domain/strength/exercises.py``）：
-
-- 器械（``volume>0``）：``volume / 1000``（Garmin 已算好的 kg·reps）
-- 自重（``reps>0``）：``sets × reps × 体重 × bw_factor``（逐小类系数）
-- 静力（``reps=0``）：``sets × 秒 × 体重 × iso_factor ÷ 3``
-
-**为什么选 volume 而不是心率 TRIMP 或组数加权**（五项实测）：
-
-| 维度 | volume | TRIMP | 组数加权 |
-|---|---|---|---|
-| 负重敏感性（0→13kg） | 0 → 390 | ρ=0.057（看不见） | 仅 +18.6% |
-| 器械/自重平衡 | 18 倍差 | 好 | 好 |
-| 与时长相关性 | 0.825 | 0.914 | 0.882 |
-
-只有 volume 满足需求 4.2 的「外部重量」要求。器械/自重 18 倍差是真实物理差异
-（70kg 自重深蹲 vs 4kg 哑铃弯举），不是公式缺陷。
-"""
+"""训练负荷域 —— 力量训练原始负荷（IWVL v3 强度加权容量负荷 + 17 肌群有效硬组数）。"""
 
 from __future__ import annotations
 
@@ -37,28 +19,23 @@ def compute(
     e1rm_map: dict[str, float] | None = None,
     **_unused: Any,
 ) -> RawLoad:
-    """由一条力量活动 payload 计算强度加权负荷（IWVL v3）与 17 肌群有效硬组数。"""
+    """由一条力量活动 payload 计算 IWVL v3 与 17 肌群有效硬组数。"""
     activity_id = str(activity.get("activityId") or "")
     type_key = str((activity.get("activityType") or {}).get("typeKey") or "strength_training")
     sets = activity.get("summarizedExerciseSets") or []
-
     inputs: dict[str, Any] = {
         "sets_count": len(sets) if isinstance(sets, list) else 0,
         "body_weight_kg": body_weight_kg,
         "isometric_sec_per_rep": exercises.ISOMETRIC_SEC_PER_REP,
     }
-
     if not isinstance(sets, list) or not sets:
         inputs["not_computable"] = "缺少动作明细（summarizedExerciseSets）"
         return RawLoad(activity_id, type_key, 0.0, UNIT, FORMULA, inputs)
 
     value, detail = exercises.compute_iwvl(sets, body_weight_kg, e1rm_map=e1rm_map)
     inputs.update(detail)
-
-    unknown = exercises.unknown_keys(sets)
-    if unknown:
+    if unknown := exercises.unknown_keys(sets):
         inputs["unknown_exercises"] = unknown
-
     if value <= 0:
         if detail.get("not_computable"):
             reason = "；".join(detail["not_computable"])
@@ -68,5 +45,4 @@ def compute(
         else:
             reason = "所有动作均已剔除或无有效组次"
         inputs["not_computable"] = reason
-
     return RawLoad(activity_id, type_key, value, UNIT, FORMULA, inputs)

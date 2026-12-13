@@ -1,8 +1,4 @@
-"""统一规范化 JSON SHA-256 哈希工具（纯计算，无 IO）。
-
-跨模块共享同一套序列化口径（键排序、紧凑分隔符、保留非 ASCII 中文、兼容 date/datetime），
-避免 adapters / storage / domain.verify 各自维护副本导致漂移。
-"""
+"""统一规范化 JSON SHA-256 哈希工具（纯计算，无 IO）。"""
 
 from __future__ import annotations
 
@@ -13,7 +9,6 @@ from typing import Any
 
 
 def _jsonable(value: Any) -> Any:
-    """把 datetime / date 转成可 JSON 序列化的稳定字符串。"""
     if isinstance(value, dt.datetime):
         return value.isoformat(sep=" ")
     if isinstance(value, dt.date):
@@ -26,7 +21,6 @@ def _jsonable(value: Any) -> Any:
 
 
 def canonical_sha256(payload: Any) -> str:
-    """对象规范化 JSON（键排序、紧凑分隔符、不转义中文）→ SHA-256 hex。"""
     blob = json.dumps(
         _jsonable(payload), ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )

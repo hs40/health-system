@@ -1,8 +1,4 @@
-"""力量训练 Notes 生成（``strength-notes.js`` 的 Python 移植）。
-
-数据文件 ``moves_zh.json`` / ``corrections.json`` 随包分发（Q13=A）：
-它们决定 notes 长什么样，属于算法的一部分，不是运行期配置。
-"""
+"""力量训练 Notes 生成入口。"""
 
 from app.domain.strength.notes import (
     NOTES_HEADER,

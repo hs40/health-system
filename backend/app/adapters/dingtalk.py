@@ -1,9 +1,4 @@
-"""钉钉群机器人适配器（日报晨报推送，2026-10-26）。
-
-只负责「把 markdown 发到 webhook」这一件事；消息内容由
-``services/dingtalk_service`` 组装。支持「自定义关键词」与「加签」两种安全模式：
-配置了 ``DINGTALK_SECRET`` 即加签，否则按关键词模式直发。
-"""
+"""钉钉群机器人适配器：向 webhook 发送 markdown（支持关键词与加签两种模式）。"""
 
 from __future__ import annotations
 
@@ -19,10 +14,11 @@ from app.config import Settings
 
 
 def sign_dingtalk(secret: str, timestamp_ms: int) -> str:
-    """钉钉「加签」：``base64(HMAC-SHA256(secret, f"{ts}\\n{secret}"))`` → urlencode。"""
-    string_to_sign = f"{timestamp_ms}\n{secret}"
+    """钉钉加签：``base64(HMAC-SHA256(secret, f"{ts}\\n{secret}"))`` → urlencode。"""
     digest = hmac.new(
-        secret.encode("utf-8"), string_to_sign.encode("utf-8"), digestmod=hashlib.sha256
+        secret.encode(),
+        f"{timestamp_ms}\n{secret}".encode(),
+        digestmod=hashlib.sha256,
     ).digest()
     return urllib.parse.quote_plus(base64.b64encode(digest))
 
@@ -49,7 +45,7 @@ class DingTalkClient:
         return bool(self.webhook)
 
     def send_markdown(self, title: str, text: str) -> dict:
-        """发送 markdown；未配置 / HTTP 错误 / ``errcode≠0`` 均抛异常（调用方降级）。"""
+        """发送 markdown；未配置 / HTTP 错误 / ``errcode≠0`` 均抛异常。"""
         if not self.enabled:
             raise RuntimeError("未配置 DINGTALK_WEBHOOK，无法推送")
         payload = {"msgtype": "markdown", "markdown": {"title": title, "text": text}}

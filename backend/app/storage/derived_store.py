@@ -1,7 +1,4 @@
-"""派生层读写（REQ-DATA-002）：基线 / 负荷 / ACWR 的持久化。
-
-派生数据可由标准化层重算，故允许覆盖（与原始层「只写一次」不同）。
-"""
+"""派生层读写：基线 / 负荷 / ACWR 的持久化（可由标准化层重算覆盖）。"""
 
 from __future__ import annotations
 
@@ -14,31 +11,24 @@ from app.db.models import AcwrRow, BaselineRow, TrainingLoadRow
 from app.domain.algo_version import ACWR_VERSION
 from app.domain.baseline import with_thresholds
 from app.schemas.domain import AcwrSnapshot, Baseline, TrainingLoad
+from app.storage._common import get_by_key, list_date_range, upsert_by_key
 
 
-# ---------------------------- 基线 ----------------------------
 def upsert_baseline(session: Session, b: Baseline) -> None:
-    row = session.exec(
-        select(BaselineRow).where(
-            BaselineRow.metric == b.metric, BaselineRow.version == b.version
-        )
-    ).first()
-    data = {
-        "window_days": b.window_days,
-        "mean": b.mean,
-        "std": b.std,
-        "p10": b.p10,
-        "p90": b.p90,
-        "mature": b.mature,
-        "computed_at": b.computed_at,
-    }
-    if row is None:
-        session.add(BaselineRow(metric=b.metric, version=b.version, **data))
-    else:
-        for k, v in data.items():
-            setattr(row, k, v)
-        session.add(row)
-    session.commit()
+    upsert_by_key(
+        session,
+        BaselineRow,
+        {"metric": b.metric, "version": b.version},
+        {
+            "window_days": b.window_days,
+            "mean": b.mean,
+            "std": b.std,
+            "p10": b.p10,
+            "p90": b.p90,
+            "mature": b.mature,
+            "computed_at": b.computed_at,
+        },
+    )
 
 
 def upsert_baselines(session: Session, baselines: dict[str, Baseline]) -> None:
@@ -71,72 +61,59 @@ def latest_baseline(session: Session, metric: str) -> Baseline | None:
 
 
 def all_latest_baselines(session: Session) -> dict[str, Baseline]:
-    out: dict[str, Baseline] = {}
-    for metric in ("hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec"):
-        b = latest_baseline(session, metric)
-        if b is not None:
-            out[metric] = b
-    return out
+    metrics = ("hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec")
+    return {m: b for m in metrics if (b := latest_baseline(session, m)) is not None}
 
 
-# ---------------------------- 负荷 / ACWR ----------------------------
 def upsert_load(session: Session, load: TrainingLoad) -> None:
-    row = session.exec(
-        select(TrainingLoadRow).where(TrainingLoadRow.date == load.date)
-    ).first()
-    data = {
-        "by_sport": {
-            "items": load.by_sport,
-            "not_computable": load.not_computable,
-            "unverified_sports": load.unverified_sports,
+    upsert_by_key(
+        session,
+        TrainingLoadRow,
+        {"date": load.date},
+        {
+            "by_sport": {
+                "items": load.by_sport,
+                "not_computable": load.not_computable,
+                "unverified_sports": load.unverified_sports,
+            },
+            "combined": load.combined,
+            "method": load.method,
+            "load_model_version": load.load_model_version,
+            "hrss_load": load.hrss_load,
+            "iwvl_load": load.iwvl_load,
+            "estimated_srpe": load.estimated_srpe,
+            "effective_hard_sets_json": (
+                json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
+                if load.effective_hard_sets
+                else None
+            ),
+            "aerobic_efficiency": load.aerobic_efficiency,
+            "decoupling_pct": load.decoupling_pct,
         },
-        "combined": load.combined,
-        "method": load.method,
-        "load_model_version": load.load_model_version,
-        "hrss_load": load.hrss_load,
-        "iwvl_load": load.iwvl_load,
-        "estimated_srpe": load.estimated_srpe,
-        "effective_hard_sets_json": (
-            json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
-            if load.effective_hard_sets
-            else None
-        ),
-        "aerobic_efficiency": load.aerobic_efficiency,
-        "decoupling_pct": load.decoupling_pct,
-    }
-    if row is None:
-        session.add(TrainingLoadRow(date=load.date, **data))
-    else:
-        for k, v in data.items():
-            setattr(row, k, v)
-        session.add(row)
-    session.commit()
+    )
 
 
 def upsert_acwr(session: Session, snap: AcwrSnapshot) -> None:
-    row = session.exec(select(AcwrRow).where(AcwrRow.date == snap.date)).first()
-    data = {
-        "ctl_42d": snap.ctl_42d,
-        "atl_7d": snap.atl_7d,
-        "tsb_42d": snap.tsb_42d,
-        "acwr_42d": snap.acwr_42d,
-        "monotony_7d": snap.monotony_7d,
-        "weekly_strain": snap.weekly_strain,
-        "acwr_uncertain": snap.acwr_uncertain,
-        "acwr_version": ACWR_VERSION,
-    }
-    if row is None:
-        session.add(AcwrRow(date=snap.date, **data))
-    else:
-        for k, v in data.items():
-            setattr(row, k, v)
-        session.add(row)
-    session.commit()
+    upsert_by_key(
+        session,
+        AcwrRow,
+        {"date": snap.date},
+        {
+            "ctl_42d": snap.ctl_42d,
+            "atl_7d": snap.atl_7d,
+            "tsb_42d": snap.tsb_42d,
+            "acwr_42d": snap.acwr_42d,
+            "monotony_7d": snap.monotony_7d,
+            "weekly_strain": snap.weekly_strain,
+            "acwr_uncertain": snap.acwr_uncertain,
+            "acwr_version": ACWR_VERSION,
+        },
+    )
 
 
 def load_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
-    """取某日的 ACWR 快照；无记录返回 ``None``（不伪造 0）。"""
-    row = session.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
+    """取某日的 ACWR 快照；无记录返回 ``None``。"""
+    row = get_by_key(session, AcwrRow, date=day)
     if row is None:
         return None
     return AcwrSnapshot(
@@ -159,17 +136,14 @@ def _parse_hard_sets(raw_json: str | None) -> dict[str, float]:
         data = json.loads(raw_json)
     except json.JSONDecodeError:
         return {}
-    if not isinstance(data, dict):
-        return {}
-    return {str(k): float(v) for k, v in data.items() if isinstance(v, (int, float))}
+    return (
+        {str(k): float(v) for k, v in data.items() if isinstance(v, (int, float))}
+        if isinstance(data, dict)
+        else {}
+    )
 
 
 def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingLoad]:
-    rows = session.exec(
-        select(TrainingLoadRow)
-        .where(TrainingLoadRow.date >= start, TrainingLoadRow.date <= end)
-        .order_by(TrainingLoadRow.date)  # type: ignore[attr-defined]
-    ).all()
     return [
         TrainingLoad(
             date=r.date,
@@ -186,5 +160,5 @@ def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingL
             aerobic_efficiency=r.aerobic_efficiency,
             decoupling_pct=r.decoupling_pct,
         )
-        for r in rows
+        for r in list_date_range(session, TrainingLoadRow, start, end)
     ]

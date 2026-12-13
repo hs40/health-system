@@ -1,5 +1,6 @@
-/** 右上角抽屉：环境数据 / 消息中心 / 运维台共用。 */
-import { useEffect, type ReactNode } from 'react'
+/** 右上角抽屉：环境数据 / 消息中心共用。 */
+import type { ReactNode } from 'react'
+import { useEscapeClose } from '../Modal'
 
 export function Drawer({
   open,
@@ -18,14 +19,7 @@ export function Drawer({
   footer?: ReactNode
   width?: number
 }) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  useEscapeClose(open, onClose)
 
   return (
     <>

@@ -1,29 +1,17 @@
-/** 周计划卡片与处方共用的类型与文案格式化。 */
+/** 周计划卡片、处方与调课卡共用的类型与文案格式化。 */
 import type { TrainingSession } from '../../../api/types'
 
-/**
- * 完整处方会话。
- *
- * 后端已把 ``TrainingSession`` 注册为独立 schema（v3.4.2），字段涵盖
- * warmup/main/cooldown/strength/rationale/target_type/distance_m 等全部处方内容；
- * 此前手写的 ``FullSession`` 是它的子集镜像，已删除以免再漂移。
- */
 export type FullSession = TrainingSession
 
-/** 计划状态中文名（后端 status 枚举） */
 export const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   evaluated: '已评估',
   confirmed: '已确认',
 }
 
-/** 卡片「时长」文案 */
-export function durationText(s?: TrainingSession | null): string {
-  if (!s?.duration_min) return '—'
-  return `${s.duration_min} min`
-}
+export const durationText = (s?: TrainingSession | null) => (s?.duration_min ? `${s.duration_min} min` : '—')
 
-const ZONE_LABELS: Record<string, string> = {
+export const ZONE_LABELS: Record<string, string> = {
   Z1: '热身恢复',
   Z2: '轻松有氧',
   Z3: '有氧节奏',
@@ -31,7 +19,12 @@ const ZONE_LABELS: Record<string, string> = {
   Z5: '极限强度',
 }
 
-/** 卡片「训练目标」文案：力量日不套用心率区间说法，并转为直观中文强度描述 */
+export function zoneLabel(z?: string | number | null): string {
+  if (z == null || z === '') return ''
+  const key = typeof z === 'number' ? `Z${z}` : String(z).toUpperCase()
+  return ZONE_LABELS[key] ?? key
+}
+
 export function goalText(s: TrainingSession): string {
   if (s.sport === 'strength') return '力量与肌耐力（按组次）'
   if (s.sport === 'mobility') return '柔韧度与关节活动'
@@ -39,14 +32,24 @@ export function goalText(s: TrainingSession): string {
   return ZONE_LABELS[s.target_hr_zone.toUpperCase()] ?? `${s.target_hr_zone} 区间有氧`
 }
 
-/** target_type 是 pace | heartRate | open，直接展示会泄漏英文枚举 */
-const TARGET_TYPE_LABEL: Record<string, string> = {
-  pace: '配速',
-  heartRate: '心率',
-  open: '未指定',
-}
+const TARGET_TYPE_LABEL: Record<string, string> = { pace: '配速', heartRate: '心率', open: '未指定' }
+export const targetTypeLabel = (t?: string | null) => (!t ? '未指定' : (TARGET_TYPE_LABEL[t] ?? t))
 
-export function targetTypeLabel(t?: string | null): string {
-  if (!t) return '未指定'
-  return TARGET_TYPE_LABEL[t] ?? t
+/** 格式化单步或重复组训练处方步骤（周计划处方与今日调课卡共用）。 */
+export function formatPrescriptionStep(st: Record<string, unknown>, zoneAsName = false): string {
+  if (st['repeat'] && Array.isArray(st['steps'])) {
+    const inner = (st['steps'] as Record<string, unknown>[]).map((x) => formatPrescriptionStep(x, zoneAsName)).join(' / ')
+    return `重复 ${st['repeat']} 组：${inner}`
+  }
+  const parts: string[] = []
+  const nameStr = String(st['name'] ?? '')
+  if (st['name']) parts.push(nameStr)
+  if (st['duration_sec']) parts.push(`${Math.round(Number(st['duration_sec']) / 60)} min`)
+  if (st['distance_m']) parts.push(`${st['distance_m']} m`)
+  if (st['hr_low'] && st['hr_high'] && (zoneAsName || !nameStr.includes('bpm'))) {
+    parts.push(`${st['hr_low']}–${st['hr_high']} bpm`)
+  } else if (st['hr_zone'] && (zoneAsName || !nameStr.includes(`Z${st['hr_zone']}`))) {
+    parts.push(zoneAsName ? zoneLabel(st['hr_zone'] as number) : `Z${st['hr_zone']}`)
+  }
+  return parts.join(' · ') || '—'
 }

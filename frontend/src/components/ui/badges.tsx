@@ -1,14 +1,20 @@
-/** 徽标族：风险等级（P1–P4 交通灯）、数据完整度、状态、冲突级别。 */
+/** 徽标族：风险等级（P1–P4 交通灯）、数据完整度、任务状态与状态点。 */
 import type { ReactNode } from 'react'
 import type { DataState, PriorityLevel } from '../../api/types'
 
-type Tone = 'p1' | 'p2' | 'p3' | 'p4' | 'neutral' | 'accent'
+export type Tone = 'p1' | 'p2' | 'p3' | 'p4' | 'neutral' | 'accent'
+
+const toneSpec = (v: string, pct = 28) => ({
+  fg: `var(--hs-${v})`,
+  bg: `var(--hs-${v}-soft)`,
+  bd: `color-mix(in srgb, var(--hs-${v}) ${pct}%, transparent)`,
+})
 
 const TONE_VARS: Record<Tone, { fg: string; bg: string; bd: string }> = {
-  p1: { fg: 'var(--hs-p1)', bg: 'var(--hs-p1-soft)', bd: 'color-mix(in srgb, var(--hs-p1) 28%, transparent)' },
-  p2: { fg: 'var(--hs-p2)', bg: 'var(--hs-p2-soft)', bd: 'color-mix(in srgb, var(--hs-p2) 28%, transparent)' },
-  p3: { fg: 'var(--hs-p3)', bg: 'var(--hs-p3-soft)', bd: 'color-mix(in srgb, var(--hs-p3) 28%, transparent)' },
-  p4: { fg: 'var(--hs-p4)', bg: 'var(--hs-p4-soft)', bd: 'color-mix(in srgb, var(--hs-p4) 28%, transparent)' },
+  p1: toneSpec('p1'),
+  p2: toneSpec('p2'),
+  p3: toneSpec('p3'),
+  p4: toneSpec('p4'),
   neutral: { fg: 'var(--hs-ink-3)', bg: 'var(--hs-surface-2)', bd: 'var(--hs-border)' },
   accent: { fg: 'var(--hs-accent-ink)', bg: 'var(--hs-accent-soft)', bd: 'color-mix(in srgb, var(--hs-accent) 30%, transparent)' },
 }
@@ -31,11 +37,7 @@ export function Chip({
     <span
       title={title}
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-[3px] text-[var(--hs-fs-micro)] font-semibold leading-none ${className ?? ''}`}
-      style={{
-        color: solid ? '#fff' : v.fg,
-        background: solid ? v.fg : v.bg,
-        borderColor: v.bd,
-      }}
+      style={{ color: solid ? '#fff' : v.fg, background: solid ? v.fg : v.bg, borderColor: v.bd }}
     >
       {children}
     </span>
@@ -49,33 +51,25 @@ const PRIORITY: Record<PriorityLevel, { tone: Tone; label: string; sub: string }
   P4: { tone: 'p4', label: '维持', sub: '按原计划执行' },
 }
 
-/** 风险等级：交通灯 + 文字（避免仅靠颜色传达信息） */
-export function RiskBadge({
-  priority,
-  size = 'md',
-}: {
-  priority?: PriorityLevel | null
-  size?: 'sm' | 'md' | 'lg'
-}) {
+export function RiskBadge({ priority, size = 'md' }: { priority?: PriorityLevel | null; size?: 'sm' | 'md' | 'lg' }) {
   if (!priority) return <Chip tone="neutral">无风险判定</Chip>
   const m = PRIORITY[priority] ?? PRIORITY.P4
   if (size === 'sm') return <Chip tone={m.tone} solid>{m.label}</Chip>
+  const v = TONE_VARS[m.tone]
   return (
     <div className="flex items-center gap-2">
       <span
         className="inline-flex items-center rounded-[var(--hs-r-sm)] px-3 py-1.5 font-bold"
         style={{
-          background: TONE_VARS[m.tone].bg,
-          color: TONE_VARS[m.tone].fg,
-          border: `1px solid ${TONE_VARS[m.tone].bd}`,
+          background: v.bg,
+          color: v.fg,
+          border: `1px solid ${v.bd}`,
           fontSize: size === 'lg' ? 'var(--hs-fs-h2)' : 'var(--hs-fs-h3)',
         }}
       >
         {m.label}
       </span>
-      <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
-        {m.sub}
-      </span>
+      <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>{m.sub}</span>
     </div>
   )
 }
@@ -96,43 +90,30 @@ export function DataQualityBadge({
   onClick?: () => void
 }) {
   const m = state ? (STATE[state] ?? STATE.C) : null
-  const label = m ? m.label : '数据完整度未知'
-  const extra = limitationCount > 0 ? ` · ${limitationCount} 项限制` : ''
+  const v = m ? TONE_VARS[m.tone] : TONE_VARS.neutral
   return (
     <button
       type="button"
       onClick={onClick}
       className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[var(--hs-fs-micro)] font-semibold"
-      style={{
-        color: m ? TONE_VARS[m.tone].fg : 'var(--hs-ink-3)',
-        background: m ? TONE_VARS[m.tone].bg : 'var(--hs-surface-2)',
-        borderColor: m ? TONE_VARS[m.tone].bd : 'var(--hs-border)',
-        cursor: onClick ? 'pointer' : 'default',
-      }}
+      style={{ color: v.fg, background: v.bg, borderColor: v.bd, cursor: onClick ? 'pointer' : 'default' }}
       title="数据完整度：点开查看缺失项与限制"
     >
-      <span
-        className="inline-block h-1.5 w-1.5 rounded-full"
-        style={{ background: m ? TONE_VARS[m.tone].fg : 'var(--hs-ink-4)' }}
-      />
-      {label}
-      {extra}
+      <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: m ? v.fg : 'var(--hs-ink-4)' }} />
+      {m ? m.label : '数据完整度未知'}
+      {limitationCount > 0 ? ` · ${limitationCount} 项限制` : ''}
     </button>
   )
 }
 
-/** 数据状态 C 或严重限制时，顶部升级为醒目警示条 */
 export function QualityAlertBar({ state, limitations }: { state?: DataState | null; limitations: string[] }) {
   if (state !== 'C' && limitations.length === 0) return null
   const severe = state === 'C'
+  const v = severe ? TONE_VARS.p1 : TONE_VARS.p2
   return (
     <div
       className="flex items-start gap-2 rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)]"
-      style={{
-        borderColor: severe ? TONE_VARS.p1.bd : TONE_VARS.p2.bd,
-        background: severe ? TONE_VARS.p1.bg : TONE_VARS.p2.bg,
-        color: severe ? TONE_VARS.p1.fg : 'var(--hs-p2)',
-      }}
+      style={{ borderColor: v.bd, background: v.bg, color: v.fg }}
     >
       <span className="mt-[2px] font-bold">!</span>
       <div>
@@ -150,10 +131,19 @@ export function QualityAlertBar({ state, limitations }: { state?: DataState | nu
 }
 
 export function StatusDot({ tone }: { tone: Tone }) {
-  return (
-    <span
-      className="inline-block h-2 w-2 rounded-full"
-      style={{ background: TONE_VARS[tone].fg }}
-    />
-  )
+  return <span className="inline-block h-2 w-2 rounded-full" style={{ background: TONE_VARS[tone].fg }} />
+}
+
+const TASK_META: Record<string, [Tone, string]> = {
+  success: ['p4', '成功'],
+  partial: ['p2', '部分成功'],
+  failed: ['p1', '失败'],
+  retry: ['p3', '待重试'],
+  unknown: ['neutral', '结果未知'],
+}
+
+/** 任务状态徽标（运维台）。 */
+export function StatusPill({ status }: { status: string }) {
+  const [tone, label] = TASK_META[status] ?? ['neutral', status]
+  return <Chip tone={tone}>{label}</Chip>
 }

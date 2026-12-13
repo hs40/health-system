@@ -1,4 +1,4 @@
-"""Garmin 官方动作解析与示意图接口。"""
+"""Garmin 官方动作解析、示意图与增量同步接口。"""
 
 from __future__ import annotations
 
@@ -26,11 +26,10 @@ def _safe_under(root: Path, filename: str) -> Path | None:
     try:
         root_resolved = root.resolve()
         candidate = (root_resolved / filename).resolve()
-        if candidate.is_relative_to(root_resolved) and candidate.is_file():
-            return candidate
+        ok = candidate.is_relative_to(root_resolved) and candidate.is_file()
+        return candidate if ok else None
     except OSError:
         return None
-    return None
 
 
 @router.get("/detail", response_model=ExerciseDetailInfo)
@@ -43,22 +42,17 @@ def get_exercise_detail(key: str = Query(...)) -> dict:
 
 
 @router.get("/images/{filename}")
-def get_exercise_image(
-    filename: str,
-    settings: Settings = Depends(get_settings),
-) -> FileResponse:
+def get_exercise_image(filename: str, settings: Settings = Depends(get_settings)) -> FileResponse:
     """返回动作官方示意图（严格文件名白名单 + 防路径穿越）。"""
     if not _SAFE_IMAGE_RE.match(filename):
         raise AppError(ErrorCode.VALIDATION, "非法动作图片文件名")
-
-    search_roots = (
+    roots = (
         Path(settings.exercise_catalog_dir) / "images",
         _REPO_STATIC_IMAGES,
         _CONTAINER_STATIC_IMAGES,
     )
-    for root in search_roots:
-        resolved = _safe_under(root, filename)
-        if resolved is not None:
+    for root in roots:
+        if (resolved := _safe_under(root, filename)) is not None:
             return FileResponse(
                 resolved,
                 media_type="image/jpeg",

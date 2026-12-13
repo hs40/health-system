@@ -1,18 +1,4 @@
-"""阈值校准命令行入口（ARCHITECTURE_REVIEW A.5.2）。
-
-用法::
-
-    # 只读：用当前阈值跑一遍，看基线优先级分布
-    python -m app.orchestrator.calibration_cli
-
-    # 对照：ACWR_HIGH 从 1.5 调到 1.45，看有多少天换优先级
-    python -m app.orchestrator.calibration_cli --set P1-LOAD-HRV.acwr_high=1.45
-
-    # 读候选阈值数据文件（与运行时 data/rule_thresholds.json 同格式）
-    python -m app.orchestrator.calibration_cli --file ../data/rule_thresholds.json
-
-只读：不写库、不改全局规则集、不产生策略版本。输出 JSON 便于存档对比。
-"""
+"""阈值校准命令行入口（只读回放，输出 JSON）。"""
 
 from __future__ import annotations
 
@@ -32,9 +18,7 @@ def _parse_override(text: str) -> tuple[str, str, float]:
     target, sep, raw = text.partition("=")
     rule_id, dot, key = target.partition(".")
     if not sep or not dot or not rule_id or not key:
-        raise argparse.ArgumentTypeError(
-            f"格式应为 RULE_ID.THRESHOLD=数值，实际收到 {text!r}"
-        )
+        raise argparse.ArgumentTypeError(f"格式应为 RULE_ID.THRESHOLD=数值，实际收到 {text!r}")
     try:
         return rule_id, key, float(raw)
     except ValueError as exc:
@@ -44,40 +28,28 @@ def _parse_override(text: str) -> tuple[str, str, float]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="阈值校准对照回放（只读）")
     ap.add_argument(
-        "--set",
-        dest="overrides",
-        action="append",
-        default=[],
-        type=_parse_override,
-        metavar="RULE.THRESHOLD=VALUE",
-        help="候选阈值，可重复指定",
+        "--set", dest="overrides", action="append", default=[], type=_parse_override,
+        metavar="RULE.THRESHOLD=VALUE", help="候选阈值，可重复指定",
     )
     ap.add_argument("--limit", type=int, default=470, help="样本天数（默认 470）")
-    ap.add_argument(
-        "--file",
-        dest="overlay_file",
-        metavar="PATH",
-        help="候选阈值数据文件（与运行时 data/rule_thresholds.json 同格式）",
-    )
+    ap.add_argument("--file", dest="overlay_file", metavar="PATH", help="候选阈值数据文件路径")
     args = ap.parse_args(argv)
 
     overrides: dict[str, dict[str, float]] = {}
     for rule_id, key, value in args.overrides:
         overrides.setdefault(rule_id, {})[key] = value
-
     if args.overlay_file:
         try:
-            from_file = rr.load_threshold_overlay(args.overlay_file)
+            for rule_id, patch in rr.load_threshold_overlay(args.overlay_file).items():
+                overrides.setdefault(rule_id, {}).update(patch)
         except rr.ThresholdOverlayError as exc:
             print(f"[calibrate] 文件错误：{exc}", file=sys.stderr)
             return 2
-        for rule_id, patch in from_file.items():
-            overrides.setdefault(rule_id, {}).update(patch)
 
     try:
         with Session(engine) as session:
             report = calibrate(session, overrides, limit=args.limit)
-    except ValueError as exc:  # OverrideError
+    except ValueError as exc:
         print(f"[calibrate] 参数错误：{exc}", file=sys.stderr)
         return 2
 

@@ -1,73 +1,30 @@
-/**
- * Garmin 人体肌肉图（三期 §8.4，Q10/Q11）。
- *
- * 正/背面并排；primary 用主强调色、secondary 浅一档、未涉及灰显 —— 配色
- * 全部走 tokens.css 的语义变量，不在组件里写死色值。中文名为主、英文小字，
- * 与肌群表格口径一致。
- */
+/** Garmin 人体肌肉图（正/背面并排，全部走设计 token 配色）。 */
 import { useMemo } from 'react'
 import type { MuscleRegion } from '../../api/training'
 
-type Shape = { x: number; y: number; w: number; h: number }
+type RectTuple = readonly [number, number, number, number]
 
-/** 各肌群在正/背面示意图上的分区（viewBox 0 0 180 400，坐标取整）。 */
-const SHAPES: Record<string, { front: Shape[]; back: Shape[] }> = {
-  SHOULDERS: {
-    front: [{ x: 40, y: 70, w: 26, h: 20 }, { x: 114, y: 70, w: 26, h: 20 }],
-    back: [{ x: 40, y: 70, w: 26, h: 20 }, { x: 114, y: 70, w: 26, h: 20 }],
-  },
-  CHEST: { front: [{ x: 66, y: 92, w: 48, h: 28 }], back: [] },
-  BICEPS: {
-    front: [{ x: 32, y: 98, w: 16, h: 32 }, { x: 132, y: 98, w: 16, h: 32 }],
-    back: [],
-  },
-  TRICEPS: {
-    front: [],
-    back: [{ x: 32, y: 98, w: 16, h: 32 }, { x: 132, y: 98, w: 16, h: 32 }],
-  },
-  FOREARM: {
-    front: [{ x: 30, y: 138, w: 14, h: 44 }, { x: 136, y: 138, w: 14, h: 44 }],
-    back: [{ x: 30, y: 138, w: 14, h: 44 }, { x: 136, y: 138, w: 14, h: 44 }],
-  },
-  ABS: { front: [{ x: 78, y: 132, w: 24, h: 52 }], back: [] },
-  OBLIQUES: {
-    front: [{ x: 62, y: 138, w: 14, h: 44 }, { x: 104, y: 138, w: 14, h: 44 }],
-    back: [],
-  },
-  HIPS: { front: [{ x: 76, y: 188, w: 28, h: 20 }], back: [] },
-  QUADS: {
-    front: [{ x: 66, y: 222, w: 22, h: 68 }, { x: 92, y: 222, w: 22, h: 68 }],
-    back: [],
-  },
-  ABDUCTORS: {
-    front: [],
-    back: [{ x: 60, y: 202, w: 16, h: 30 }, { x: 104, y: 202, w: 16, h: 30 }],
-  },
-  ADDUCTORS: {
-    front: [{ x: 82, y: 224, w: 7, h: 58 }, { x: 91, y: 224, w: 7, h: 58 }],
-    back: [],
-  },
-  HAMSTRINGS: {
-    front: [],
-    back: [{ x: 66, y: 222, w: 22, h: 68 }, { x: 92, y: 222, w: 22, h: 68 }],
-  },
-  CALVES: {
-    front: [{ x: 68, y: 302, w: 20, h: 50 }, { x: 92, y: 302, w: 20, h: 50 }],
-    back: [{ x: 68, y: 302, w: 20, h: 50 }, { x: 92, y: 302, w: 20, h: 50 }],
-  },
-  TRAPS: { front: [], back: [{ x: 70, y: 66, w: 40, h: 24 }] },
-  LATS: {
-    front: [],
-    back: [{ x: 58, y: 94, w: 26, h: 46 }, { x: 96, y: 94, w: 26, h: 46 }],
-  },
-  LOWER_BACK: { front: [], back: [{ x: 76, y: 144, w: 28, h: 40 }] },
-  GLUTES: {
-    front: [],
-    back: [{ x: 64, y: 190, w: 24, h: 30 }, { x: 92, y: 190, w: 24, h: 30 }],
-  },
+/** [front[], back[]] 矩形列表（viewBox 0 0 180 400） */
+const SHAPES: Record<string, readonly [readonly RectTuple[], readonly RectTuple[]]> = {
+  SHOULDERS: [[[40, 70, 26, 20], [114, 70, 26, 20]], [[40, 70, 26, 20], [114, 70, 26, 20]]],
+  CHEST: [[[66, 92, 48, 28]], []],
+  BICEPS: [[[32, 98, 16, 32], [132, 98, 16, 32]], []],
+  TRICEPS: [[], [[32, 98, 16, 32], [132, 98, 16, 32]]],
+  FOREARM: [[[30, 138, 14, 44], [136, 138, 14, 44]], [[30, 138, 14, 44], [136, 138, 14, 44]]],
+  ABS: [[[78, 132, 24, 52]], []],
+  OBLIQUES: [[[62, 138, 14, 44], [104, 138, 14, 44]], []],
+  HIPS: [[[76, 188, 28, 20]], []],
+  QUADS: [[[66, 222, 22, 68], [92, 222, 22, 68]], []],
+  ABDUCTORS: [[], [[60, 202, 16, 30], [104, 202, 16, 30]]],
+  ADDUCTORS: [[[82, 224, 7, 58], [91, 224, 7, 58]], []],
+  HAMSTRINGS: [[], [[66, 222, 22, 68], [92, 222, 22, 68]]],
+  CALVES: [[[68, 302, 20, 50], [92, 302, 20, 50]], [[68, 302, 20, 50], [92, 302, 20, 50]]],
+  TRAPS: [[], [[70, 66, 40, 24]]],
+  LATS: [[], [[58, 94, 26, 46], [96, 94, 26, 46]]],
+  LOWER_BACK: [[], [[76, 144, 28, 40]]],
+  GLUTES: [[], [[64, 190, 24, 30], [92, 190, 24, 30]]],
 }
 
-/** 人体轮廓：静态 JSX 提到组件外，避免每次渲染重建。 */
 const BODY_OUTLINE = (
   <g fill="var(--hs-surface-2)" stroke="var(--hs-border-strong)" strokeWidth={1.2}>
     <ellipse cx={90} cy={30} rx={17} ry={21} />
@@ -80,49 +37,33 @@ const BODY_OUTLINE = (
   </g>
 )
 
-function fillOf(level: MuscleRegion['level']): string {
-  if (level === 'primary') return 'var(--hs-accent)'
-  if (level === 'secondary') return 'var(--hs-accent-soft)'
-  return 'var(--hs-border)'
-}
+const fillOf = (level: MuscleRegion['level']) =>
+  level === 'primary' ? 'var(--hs-accent)' : level === 'secondary' ? 'var(--hs-accent-soft)' : 'var(--hs-border)'
 
-function BodyView({
-  side,
-  regions,
-}: {
-  side: 'front' | 'back'
-  regions: Map<string, MuscleRegion>
-}) {
+function BodyView({ side, regions }: { side: 'front' | 'back'; regions: Map<string, MuscleRegion> }) {
+  const idx = side === 'front' ? 0 : 1
   return (
-    <svg
-      viewBox="0 0 180 400"
-      className="w-full"
-      style={{ maxWidth: 168 }}
-      role="img"
-      aria-label={`人体肌肉图（${side === 'front' ? '正面' : '背面'}）`}
-    >
+    <svg viewBox="0 0 180 400" className="w-full" style={{ maxWidth: 168 }} role="img" aria-label={`人体肌肉图（${side === 'front' ? '正面' : '背面'}）`}>
       {BODY_OUTLINE}
       {Object.entries(SHAPES).map(([code, sides]) => {
         const region = regions.get(code)
-        const shapes = side === 'front' ? sides.front : sides.back
+        const shapes = sides[idx]
         if (!region || shapes.length === 0) return null
         return (
           <g key={code}>
-            {shapes.map((s, i) => (
+            {shapes.map(([x, y, w, h], i) => (
               <rect
                 key={i}
-                x={s.x}
-                y={s.y}
-                width={s.w}
-                height={s.h}
+                x={x}
+                y={y}
+                width={w}
+                height={h}
                 rx={6}
                 fill={fillOf(region.level)}
                 stroke={region.level === 'secondary' ? 'var(--hs-accent)' : 'none'}
                 strokeWidth={1}
               >
-                <title>{`${region.zh}（${region.en}）· ${
-                  region.level === 'primary' ? '主要' : region.level === 'secondary' ? '次要' : '未涉及'
-                }`}</title>
+                <title>{`${region.zh}（${region.en}）· ${region.level === 'primary' ? '主要' : region.level === 'secondary' ? '次要' : '未涉及'}`}</title>
               </rect>
             ))}
           </g>
@@ -135,7 +76,6 @@ function BodyView({
 export function MuscleFigure({ regions }: { regions: MuscleRegion[] }) {
   const regionMap = useMemo(() => new Map(regions.map((r) => [r.code, r])), [regions])
   const involved = regions.filter((r) => r.level !== 'none')
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap justify-center gap-8">
@@ -146,7 +86,6 @@ export function MuscleFigure({ regions }: { regions: MuscleRegion[] }) {
           </div>
         ))}
       </div>
-
       {involved.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {involved.map((r) => (

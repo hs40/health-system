@@ -33,31 +33,67 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import io
 import json
 import os
 import sys
 import time
 import zipfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import fitdecode
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from migrate_fit_assets import (  # noqa: E402
-    TARGET_ROOT,
-    load_manifest_index,
-    save_manifest_index,
-    sha256_of,
-)
-
+TARGET_ROOT = Path(__file__).resolve().parents[2] / "data" / "raw" / "garmin"
+MANIFEST_PATH = TARGET_ROOT / "asset_manifest.json"
 FIT_DIR = TARGET_ROOT / "fit"
 REPORT_DIR = TARGET_ROOT / "_pull_reports"
 ACTIVITY_META = TARGET_ROOT / "activity_meta" / "activities.json"
 
 PAGE_SIZE = 1000
 DOWNLOAD_INTERVAL_SEC = 0.5
+
+
+def sha256_of(path: Path) -> str:
+    """流式计算文件 sha256。"""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def load_manifest_index() -> dict[str, dict]:
+    if not MANIFEST_PATH.exists():
+        return {}
+    try:
+        old = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    return {e["path"]: e for e in old.get("entries", []) if "path" in e}
+
+
+def save_manifest_index(index: dict[str, dict], *, note: str = "") -> None:
+    entries = [index[k] for k in sorted(index)]
+    counts = Counter(e["path"].split("/")[0] for e in entries)
+    total_bytes = sum(e["bytes"] for e in entries)
+    payload = {
+        "schema": 1,
+        "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "target_root": str(TARGET_ROOT),
+        "policy": "append-only (REQ-DATA-001)：已存在且 sha256 相同则跳过，不同则报错不覆盖",
+        "note": note,
+        "total_files": len(entries),
+        "total_bytes": total_bytes,
+        "counts": dict(sorted(counts.items())),
+        "entries": entries,
+    }
+    MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MANIFEST_PATH.with_name(MANIFEST_PATH.name + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, MANIFEST_PATH)
 
 
 def load_local_activity_ids() -> set[str]:

@@ -1,4 +1,4 @@
-"""计划接口（REQ-PLAN-006 / D17 / D18）。"""
+"""计划接口：周计划读写/生成/解锁/确认、佳明同步与单课上传对账。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,11 @@ from app.services import plan_service, report_service
 router = APIRouter(prefix="/plan", tags=["plan"])
 
 
+def _enrich_weekly(session: Session, plan: WeeklyPlan) -> WeeklyPlan:
+    plan.cards = report_service.build_week_cards(session, get_settings(), plan)
+    return plan_service.attach_plan_meta(session, plan)
+
+
 @router.get("/weekly/current", response_model=WeeklyPlan)
 def get_current_weekly(session: Session = Depends(get_session)) -> WeeklyPlan:
     row = session.exec(
@@ -32,9 +37,7 @@ def get_current_weekly(session: Session = Depends(get_session)) -> WeeklyPlan:
     ).first()
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, "当前周计划不存在")
-    plan = WeeklyPlan(**row.payload)
-    plan.cards = report_service.build_week_cards(session, get_settings(), plan)
-    return plan_service.attach_plan_meta(session, plan)
+    return _enrich_weekly(session, WeeklyPlan(**row.payload))
 
 
 @router.get("/weekly/{week_start}", response_model=WeeklyPlan)
@@ -51,8 +54,7 @@ def get_weekly(
     )
     if plan is None:
         raise AppError(ErrorCode.NOT_FOUND, f"周计划不存在: {week_start}")
-    plan.cards = report_service.build_week_cards(session, get_settings(), plan)
-    return plan_service.attach_plan_meta(session, plan)
+    return _enrich_weekly(session, plan)
 
 
 @router.put("/weekly/{week_start}", response_model=WeeklyPlan)
@@ -63,6 +65,7 @@ def put_weekly(
     session: Session = Depends(get_session),
 ) -> WeeklyPlan:
     """用户编辑周计划（含夜班标记与单日休息切换）。"""
+    _ = idempotency_key
     plan.week_start = week_start
     return plan_service.save_weekly_plan(session, plan, "draft")
 
@@ -73,7 +76,7 @@ def generate_weekly(
     req: WeeklyPlanGenerateRequest = Body(default_factory=WeeklyPlanGenerateRequest),
     session: Session = Depends(get_session),
 ) -> WeeklyPlan:
-    """生成周计划草稿（D18：须先声明夜班日或本周无夜班）。"""
+    """生成周计划草稿（须先声明夜班日或本周无夜班）。"""
     return plan_service.generate_weekly_plan(
         session,
         week_start,
@@ -84,27 +87,20 @@ def generate_weekly(
 
 
 @router.post("/weekly/{week_start}/unlock", response_model=WeeklyPlan)
-def unlock_weekly(
-    week_start: date,
-    session: Session = Depends(get_session),
-) -> WeeklyPlan:
-    """将已确认的周计划解锁回草稿编辑态（保留原 confirmed 版本供每日计划读取）。"""
+def unlock_weekly(week_start: date, session: Session = Depends(get_session)) -> WeeklyPlan:
+    """将已确认的周计划解锁回草稿编辑态。"""
     return plan_service.unlock_weekly_plan(session, week_start, get_settings())
 
 
 @router.post("/weekly/{week_start}/confirm", response_model=WeeklyPlan)
-def confirm_weekly(
-    week_start: date,
-    session: Session = Depends(get_session),
-) -> WeeklyPlan:
+def confirm_weekly(week_start: date, session: Session = Depends(get_session)) -> WeeklyPlan:
     """用户确认最终版（draft → confirmed）并立即传导刷新今日训练计划。"""
     return plan_service.confirm_weekly_plan(session, week_start, get_settings())
 
 
 @router.post("/weekly/{week_start}/sync-garmin", response_model=WeeklySyncGarminResponse)
 def sync_weekly_garmin(
-    week_start: date,
-    session: Session = Depends(get_session),
+    week_start: date, session: Session = Depends(get_session)
 ) -> WeeklySyncGarminResponse:
     """将本周课表一键同步进佳明课程库（仅入库、不排期、不删旧课程）。"""
     return plan_service.sync_weekly_plan_to_garmin(session, week_start, get_settings())
@@ -116,14 +112,11 @@ def upload_session(
     schedule: bool = False,
     session: Session = Depends(get_session),
 ) -> UploadResult:
-    """上传课程到 Garmin 课程库（默认不排期，``schedule=true`` 才排期）+ 幂等/未知处理（TA.11）。"""
+    """上传课程到 Garmin 课程库（默认不排期，``schedule=true`` 才排期）。"""
     return plan_service.upload_session(session, session_id, get_settings(), schedule=schedule)
 
 
 @router.post("/session/{session_id}/reconcile", response_model=UploadResult)
-def reconcile_session(
-    session_id: str,
-    session: Session = Depends(get_session),
-) -> UploadResult:
-    """对 unknown 任务回读 Garmin 真实状态（REQ-TASK-004）。"""
+def reconcile_session(session_id: str, session: Session = Depends(get_session)) -> UploadResult:
+    """对 unknown 任务回读 Garmin 真实状态。"""
     return plan_service.reconcile_unknown(session, session_id, get_settings())

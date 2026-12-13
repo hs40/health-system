@@ -1,4 +1,4 @@
-/** ECharts 统一封装：主题化配色 + 点击数据点回调（需求：交互查看数据点）。 */
+/** ECharts 统一封装与 option 工厂：主题化配色 + 公共坐标轴/图例配置 + 点击数据点回调。 */
 import { useMemo } from 'react'
 import ReactEChartsCore from 'echarts-for-react/lib/core'
 import type { EChartsOption } from 'echarts'
@@ -20,6 +20,14 @@ export const CHART_COLORS = {
   sleep: '#2563eb',
 }
 
+/** 把 #rgb / #rrggbb 转成带透明度的 rgba */
+export function withAlpha(hex: string, a: number): string {
+  const h = hex.replace('#', '')
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+  const n = Number.parseInt(full, 16)
+  return Number.isFinite(n) ? `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})` : `rgba(31,94,255,${a})`
+}
+
 const BASE: EChartsOption = {
   textStyle: {
     fontFamily: "system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
@@ -28,10 +36,50 @@ const BASE: EChartsOption = {
   grid: { left: 8, right: 12, top: 28, bottom: 8, containLabel: true },
 }
 
+export function categoryXAxis(data: (string | number)[], extra?: Record<string, unknown>) {
+  return {
+    type: 'category' as const,
+    data,
+    axisLine: { lineStyle: { color: CHART_COLORS.grid } },
+    axisLabel: { fontSize: 10, color: CHART_COLORS.ink3 },
+    axisTick: { show: false },
+    ...extra,
+  }
+}
+
+export function valueYAxis(name?: string, extra?: Record<string, unknown>) {
+  return {
+    type: 'value' as const,
+    ...(name ? { name } : {}),
+    nameTextStyle: { fontSize: 10, color: CHART_COLORS.ink3 },
+    splitLine: { lineStyle: { color: CHART_COLORS.grid } },
+    axisLabel: { fontSize: 10, color: CHART_COLORS.ink3 },
+    ...extra,
+  }
+}
+
+export function topLegend(extra?: Record<string, unknown>) {
+  return {
+    top: 0,
+    left: 'center',
+    itemWidth: 10,
+    itemHeight: 10,
+    textStyle: { fontSize: 11, color: CHART_COLORS.ink3 },
+    ...extra,
+  }
+}
+
+/** 构造带默认 tooltip / grid 的 EChartsOption，减少各图表重复样板。 */
+export function baseChartOption(option: EChartsOption): EChartsOption {
+  return {
+    tooltip: { trigger: 'axis' },
+    ...option,
+    grid: { ...BASE.grid, ...(option.grid ?? {}) },
+  }
+}
+
 export interface ChartPoint {
-  /** x 轴类目（日期） */
   date: string
-  /** 系列名 */
   series: string
   value: number
 }
@@ -88,12 +136,11 @@ export function Chart({
           ? {
               click: (params: { componentType?: string; seriesName?: string; name?: string; value?: unknown }) => {
                 if (params.componentType !== 'series') return
-                const raw = Array.isArray(params.value)
-                  ? params.value[params.value.length - 1]
-                  : params.value
+                const raw = Array.isArray(params.value) ? params.value[params.value.length - 1] : params.value
                 const v = typeof raw === 'number' ? raw : Number(raw)
-                if (!Number.isFinite(v)) return
-                onPointClick({ date: String(params.name ?? ''), series: String(params.seriesName ?? ''), value: v })
+                if (Number.isFinite(v)) {
+                  onPointClick({ date: String(params.name ?? ''), series: String(params.seriesName ?? ''), value: v })
+                }
               },
             }
           : undefined

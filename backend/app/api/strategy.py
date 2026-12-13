@@ -1,4 +1,4 @@
-"""策略版本接口（阶段③ T3.1~T3.8；Plan §4.3.1）。"""
+"""策略版本接口：版本列表、详情、优化、校验、恢复、对比与事件。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from app.config import Settings, get_settings
 from app.db.session import get_session
+from app.domain.strategy_diff import diff_versions
 from app.errors import AppError
 from app.schemas.api import (
     StrategyEventListResponse,
@@ -20,6 +21,7 @@ from app.schemas.api import (
 from app.schemas.domain import StrategyDiff, StrategyEvent, StrategyVersion
 from app.schemas.enums import ErrorCode, StrategyChangeType, StrategyStatus
 from app.services import strategy_service
+from app.services.recovery_service import optimize_allowed
 from app.storage.strategy_store import StrategyVersionStore
 
 router = APIRouter(prefix="/strategy", tags=["strategy"])
@@ -50,6 +52,14 @@ def _to_domain(row) -> StrategyVersion:  # noqa: ANN001
     )
 
 
+def _to_response(row) -> StrategyResponse:  # noqa: ANN001
+    return StrategyResponse(**_to_domain(row).model_dump())
+
+
+def _created_day(row) -> dt.date:  # noqa: ANN001
+    return row.created_at.date() if isinstance(row.created_at, dt.datetime) else row.created_at
+
+
 @router.get("/current", response_model=StrategyResponse)
 def current(
     type: str = Query(default="season"),  # noqa: A002
@@ -57,10 +67,11 @@ def current(
     settings: Settings = Depends(get_settings),
 ) -> StrategyResponse:
     """当前有效策略（无则初始化）。"""
+    _ = type
     row = strategy_service.current(session, settings)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, "无有效策略版本")
-    return StrategyResponse(**_to_domain(row).model_dump())
+    return _to_response(row)
 
 
 @router.get("/versions", response_model=StrategyListResponse)
@@ -68,16 +79,13 @@ def list_versions(
     type: str = Query(default="season"),  # noqa: A002
     status: str | None = Query(default=None),
     change_type: str | None = Query(default=None),
-    # 历史策略筛选（§9.7）：时间 / 变化类型 / 调整原因 / 实际效果
     start: dt.date | None = Query(default=None),
     end: dt.date | None = Query(default=None),
     reason_contains: str | None = Query(default=None),
     effect_contains: str | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> StrategyListResponse:
-    store = StrategyVersionStore(session)
-    rows = store.list_versions(strategy_type=type, status=status)
-
+    rows = StrategyVersionStore(session).list_versions(strategy_type=type, status=status)
     if change_type:
         rows = [r for r in rows if r.change_type == change_type]
     if start is not None:
@@ -88,8 +96,7 @@ def list_versions(
         rows = [r for r in rows if reason_contains in (r.change_reason or "")]
     if effect_contains:
         rows = [
-            r
-            for r in rows
+            r for r in rows
             if effect_contains in (r.actual_effect or "")
             or effect_contains in (r.expected_effect or "")
         ]
@@ -98,11 +105,10 @@ def list_versions(
 
 @router.get("/versions/{version_id}", response_model=StrategyResponse)
 def get_version(version_id: str, session: Session = Depends(get_session)) -> StrategyResponse:
-    store = StrategyVersionStore(session)
-    row = store.get_version(version_id)
+    row = StrategyVersionStore(session).get_version(version_id)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {version_id}")
-    return StrategyResponse(**_to_domain(row).model_dump())
+    return _to_response(row)
 
 
 @router.post("/optimize", response_model=StrategyResponse)
@@ -112,7 +118,7 @@ def optimize(
     settings: Settings = Depends(get_settings),
 ) -> StrategyResponse:
     """AI 优化生成候选（校验后置 verified / 未通过置 invalid）。"""
-    allowed, why = _optimize_allowed(session, settings)
+    allowed, why = optimize_allowed(session, settings)
     if not allowed:
         raise AppError(ErrorCode.STRATEGY_OPTIMIZE_PAUSED, why)
     res = strategy_service.optimize(
@@ -123,9 +129,7 @@ def optimize(
         evidence_summary=payload.evidence_summary,
         expected_effect=payload.expected_effect,
     )
-    store = StrategyVersionStore(session)
-    row = store.get_version(res.version_id)
-    return StrategyResponse(**_to_domain(row).model_dump())
+    return _to_response(StrategyVersionStore(session).get_version(res.version_id))
 
 
 @router.post("/{version_id}/validate", response_model=StrategyResponse)
@@ -135,8 +139,7 @@ def validate(
     settings: Settings = Depends(get_settings),
 ) -> StrategyResponse:
     """对指定候选执行完整运行校验（重新校验）。"""
-    row = strategy_service.validate_version(session, settings, version_id)
-    return StrategyResponse(**_to_domain(row).model_dump())
+    return _to_response(strategy_service.validate_version(session, settings, version_id))
 
 
 @router.post("/{version_id}/restore", response_model=StrategyResponse)
@@ -146,32 +149,25 @@ def restore(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ):
-    """手动恢复历史策略（§9.1~9.5）：产生新版本，不删后续版本、不重算旧报告。"""
-    row = strategy_service.restore_version(
-        session, settings, version_id, reason=payload.reason
-    )
-    return StrategyResponse(**_to_domain(row).model_dump())
+    """手动恢复历史策略（产生新版本，不删后续版本、不重算旧报告）。"""
+    row = strategy_service.restore_version(session, settings, version_id, reason=payload.reason)
+    return _to_response(row)
 
 
 @router.get("/diff", response_model=StrategyDiff)
 def diff(
-    from_id: str = Query(...),  # noqa: B008  — FastAPI 依赖参数
+    from_id: str = Query(...),  # noqa: B008
     to_id: str = Query(...),  # noqa: B008
     session: Session = Depends(get_session),
 ) -> StrategyDiff:
-    """两个版本的三层差异比较（§9.6）：摘要 / 关键差异 / 完整差异。"""
-    from app.domain.strategy_diff import diff_versions
-
+    """两个版本的三层差异比较：摘要 / 关键差异 / 完整差异。"""
     store = StrategyVersionStore(session)
-    a = store.get_version(from_id)
-    b = store.get_version(to_id)
+    a, b = store.get_version(from_id), store.get_version(to_id)
     if a is None or b is None:
-        missing = from_id if a is None else to_id
-        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {missing}")
+        raise AppError(ErrorCode.NOT_FOUND, f"策略版本不存在: {from_id if a is None else to_id}")
     return StrategyDiff(
         **diff_versions(
-            _to_domain(a).model_dump(mode="json"),
-            _to_domain(b).model_dump(mode="json"),
+            _to_domain(a).model_dump(mode="json"), _to_domain(b).model_dump(mode="json")
         )
     )
 
@@ -181,8 +177,7 @@ def list_events(
     type: str | None = Query(default=None),  # noqa: A002
     session: Session = Depends(get_session),
 ) -> StrategyEventListResponse:
-    store = StrategyVersionStore(session)
-    rows = store.list_events(event_type=type)
+    rows = StrategyVersionStore(session).list_events(event_type=type)
     events = [
         StrategyEvent(
             event_id=r.event_id,
@@ -203,14 +198,3 @@ def list_events(
         for r in rows
     ]
     return StrategyEventListResponse(events=events)
-
-
-def _created_day(row) -> dt.date:  # noqa: ANN001
-    """版本创建日（用于 §9.7 时间筛选）。"""
-    return row.created_at.date() if isinstance(row.created_at, dt.datetime) else row.created_at
-
-
-def _optimize_allowed(session: Session, settings: Settings) -> tuple[bool, str]:
-    from app.services.recovery_service import optimize_allowed
-
-    return optimize_allowed(session, settings)

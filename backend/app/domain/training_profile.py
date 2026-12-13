@@ -1,12 +1,4 @@
-"""个人运动画像与 5 大训练目标优先级（纯数据与纯函数，无 IO）。
-
-严格按用户确认的优先级排序：
-1. ``cardio``          提高心肺功能（最高优先级，年均 0.35）
-2. ``fatLossMuscle``   减脂增肌（年均 0.25）
-3. ``flexibility``     提高柔韧度（年均 0.18，全年恒定）
-4. ``muscleEndurance`` 提高肌肉耐力（年均 0.12）
-5. ``maxStrength``     提高最大力量（年均 0.10）
-"""
+"""个人运动画像与 5 大训练目标优先级（纯数据与纯函数，无 IO）。"""
 
 from __future__ import annotations
 
@@ -22,7 +14,6 @@ DEFAULT_GOAL_PRIORITIES: tuple[str, ...] = (
     "muscleEndurance",
     "maxStrength",
 )
-
 GOAL_LABELS: dict[str, str] = {
     "cardio": "提升心肺功能",
     "fatLossMuscle": "减脂增肌",
@@ -30,7 +21,6 @@ GOAL_LABELS: dict[str, str] = {
     "muscleEndurance": "提高肌肉耐力",
     "maxStrength": "提高最大力量",
 }
-
 DEFAULT_GOAL_WEIGHTS: dict[str, float] = {
     "cardio": 0.35,
     "fatLossMuscle": 0.25,
@@ -41,17 +31,13 @@ DEFAULT_GOAL_WEIGHTS: dict[str, float] = {
 
 
 class EquipmentTier(StrEnum):
-    """三阶力量器材阶梯。"""
-
-    TIER1_HOME = "tier1_home"            # 居家单杠 + 自重 + 矮凳 + 成对 2.5-9.5 kg 可调哑铃
-    TIER2_HOME_PLUS = "tier2_home_plus"  # 升级居家：重哑铃/壶铃/助力弹力带/可调凳
-    TIER3_GYM = "tier3_gym"              # 商业健身房：深蹲架 + 标准奥杆
+    TIER1_HOME = "tier1_home"
+    TIER2_HOME_PLUS = "tier2_home_plus"
+    TIER3_GYM = "tier3_gym"
 
 
 @dataclass(frozen=True, slots=True)
 class TrainingProfile:
-    """个人运动画像与器材/时间/心率约束。"""
-
     age: int = 40
     sex: str = "male"
     max_hr: int = hr_mod.MAX_HR
@@ -74,7 +60,7 @@ class TrainingProfile:
 
 
 def effective_lthr_bpm(profile: TrainingProfile | None = None) -> int:
-    """返回生效乳酸阈心率：已实测校准优先，否则冷启动取 ``HR_rest + 0.88 * HRR``。"""
+    """生效乳酸阈心率：实测校准优先，否则冷启动 ``HR_rest + 0.88 * HRR``。"""
     prof = profile or TrainingProfile()
     if prof.lthr_bpm is not None and prof.lthr_bpm > prof.rest_hr + 10:
         return int(prof.lthr_bpm)
@@ -82,19 +68,14 @@ def effective_lthr_bpm(profile: TrainingProfile | None = None) -> int:
 
 
 def hr_zones_for(profile: TrainingProfile) -> tuple[hr_mod.ZoneBand, ...]:
-    """按画像心率参数生成 Karvonen 五区（整数 bpm，连续不重叠）。"""
     return hr_mod.build_zones(profile.max_hr, profile.rest_hr)
 
 
 def zone_bounds(
     zone_name: str | None, profile: TrainingProfile | None = None
 ) -> tuple[int, int] | None:
-    """取指定区间（Z1–Z5）的 ``(low_bpm, high_bpm)``。"""
     if not zone_name:
         return None
-    z_upper = zone_name.strip().upper()
-    prof = profile or TrainingProfile()
-    for z in hr_zones_for(prof):
-        if z.name == z_upper:
-            return z.low_bpm, z.high_bpm
-    return None
+    target = zone_name.strip().upper()
+    zones = hr_zones_for(profile or TrainingProfile())
+    return next(((z.low_bpm, z.high_bpm) for z in zones if z.name == target), None)

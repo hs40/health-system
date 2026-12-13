@@ -1,40 +1,14 @@
-"""P7：同步校验 CLI（Garmin / 本地 raw / 本地 DB / Tredict 四方一致性巡检）。
+"""同步校验 CLI（Garmin 云端 / 本地 raw / 本地 DB 一致性巡检）。
 
-与三个旧 ``--verify`` 的分工（Q6=A）
------------------------------------
-| 脚本 | 回答的问题 | 何时跑 |
-|---|---|---|
-| ``parse_fit.py --verify`` | 这次解析写对了吗 | 回填后立刻 |
-| ``backfill_garmin_activity.py --verify`` | 这次回填写对了吗 | 回填后立刻 |
-| ``backfill_tredict_activity.py --verify`` | 这次回填+匹配写对了吗 | 回填后立刻 |
-| **``verify_sync.py``** | **现在整体还对不对** | 随时 / cron |
-
-前三个是「写入自检」，生命周期跟着回填走；本脚本是「长期巡检」，可反复执行。
-两者共用 ``app/domain/verify.py`` 的比较逻辑（V=B），避免口径漂移。
-
-校验范围（Q2=B）
-----------------
-| 实体 | 条数 | 校验内容 |
-|---|---:|---|
-| ``garmin_activity`` | 301 | payload 哈希 + laps/sets/zones 数量对归档 |
-| ``garmin_activity_record`` | 301（活动级） | 542,977 逐秒行全量比对（Q3=A） |
-| ``tredict_activity`` | 298 | 哈希 + local_date + 匹配指向 |
-| ``standard_daily`` | 472 | 472 天全量重算逐字段比（H1=A） |
-
-默认**离线**（Q1=B）；``--online`` 额外拉两边活动清单比 id 与字段值，
-并补上「本地健康 raw ↔ Tredict 云端健康」的键集合比对（原盲区，见 ``verify_online_health``）。
-
-输出（R=A / E=A+C）
--------------------
-- ``data/audit/verify-<YYYYMMDD-HHMM>.json`` —— **只列问题**，正常时几 KB
-- ``audit_event`` 一条汇总（category=dataSource）
-- 退出码：``mismatch`` / ``missing_*`` → 1；``ambiguous`` 只警告（Q5=A）；
-  ``--online`` 发现差异（仅本地 / 仅云端 / 字段不符）同样 → 1
+与 ``app/domain/verify.py`` 共用只读比较逻辑。
+默认离线校验 ``standard_daily`` 与逐秒归档；``--online`` 额外比对 Garmin 云端活动清单。
+输出 ``data/audit/verify-<YYYYMMDD-HHMM>.json`` 与 ``audit_event`` 汇总；
+退出码：``mismatch`` / ``missing_*`` 或在线差异返回 1（可修复返回 3），``ambiguous`` 仅警告。
 
 用法：
     python scripts/verify_sync.py                  # 离线全量
     python scripts/verify_sync.py --online         # 加在线清单比对
-    python scripts/verify_sync.py --fast           # 跳过 542,977 行逐秒比对
+    python scripts/verify_sync.py --fast           # 跳过逐秒比对
     python scripts/verify_sync.py --no-write       # 只看结果，不写 ledger/报告
 """
 

@@ -1,9 +1,4 @@
-"""审计层（TA.13 / REQ-AUDIT-001）：六类事件双写（DB + JSONL）。
-
-双写理由：
-- DB 便于运维台查询/筛选；
-- JSONL 便于离线归档与人工核查，且不随数据库损坏而丢失。
-"""
+"""审计层：审计事件双写（DB + JSONL）。"""
 
 from __future__ import annotations
 
@@ -16,6 +11,7 @@ from sqlmodel import Session
 
 from app.db.models import AuditEventRow
 from app.schemas.enums import AuditCategory
+from app.storage._common import save_row
 
 
 def _jsonl_path(audit_dir: Path, day: dt.date) -> Path:
@@ -35,12 +31,11 @@ def record(
     now = at or dt.datetime.now()
     event_id = uuid.uuid4().hex
     payload = detail or {}
-
-    session.add(
-        AuditEventRow(id=event_id, at=now, category=category.value, ref=ref, detail=payload)
+    save_row(
+        session,
+        AuditEventRow(id=event_id, at=now, category=category.value, ref=ref, detail=payload),
+        refresh=False,
     )
-    session.commit()
-
     if audit_dir is not None:
         p = _jsonl_path(audit_dir, now.date())
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -56,5 +51,4 @@ def record(
         )
         with p.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
-
     return event_id

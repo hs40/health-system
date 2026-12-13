@@ -1,8 +1,4 @@
-"""运动训练页面接口（三期 §7/§8）。
-
-只做参数校验与编排；业务逻辑在 ``services.training_service``，纯计算在
-``domain``，raw 读取在 ``storage``。raw 是唯一事实源，本层不触碰 DB。
-"""
+"""运动训练页面接口（只读 raw 事实源，不触碰 DB）。"""
 
 from __future__ import annotations
 
@@ -37,8 +33,7 @@ def get_calendar(
     """月历（§7.2）：``ym=YYYY-MM``，``type`` 省略或 ``all`` 表示全部运动类型。"""
     if not _YM.match(ym):
         raise AppError(ErrorCode.VALIDATION, "ym 必须是 YYYY-MM 且月份为 01-12")
-    type_filter = None if type_ == "all" else type_
-    return calendar_month(_raw_root(settings), ym, type_filter)
+    return calendar_month(_raw_root(settings), ym, None if type_ == "all" else type_)
 
 
 @router.get("/detail", response_model=DetailResponse)

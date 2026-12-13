@@ -1,18 +1,7 @@
 """训练负荷域 —— 对外统一入口。
 
-分层（需求 4.1，不得混淆）：
-
-    Garmin 活动 payload
-        ↓  sports.compute()        原始负荷（量纲随类型不同，不跨类型相加）
-    RawLoad
-        ↓  standardize.standardize()  标准化 0–100（参考负荷比值法）
-    StandardScore
-        ↓  aggregate.aggregate()      类型日累计 → 每日总负荷
-    DailyLoad
-        ↓  acwr.acwr_series()          EWMA τ=7/28
-    AcwrState
-
-调用方**只需要** ``compute_day()`` 与 ``acwr_for()``，不应自行拼装中间步骤。
+分层：``sports.compute()`` (RawLoad) → ``standardize.standardize()`` (StandardScore)
+→ ``aggregate.aggregate()`` (DailyLoad) → ``acwr.acwr_series()`` (EWMA τ=7/42, AcwrState)。
 """
 
 from __future__ import annotations
@@ -39,7 +28,6 @@ from app.domain.load.types import (
     StandardScore,
 )
 
-# 运动分类表（沿用 2026-10-19 用户决策）
 SPORT_TIERS: dict[str, str] = {
     "running": TIER_COUNTED,
     "strength_training": TIER_COUNTED,
@@ -52,8 +40,6 @@ SPORT_TIERS: dict[str, str] = {
     "breathwork": TIER_EXCLUDED,
 }
 DEFAULT_TIER = TIER_RECORD_ONLY
-
-# v3（2026-12-06 v4.0）：有氧 HRSS（逐秒 TRIMP -> 60min@LTHR=100）+ 力量 IWVL v3
 METHOD_MIXED = "mixed_hrss_iwvl_v3"
 
 
@@ -75,14 +61,10 @@ def compute_day(
     sex: str = "male",
     e1rm_map: dict[str, float] | None = None,
 ) -> DailyLoad:
-    """计算某日负荷（v4.0）：逐活动算 HRSS / IWVL v3 → 标准化 → 聚合与动力学指标。"""
+    """计算某日负荷：逐活动算 HRSS / IWVL v3 → 标准化 → 聚合与动力学指标。"""
     scores: list[StandardScore] = []
-    hrss_sum = 0.0
-    has_hrss = False
-    iwvl_sum = 0.0
-    has_iwvl = False
-    srpe_sum = 0.0
-    has_srpe = False
+    hrss_sum = iwvl_sum = srpe_sum = 0.0
+    has_hrss = has_iwvl = has_srpe = False
     hard_sets: dict[str, float] = {}
     ef_vals: list[float] = []
     dec_vals: list[float] = []
@@ -132,21 +114,20 @@ def compute_day(
                 avg_ri = float(raw.inputs.get("avg_ri") or 0.70)
                 sets_counted = int(raw.inputs.get("counted_sets") or 0)
                 dur_min = float(act.get("duration") or 0.0) / 60.0
-                _, _, srpe_est = std_mod.estimate_strength_srpe(avg_ri, sets_counted, dur_min)
-                srpe_sum += srpe_est
+                srpe_sum += std_mod.estimate_strength_srpe(avg_ri, sets_counted, dur_min)[2]
                 has_srpe = True
                 for m, cnt in (raw.inputs.get("effective_hard_sets") or {}).items():
                     hard_sets[m] = round(hard_sets.get(m, 0.0) + float(cnt), 1)
 
-        if type_key == "running" and recs:
-            dyn = analyze_running_dynamics(
+        if type_key == "running" and recs and (
+            dyn := analyze_running_dynamics(
                 recs, sport=type_key, body_weight_kg=body_weight_kg, sex=sex
             )
-            if dyn:
-                if dyn.get("ef") is not None:
-                    ef_vals.append(float(dyn["ef"]))
-                if dyn.get("decoupling_pct") is not None:
-                    dec_vals.append(float(dyn["decoupling_pct"]))
+        ):
+            if dyn.get("ef") is not None:
+                ef_vals.append(float(dyn["ef"]))
+            if dyn.get("decoupling_pct") is not None:
+                dec_vals.append(float(dyn["decoupling_pct"]))
 
     return agg_mod.aggregate(
         scores,
@@ -170,9 +151,7 @@ def acwr_for(
 
 
 def acwr_range(
-    daily_totals: dict[dt.date, float],
-    start: dt.date,
-    end: dt.date,
+    daily_totals: dict[dt.date, float], start: dt.date, end: dt.date
 ) -> dict[dt.date, AcwrState]:
     return acwr_mod.acwr_series(daily_totals, start, end)
 
