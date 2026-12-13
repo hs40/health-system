@@ -2,6 +2,30 @@
 
 from __future__ import annotations
 
-from sse.version import CORE_SPEC_VERSION, __version__
+from sse import (
+    acwr,
+    arbitration,
+    baseline,
+    environment,
+    load,
+    metabolic,
+    periodization,
+    readiness,
+    schemas,
+)
+from sse.version import CORE_SPEC_VERSION, SPECIALIZED_PLUGIN_COMPAT, __version__
 
-__all__ = ["CORE_SPEC_VERSION", "__version__"]
+__all__ = [
+    "CORE_SPEC_VERSION",
+    "SPECIALIZED_PLUGIN_COMPAT",
+    "__version__",
+    "acwr",
+    "arbitration",
+    "baseline",
+    "environment",
+    "load",
+    "metabolic",
+    "periodization",
+    "readiness",
+    "schemas",
+]
