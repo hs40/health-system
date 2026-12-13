@@ -1,0 +1,763 @@
+{
+  "version": "3.1.0",
+  "count": 84,
+  "exercises": [
+    {
+      "exercise_id": "triceps_extension",
+      "name_en": "Triceps Extension",
+      "name_zh": "俯身自重三头臂屈伸",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_triceps_extension",
+      "name_en": "Short-Lever Triceps Extension",
+      "name_zh": "短杠杆三头臂屈伸",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_inverted_curl",
+      "name_en": "Short-Lever Inverted Curl",
+      "name_zh": "短杠杆反握倒立弯举",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "long_lever_inverted_curl",
+      "name_en": "Long-Lever Inverted Curl",
+      "name_zh": "长杠杆反握倒立弯举",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "biceps_chin_up",
+      "name_en": "Biceps Chin-Up",
+      "name_zh": "肱二头肌反手引体",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "narrow_triceps_push_up",
+      "name_en": "Narrow Triceps Push-Up",
+      "name_zh": "窄距三头俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "diamond_triceps_push_up",
+      "name_en": "Diamond Triceps Push-Up",
+      "name_zh": "钻石三头俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_triceps_push_up",
+      "name_en": "Short-Lever Triceps Push-Up",
+      "name_zh": "短杠杆三头俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "three_point_bench_dip",
+      "name_en": "Three-Point Bench Dip",
+      "name_zh": "三点支撑凳上臂屈伸",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "wall_anterior_neck_isohold",
+      "name_en": "Wall Anterior Neck Isohold",
+      "name_zh": "靠墙前颈静力抗阻",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "wall_posterior_neck_isohold",
+      "name_en": "Wall Posterior Neck Isohold",
+      "name_zh": "靠墙后颈静力抗阻",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "manual_neck_isohold",
+      "name_en": "Manual Neck Isohold",
+      "name_zh": "四向徒手阻力颈部等长",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "push_back",
+      "name_en": "Push-Back",
+      "name_zh": "推背肩推（折刀推）",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "feet_elevated_pike_push_up",
+      "name_en": "Feet-Elevated Pike Push-Up",
+      "name_zh": "垫脚派克俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "three_point_pike_push_up",
+      "name_en": "Three-Point Pike Push-Up",
+      "name_zh": "三点派克俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "towel_rear_deltoid_raise",
+      "name_en": "Towel Rear Deltoid Raise",
+      "name_zh": "毛巾三角肌后束拉举",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "ytwl",
+      "name_en": "YTWL",
+      "name_zh": "俯身肩胛 YTWL",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "wall_handstand_push_up",
+      "name_en": "Wall Handstand Push-Up",
+      "name_zh": "靠墙倒立撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "push_up",
+      "name_en": "Push-Up",
+      "name_zh": "标准俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_push_up",
+      "name_en": "Short-Lever Push-Up",
+      "name_zh": "短杠杆俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "wide_width_push_up",
+      "name_en": "Wide-Width Push-Up",
+      "name_zh": "宽距俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "elevated_push_up",
+      "name_en": "Elevated Push-Up",
+      "name_zh": "深度俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_elevated_push_up",
+      "name_en": "Short-Lever Elevated Push-Up",
+      "name_zh": "短杠杆深度俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "torso_elevated_push_up",
+      "name_en": "Torso-Elevated Push-Up",
+      "name_zh": "上斜俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "feet_elevated_push_up",
+      "name_en": "垫脚俯卧撑 / Feet-Elevated Push-Up",
+      "name_zh": "下斜",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "side_to_side_push_up",
+      "name_en": "Side-to-Side Push-Up",
+      "name_zh": "侧移俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_side_to_side_push_up",
+      "name_en": "Sliding Side-to-Side Push-Up",
+      "name_zh": "滑动侧移俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "one_arm_push_up",
+      "name_en": "One-Arm Push-Up",
+      "name_zh": "单臂俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "self_assisted_one_arm_push_up",
+      "name_en": "Self-Assisted One-Arm Push-Up",
+      "name_zh": "自助单臂俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "clapping_push_up",
+      "name_en": "Clapping Push-Up",
+      "name_zh": "拍掌俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "knee_clapping_push_up",
+      "name_en": "Knee Clapping Push-Up",
+      "name_zh": "跪姿拍掌俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "whole_body_clapping_push_up",
+      "name_en": "Whole-Body Clapping Push-Up",
+      "name_zh": "全身腾空拍掌俯卧撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "chest_dip",
+      "name_en": "Chest Dip",
+      "name_zh": "双杠胸肌臂屈伸",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_fly",
+      "name_en": "Sliding Fly",
+      "name_zh": "滑动飞鸟",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_sliding_fly",
+      "name_en": "Short-Lever Sliding Fly",
+      "name_zh": "短杠杆滑动飞鸟",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "crunch",
+      "name_en": "Crunch",
+      "name_zh": "卷腹",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "reverse_crunch",
+      "name_en": "Reverse Crunch",
+      "name_zh": "反向卷腹",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "side_crunch",
+      "name_en": "Side Crunch",
+      "name_zh": "侧卷腹",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "superman",
+      "name_en": "Superman",
+      "name_zh": "超人式",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "bicycle",
+      "name_en": "Bicycle",
+      "name_zh": "空中自行车",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "seated_knee_up",
+      "name_en": "Seated Knee-Up",
+      "name_zh": "坐姿收膝",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "l_sit",
+      "name_en": "L-Sit",
+      "name_zh": "L-Sit 直角支撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "bent_knee_single_leg_lowering_w_ext",
+      "name_en": "Bent-Knee Single-Leg Lowering w/ Ext.",
+      "name_zh": "屈膝单腿交替下放伸展",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "dead_bug",
+      "name_en": "Dead Bug",
+      "name_zh": "死虫式",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "double_leg_lowering_w_bent_knees",
+      "name_en": "Double-Leg Lowering w/ Bent Knees",
+      "name_zh": "屈膝双腿下放",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "lying_straight_leg_raise",
+      "name_en": "Lying Straight-Leg Raise",
+      "name_zh": "仰卧直腿举腿",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "dragon_flag",
+      "name_en": "Dragon Flag",
+      "name_zh": "龙旗",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "bent_leg_sit_up",
+      "name_en": "Bent-Leg Sit-Up",
+      "name_zh": "屈腿仰卧起坐",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "straight_leg_sit_up",
+      "name_en": "Straight-Leg Sit-Up",
+      "name_zh": "直腿仰卧起坐",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "twisting_sit_up",
+      "name_en": "Twisting Sit-Up",
+      "name_zh": "转体仰卧起坐",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "front_plank",
+      "name_en": "Front Plank",
+      "name_zh": "前平板支撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_front_plank",
+      "name_en": "Short-Lever Front Plank",
+      "name_zh": "短杠杆前平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "feet_elevated_front_plank",
+      "name_en": "Feet-Elevated Front Plank",
+      "name_zh": "垫脚前平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "rotating_three_point_plank",
+      "name_en": "Rotating Three-Point Plank",
+      "name_zh": "旋转三点平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "rotating_two_point_plank",
+      "name_en": "Rotating Two-Point Plank",
+      "name_zh": "旋转两点平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "partner_assisted_oblique_raise",
+      "name_en": "Partner-Assisted Oblique Raise",
+      "name_zh": "搭档辅助侧腹举",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "rkc_plank",
+      "name_en": "RKC Plank",
+      "name_zh": "RKC 强力平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "side_plank",
+      "name_en": "Side Plank",
+      "name_zh": "侧平板支撑",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "short_lever_side_plank",
+      "name_en": "Short-Lever Side Plank",
+      "name_zh": "短杠杆侧平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "feet_elevated_side_plank",
+      "name_en": "Feet-Elevated Side Plank",
+      "name_zh": "垫脚侧平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "hanging_leg_raise_w_bent_knees",
+      "name_en": "Hanging Leg Raise w/ Bent Knees",
+      "name_zh": "悬垂屈膝举腿",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "straight_leg_hanging_leg_raise",
+      "name_en": "Straight-Leg Hanging Leg Raise",
+      "name_zh": "悬垂直腿举腿",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "hanging_leg_raise_w_reverse_crunch",
+      "name_en": "Hanging Leg Raise w/ Reverse Crunch",
+      "name_zh": "悬垂反向卷腹举腿",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "oblique_hanging_leg_raise",
+      "name_en": "Oblique Hanging Leg Raise",
+      "name_zh": "悬垂侧向举腿",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "windshield_wiper",
+      "name_en": "Windshield Wiper",
+      "name_zh": "悬垂雨刷",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_lateral_rotary",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_rollout_from_knees",
+      "name_en": "Sliding Rollout from Knees",
+      "name_zh": "跪姿滑动健腹轮展体",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "standing_rollout",
+      "name_en": "Standing Rollout",
+      "name_zh": "站姿滑动展体",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_body_saw",
+      "name_en": "Sliding Body Saw",
+      "name_zh": "滑动锯身平板",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "core_linear",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "pull_up",
+      "name_en": "Pull-Up",
+      "name_zh": "正手引体向上",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "rafter_pull_up",
+      "name_en": "单梁对握引体 / Rafter Pull-Up",
+      "name_zh": "椽木",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "side_to_side_pull_up",
+      "name_en": "Side-to-Side Pull-Up",
+      "name_zh": "侧移引体向上",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_side_to_side_pull_up",
+      "name_en": "Sliding Side-to-Side Pull-Up",
+      "name_zh": "滑动侧移引体向上",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "towel_pull_up",
+      "name_en": "Towel Pull-Up",
+      "name_zh": "毛巾引体向上",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "one_arm_self_assisted_chin_up",
+      "name_en": "One-Arm Self-Assisted Chin-Up",
+      "name_zh": "自助单臂反手引体",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "modified_inverted_row",
+      "name_en": "Modified Inverted Row",
+      "name_zh": "屈膝改良反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "feet_elevated_inverted_row",
+      "name_en": "Feet-Elevated Inverted Row",
+      "name_zh": "垫脚反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "towel_inverted_row",
+      "name_en": "Towel Inverted Row",
+      "name_zh": "毛巾反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "PULL_UP_BAR",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "side_to_side_inverted_row",
+      "name_en": "Side-to-Side Inverted Row",
+      "name_zh": "侧移反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "sliding_side_to_side_inverted_row",
+      "name_en": "Sliding Side-to-Side Inverted Row",
+      "name_zh": "滑动侧移反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "one_arm_inverted_row",
+      "name_en": "One-Arm Inverted Row",
+      "name_zh": "单臂反向划船",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_pull",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "half_squat",
+      "name_en": "Half Squat",
+      "name_zh": "半蹲（黑名单高风险动作）",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "knee_dominant",
+      "equipment": "BARBELL",
+      "blacklisted": true
+    },
+    {
+      "exercise_id": "decline_bench_press",
+      "name_en": "Decline Bench Press",
+      "name_zh": "下斜卧推（黑名单高风险动作）",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "horizontal_push",
+      "equipment": "BARBELL",
+      "blacklisted": true
+    },
+    {
+      "exercise_id": "behind_the_neck_press",
+      "name_en": "Behind-the-Neck Press",
+      "name_zh": "颈后推举（黑名单高风险动作）",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "BARBELL",
+      "blacklisted": true
+    },
+    {
+      "exercise_id": "ring_dips",
+      "name_en": "Ring Dips",
+      "name_zh": "吊环双杠臂屈伸（黑名单高风险动作）",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "vertical_push",
+      "equipment": "RINGS",
+      "blacklisted": true
+    }
+  ],
+  "sha256": "828d98968decfb24857815564b1e7fa7959dac1ce14ce99ff3420668cb570e05"
+}

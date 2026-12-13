@@ -1,0 +1,1407 @@
+{
+  "version": "1.1.0",
+  "source": "Mark Lauren YAYOG 2e Ch.4 (9 Ladders)",
+  "ladder_count": 9,
+  "node_count": 139,
+  "unique_name_count": 138,
+  "hand_positions": [
+    "前平举",
+    "双手在髋部",
+    "T字形",
+    "双手在头部后",
+    "流线型"
+  ],
+  "nodes": [
+    {
+      "node_id": "yayog_vertical_pull_angle_01",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 1,
+      "name_zh": "引体向前",
+      "book_page": "104",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_02",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 2,
+      "name_zh": "单臂引体向前",
+      "book_page": "105",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_03",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 3,
+      "name_zh": "反握反向划船，双腿弯曲（90°）",
+      "book_page": "107",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_04",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 4,
+      "name_zh": "正握反向划船，双腿弯曲（90°）",
+      "book_page": "106",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_05",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 5,
+      "name_zh": "反握反向划船，膝盖稍微弯曲",
+      "book_page": "107",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_06",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 6,
+      "name_zh": "正握反向划船，膝盖稍微弯曲",
+      "book_page": "107",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_07",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 7,
+      "name_zh": "反握反向划船，双腿抬高",
+      "book_page": "107",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_08",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 8,
+      "name_zh": "正握反向划船，双腿抬高",
+      "book_page": "107",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_09",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 9,
+      "name_zh": "正握反向划船，一条腿抬高",
+      "book_page": "107",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_10",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 10,
+      "name_zh": "反握反向三角划船",
+      "book_page": "107",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_11",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 11,
+      "name_zh": "正握反向三角划船",
+      "book_page": "107",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_12",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 12,
+      "name_zh": "反握反向三角划船，一条腿抬高",
+      "book_page": "107",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_pull_angle_13",
+      "ladder_id": "vertical_pull_angle",
+      "ladder_zh": "直角拉力",
+      "category": "pull",
+      "step_index": 13,
+      "name_zh": "正握反向三角划船，一条腿抬高",
+      "book_page": "107",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_01",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 1,
+      "name_zh": "反握引体向上，有支撑",
+      "book_page": "110/111",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_02",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 2,
+      "name_zh": "正握引体向上，有支撑",
+      "book_page": "111",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_03",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 3,
+      "name_zh": "反握引体向上有支撑，在负相位无支撑",
+      "book_page": "110/111",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_04",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 4,
+      "name_zh": "正握引体向上有支撑，在负相位无支撑",
+      "book_page": "111",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_05",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 5,
+      "name_zh": "反握引体向上有支撑，在慢（5 秒）负相位无支撑",
+      "book_page": "110/111",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_06",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 6,
+      "name_zh": "正握引体向上有支撑，在慢（5 秒）负相位无支撑",
+      "book_page": "111",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_07",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 7,
+      "name_zh": "反握引体向上有支撑，在高点暂停（1 秒）和慢（5 秒）负相位无支撑",
+      "book_page": "110/111",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_08",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 8,
+      "name_zh": "正握引体向上有支撑，在高点暂停（1 秒）和慢（5 秒）负相位无支撑",
+      "book_page": "111",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_09",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 9,
+      "name_zh": "反握引体向上有支撑，在高点暂停（2 秒）和慢（5 秒）负相位无支撑",
+      "book_page": "110/111",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_10",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 10,
+      "name_zh": "正握引体向上有支撑，在高点暂停（2 秒）和慢（5 秒）负相位无支撑",
+      "book_page": "111",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_11",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 11,
+      "name_zh": "反握引体向上",
+      "book_page": "110",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_12",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 12,
+      "name_zh": "正握引体向上",
+      "book_page": "109",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_13",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 13,
+      "name_zh": "收紧式反握引体向上",
+      "book_page": "111",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_14",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 14,
+      "name_zh": "收紧式正握引体向上",
+      "book_page": "111",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_15",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 15,
+      "name_zh": "加宽式反握引体向上",
+      "book_page": "111",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_16",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 16,
+      "name_zh": "加宽式正握引体向上",
+      "book_page": "111",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_17",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 17,
+      "name_zh": "反握引体向上，胸部向杆贴近",
+      "book_page": "110",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_18",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 18,
+      "name_zh": "正握引体向上，胸部向杆贴近",
+      "book_page": "109",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_19",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 19,
+      "name_zh": "反握三角引体向上",
+      "book_page": "113",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_pull_20",
+      "ladder_id": "horizontal_pull",
+      "ladder_zh": "水平拉力",
+      "category": "pull",
+      "step_index": 20,
+      "name_zh": "正握三角引体向上",
+      "book_page": "113",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_squat_01",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 1,
+      "name_zh": "窄距深蹲（前平举）",
+      "book_page": "135",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_squat_02",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 2,
+      "name_zh": "窄距深蹲（手臂与身体呈 T 字形）",
+      "book_page": "135",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_squat_03",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 3,
+      "name_zh": "完全深蹲（前平举）",
+      "book_page": "136",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_squat_04",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 4,
+      "name_zh": "完全深蹲（手臂与身体呈 T 字形）",
+      "book_page": "136",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_squat_05",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 5,
+      "name_zh": "宽距深蹲（前平举）",
+      "book_page": "136",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_squat_06",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 6,
+      "name_zh": "宽距深蹲（手臂与身体呈 T 字形）",
+      "book_page": "136",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_squat_07",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 7,
+      "name_zh": "单膝跪姿站起（前平举）",
+      "book_page": "124/125",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_squat_08",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 8,
+      "name_zh": "单膝跪姿站起（手臂与身体呈 T 字形）",
+      "book_page": "124/125",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_squat_09",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 9,
+      "name_zh": "侧弓步（前平举）",
+      "book_page": "132",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_squat_10",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 10,
+      "name_zh": "侧弓步（手臂与身体呈 T 字形）",
+      "book_page": "132",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_squat_11",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 11,
+      "name_zh": "保加利亚劈腿深蹲（前平举）",
+      "book_page": "137",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_squat_12",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 12,
+      "name_zh": "保加利亚劈腿深蹲（手臂与身体呈 T 字形）",
+      "book_page": "137",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_squat_13",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 13,
+      "name_zh": "抬高手枪深蹲（前平举）",
+      "book_page": "140",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_squat_14",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 14,
+      "name_zh": "抬高手枪深蹲（手臂与身体呈 T 字形）",
+      "book_page": "140",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_squat_15",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 15,
+      "name_zh": "平衡重量单腿深蹲",
+      "book_page": "138",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_squat_16",
+      "ladder_id": "squat",
+      "ladder_zh": "下蹲",
+      "category": "legs",
+      "step_index": 16,
+      "name_zh": "有支撑手枪深蹲",
+      "book_page": "140",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_01",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 1,
+      "name_zh": "游泳",
+      "book_page": "128",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_hinge_bend_02",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 2,
+      "name_zh": "指向",
+      "book_page": "128",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_hinge_bend_03",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 3,
+      "name_zh": "跪姿屈髋（双手在髋部）",
+      "book_page": "125",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_hinge_bend_04",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 4,
+      "name_zh": "跪姿屈髋（双手呈流线型）",
+      "book_page": "125",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_hinge_bend_05",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 5,
+      "name_zh": "硬拉（双手在髋部）",
+      "book_page": "124",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_hinge_bend_06",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 6,
+      "name_zh": "硬拉（双手在头部后）",
+      "book_page": "124",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_hinge_bend_07",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 7,
+      "name_zh": "硬拉（双手呈流线型）",
+      "book_page": "124",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_hinge_bend_08",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 8,
+      "name_zh": "早上好（双手在髋部）",
+      "book_page": "121",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_hinge_bend_09",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 9,
+      "name_zh": "早上好（双手在头部后）",
+      "book_page": "121",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_hinge_bend_10",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 10,
+      "name_zh": "早上好（双手呈流线型）",
+      "book_page": "121",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_hinge_bend_11",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 11,
+      "name_zh": "髋屈伸",
+      "book_page": "133",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_hinge_bend_12",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 12,
+      "name_zh": "桌式挺髋",
+      "book_page": "133",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_hinge_bend_13",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 13,
+      "name_zh": "单腿髋屈伸",
+      "book_page": "134",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_hinge_bend_14",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 14,
+      "name_zh": "单腿硬拉（双臂悬空）",
+      "book_page": "124",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_15",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 15,
+      "name_zh": "单腿硬拉（双手在头部后）",
+      "book_page": "124",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_16",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 16,
+      "name_zh": "单腿硬拉（双手呈流线型）",
+      "book_page": "124",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_17",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 17,
+      "name_zh": "单腿罗马尼亚硬拉（双手在髋部）",
+      "book_page": "130",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_18",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 18,
+      "name_zh": "单腿罗马尼亚硬拉（双手在头部后）",
+      "book_page": "130",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_hinge_bend_19",
+      "ladder_id": "hinge_bend",
+      "ladder_zh": "弯曲",
+      "category": "legs",
+      "step_index": 19,
+      "name_zh": "单腿罗马尼亚硬拉（双手呈流线型）",
+      "book_page": "130",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_horizontal_push_01",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 1,
+      "name_zh": "双手抬高军体俯卧撑（双手与膝盖同高）",
+      "book_page": "96",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_push_02",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 2,
+      "name_zh": "双手抬高半俯冲轰炸机（双手与膝盖同高）",
+      "book_page": "84",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_push_03",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 3,
+      "name_zh": "军体俯卧撑",
+      "book_page": "96",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_push_04",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 4,
+      "name_zh": "双脚抬高军体俯卧撑（双脚与膝盖同高）",
+      "book_page": "96",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_horizontal_push_05",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 5,
+      "name_zh": "半俯冲轰炸机",
+      "book_page": "83",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_push_06",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 6,
+      "name_zh": "简化版俯冲轰炸机",
+      "book_page": "86",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_push_07",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 7,
+      "name_zh": "俯冲轰炸机",
+      "book_page": "85/86",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_push_08",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 8,
+      "name_zh": "俯冲轰炸机（在下降时暂停）",
+      "book_page": "85/86",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_horizontal_push_09",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 9,
+      "name_zh": "俯冲轰炸机（在上升时暂停）",
+      "book_page": "85/86",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_push_10",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 10,
+      "name_zh": "双脚抬高半俯冲轰炸机（双脚与膝盖同高）",
+      "book_page": "84",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_push_11",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 11,
+      "name_zh": "双脚抬高军体俯卧撑（双脚与髋同高，放在椅子上）",
+      "book_page": "96",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_push_12",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 12,
+      "name_zh": "倒立撑（靠竖杠）",
+      "book_page": "99",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_push_13",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 13,
+      "name_zh": "倒立",
+      "book_page": "102～103",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_horizontal_push_14",
+      "ladder_id": "horizontal_push",
+      "ladder_zh": "水平推力",
+      "category": "push",
+      "step_index": 14,
+      "name_zh": "倒立撑（没有支撑）",
+      "book_page": "102～103",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_01",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 1,
+      "name_zh": "抬高双手俯卧撑（双手与髋同高）",
+      "book_page": "80",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_02",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 2,
+      "name_zh": "抬高双手俯卧撑（双手与膝盖同高）",
+      "book_page": "80",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_03",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 3,
+      "name_zh": "双手抬高窄距俯卧撑（双手与膝盖同高）",
+      "book_page": "93",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_04",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 4,
+      "name_zh": "标准俯卧撑",
+      "book_page": "79",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_05",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 5,
+      "name_zh": "窄距俯卧撑",
+      "book_page": "92～93",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_06",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 6,
+      "name_zh": "错手俯卧撑",
+      "book_page": "82",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_07",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 7,
+      "name_zh": "抬高双脚俯卧撑（双脚与膝盖同高）",
+      "book_page": "80",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_08",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 8,
+      "name_zh": "双脚抬高窄距俯卧撑（双脚与膝盖同高）",
+      "book_page": "93",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_09",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 9,
+      "name_zh": "剪刀腿三角式俯卧撑",
+      "book_page": "152",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_10",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 10,
+      "name_zh": "抬高双手单手俯卧撑（双手与髋同高）",
+      "book_page": "90",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_11",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 11,
+      "name_zh": "抬高双手单手俯卧撑（双手与膝盖同高）",
+      "book_page": "90",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_12",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 12,
+      "name_zh": "单手俯卧撑",
+      "book_page": "88",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_vertical_push_angle_13",
+      "ladder_id": "vertical_push_angle",
+      "ladder_zh": "直角推力",
+      "category": "push",
+      "step_index": 13,
+      "name_zh": "抬高双脚单手俯卧撑（双脚与膝盖同高）",
+      "book_page": "90",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_01",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 1,
+      "name_zh": "四肢着地身体晃动",
+      "book_page": "73",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_anterior_core_02",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 2,
+      "name_zh": "身体晃动",
+      "book_page": "155",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_anterior_core_03",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 3,
+      "name_zh": "卷腹",
+      "book_page": "160",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_anterior_core_04",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 4,
+      "name_zh": "单边甲壳虫（屈膝）",
+      "book_page": "151",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_anterior_core_05",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 5,
+      "name_zh": "对侧甲壳虫（屈膝）",
+      "book_page": "151",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_anterior_core_06",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 6,
+      "name_zh": "同侧甲壳虫（屈膝）",
+      "book_page": "151",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_anterior_core_07",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 7,
+      "name_zh": "屈膝仰卧抬腿（双手在臀下）",
+      "book_page": "162",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_anterior_core_08",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 8,
+      "name_zh": "仰卧抬腿（双手在臀下）",
+      "book_page": "162",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_anterior_core_09",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 9,
+      "name_zh": "单边甲壳虫（双腿伸直）",
+      "book_page": "151",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_10",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 10,
+      "name_zh": "对侧甲壳虫（双腿伸直）",
+      "book_page": "151",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_11",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 11,
+      "name_zh": "同侧甲壳虫（双腿伸直）",
+      "book_page": "151",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_12",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 12,
+      "name_zh": "屈膝仰卧抬腿（双手放在腹部）",
+      "book_page": "162",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_13",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 13,
+      "name_zh": "仰卧抬腿（双手放在腹部）",
+      "book_page": "162",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_anterior_core_14",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 14,
+      "name_zh": "两头起",
+      "book_page": "163",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_anterior_core_15",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 15,
+      "name_zh": "悬垂举腿（屈膝）",
+      "book_page": "167",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_anterior_core_16",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 16,
+      "name_zh": "悬垂举腿（腿伸直）",
+      "book_page": "167",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_anterior_core_17",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 17,
+      "name_zh": "悬垂举腿（脚碰手）",
+      "book_page": "167",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_anterior_core_18",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 18,
+      "name_zh": "折刀（双手在体侧）",
+      "book_page": "166",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_anterior_core_19",
+      "ladder_id": "anterior_core",
+      "ladder_zh": "身前稳定性",
+      "category": "core",
+      "step_index": 19,
+      "name_zh": "折刀（双手在头上）",
+      "book_page": "166",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_rotary_core_01",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 1,
+      "name_zh": "俄式转体",
+      "book_page": "159",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_rotary_core_02",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 2,
+      "name_zh": "仰卧单车",
+      "book_page": "162～163",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_rotary_core_03",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 3,
+      "name_zh": "铁十字",
+      "book_page": "165",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_rotary_core_04",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 4,
+      "name_zh": "伸直腿铁十字",
+      "book_page": "165",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_rotary_core_05",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 5,
+      "name_zh": "扭臀",
+      "book_page": "153",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_rotary_core_06",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 6,
+      "name_zh": "扭臀（俯卧撑姿势）",
+      "book_page": "153",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_rotary_core_07",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 7,
+      "name_zh": "海星",
+      "book_page": "153",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_rotary_core_08",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 8,
+      "name_zh": "海星（前臂支撑）",
+      "book_page": "154",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_rotary_core_09",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 9,
+      "name_zh": "剪刀腿三角式俯卧撑（双手支撑）",
+      "book_page": "152",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_rotary_core_10",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 10,
+      "name_zh": "剪刀腿三角式俯卧撑（前臂支撑）",
+      "book_page": "152",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_rotary_core_11",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 11,
+      "name_zh": "身体晃动，前抓",
+      "book_page": "155",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_rotary_core_12",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 12,
+      "name_zh": "身体晃动，侧抓",
+      "book_page": "155",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_rotary_core_13",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 13,
+      "name_zh": "脏狗（俯卧撑姿势）",
+      "book_page": "126",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_rotary_core_14",
+      "ladder_id": "rotary_core",
+      "ladder_zh": "旋转稳定性",
+      "category": "core",
+      "step_index": 14,
+      "name_zh": "侧卧登山步",
+      "book_page": "150",
+      "tier_hint": "chief"
+    },
+    {
+      "node_id": "yayog_lateral_core_01",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 1,
+      "name_zh": "身体晃动",
+      "book_page": "155",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_lateral_core_02",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 2,
+      "name_zh": "侧卧卷腹",
+      "book_page": "161",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_lateral_core_03",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 3,
+      "name_zh": "站姿提膝",
+      "book_page": "171",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_lateral_core_04",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 4,
+      "name_zh": "站姿体侧打开膝盖（手臂与身体呈 T 字形）",
+      "book_page": "122",
+      "tier_hint": "basic"
+    },
+    {
+      "node_id": "yayog_lateral_core_05",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 5,
+      "name_zh": "交叉步（手臂与身体呈 T 字形）",
+      "book_page": "123",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_lateral_core_06",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 6,
+      "name_zh": "侧卧平板支撑",
+      "book_page": "156",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_lateral_core_07",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 7,
+      "name_zh": "侧卧登山步（膝盖与肩膀同高）",
+      "book_page": "150",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_lateral_core_08",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 8,
+      "name_zh": "屈膝侧卧两头起",
+      "book_page": "164",
+      "tier_hint": "first_class"
+    },
+    {
+      "node_id": "yayog_lateral_core_09",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 9,
+      "name_zh": "侧卧两头起",
+      "book_page": "164",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_lateral_core_10",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 10,
+      "name_zh": "前臂支撑侧卧提髋",
+      "book_page": "158",
+      "tier_hint": "master"
+    },
+    {
+      "node_id": "yayog_lateral_core_11",
+      "ladder_id": "lateral_core",
+      "ladder_zh": "体侧稳定性",
+      "category": "core",
+      "step_index": 11,
+      "name_zh": "侧卧提髋",
+      "book_page": "158",
+      "tier_hint": "master"
+    }
+  ],
+  "sha256": "c67d054692548ef9128bae151cc8cc8ccf74dfb9f31740b11905f41fc2128ca9"
+}

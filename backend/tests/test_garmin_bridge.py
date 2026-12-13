@@ -1,0 +1,137 @@
+"""Commit 3 门禁单测：6 大静态词库哈希校验、双向 Garmin 映射与原生 RepeatGroupDTO。"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+from app.domain.prescription import to_garmin_workout
+from app.domain.strength.garmin_bridge import (
+    GarminExerciseMapping,
+    bridge_coverage_report,
+    is_valid_garmin_key,
+    map_exercise,
+)
+from app.schemas.domain import StrengthSet, TrainingSession
+from app.schemas.enums import Sport
+from sse._catalog_loader import load_catalog as load_core_catalog
+from sse._catalog_loader import verify_catalog_sha256 as verify_core_sha256
+from sse_specialized._catalog_loader import load_catalog as load_spec_catalog
+from sse_specialized._catalog_loader import verify_catalog_sha256 as verify_spec_sha256
+
+
+def test_static_catalogs_counts_and_sha256_integrity() -> None:
+    core80 = load_core_catalog("core_exercises_80.json")
+    assert len(core80["exercises"]) >= 84
+    assert verify_core_sha256("core_exercises_80.json")
+
+    vdot = load_spec_catalog("vdot_tables.json")
+    assert vdot["rows"]["30"]["marathon_str"] == "4:49:17"
+    assert len(vdot["rows"]) == 66  # VDOT 20..85
+    assert verify_spec_sha256("vdot_tables.json")
+
+    treadmill = load_spec_catalog("treadmill_grade_table_7_1.json")
+    assert len(treadmill["rows"]) == 13
+    assert verify_spec_sha256("treadmill_grade_table_7_1.json")
+
+    unified = load_spec_catalog("strength_exercises_unified.json")
+    assert len(unified["exercises"]) >= 300
+    assert verify_spec_sha256("strength_exercises_unified.json")
+
+    yayog = load_spec_catalog("yayog_133_exercises.json")
+    assert yayog["ladder_count"] == 9 and len(yayog["nodes"]) >= 133
+    assert verify_spec_sha256("yayog_133_exercises.json")
+
+    stretches = load_spec_catalog("walker_135_stretches.json")
+    assert len(stretches["stretches"]) == 135
+    assert verify_spec_sha256("walker_135_stretches.json")
+
+    inj_sp = load_spec_catalog("walker_37_injuries_sports.json")
+    assert len(inj_sp["injuries"]) == 37 and len(inj_sp["sports"]) == 37
+    assert verify_spec_sha256("walker_37_injuries_sports.json")
+
+    starrett = load_spec_catalog("starrett_14_areas_18_pains.json")
+    assert len(starrett["areas"]) == 14 and len(starrett["pains"]) == 18
+    assert starrett["movements_count"] == 26
+    assert verify_spec_sha256("starrett_14_areas_18_pains.json")
+
+
+def test_garmin_bridge_exhaustively_validates_all_4_catalogs() -> None:
+    report = bridge_coverage_report()
+    overall = report["overall"]
+    assert overall["total"] >= 680
+    assert overall["invalid_keys"] == 0
+    assert overall["exact"] > 400
+    assert overall["has_watch_animation"] > 300
+    for cat_stats in report["catalogs"].values():
+        assert cat_stats["invalid_keys"] == 0
+
+    # 优先选择带 Venu 3 官方动画的 has_detail=True 动作
+    goblet = map_exercise("高脚杯深蹲")
+    assert isinstance(goblet, GarminExerciseMapping)
+    assert goblet.garmin_category == "SQUAT"
+    assert goblet.garmin_exercise_name == "GOBLET_SQUAT"
+    assert goblet.has_watch_animation is True
+    assert goblet.match_level == "exact"
+
+    # 无法精确匹配时安全降级为合法 category-only（严禁编造 exerciseName）
+    fb = map_exercise("完全不存在的自定义奇怪动作名称XYZ", pattern_8="hip_dominant")
+    assert fb.garmin_category == "DEADLIFT"
+    assert fb.garmin_exercise_name == ""
+    assert fb.match_level == "category_fallback"
+    assert is_valid_garmin_key(fb.garmin_category, fb.garmin_exercise_name)
+
+    # 输出覆盖率日志供测试日志可见
+    print("Garmin Bridge Coverage:", json.dumps(overall, ensure_ascii=False))
+
+
+def test_prescription_strength_builds_native_garmin_repeat_group_dto() -> None:
+    d = dt.date(2026, 12, 10)
+    ts = TrainingSession(
+        id="str-native-1",
+        date=d,
+        sport=Sport.STRENGTH,
+        name="高脚杯深蹲与单臂划船",
+        duration_min=45,
+        warmup=[{"name": "RAMP 动态激活", "duration_sec": 300}],
+        strength=[
+            StrengthSet(exercise="高脚杯深蹲", sets=4, reps=10, load_kg=9.5, rest_sec=90),
+            StrengthSet(exercise="单臂哑铃划船", sets=3, reps=12, load_kg=8.0, rest_sec=75),
+            StrengthSet(
+                exercise="未知测试自重辅助动作", sets=2, reps=15, load_kg=None, rest_sec=45
+            ),
+        ],
+        cooldown=[{"name": "静力拉伸", "duration_sec": 300}],
+    )
+    workout = to_garmin_workout(ts)
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    # warmup + 3 repeat groups + cooldown = 5 steps
+    assert len(steps) == 5
+    rg1 = steps[1]
+    assert rg1["type"] == "RepeatGroupDTO"
+    assert rg1["numberOfIterations"] == 4
+    assert "9.5kg" in rg1["description"]
+    ex1, rest1 = rg1["workoutSteps"]
+    assert ex1["endCondition"]["conditionTypeKey"] == "reps"
+    assert ex1["endConditionValue"] == 10.0
+    assert ex1["category"] == "SQUAT"
+    assert ex1["exerciseName"] == "GOBLET_SQUAT"
+    assert ex1["weightValue"] == 9500.0
+    assert ex1["weightUnit"] == {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
+    assert rest1["stepType"]["stepTypeKey"] == "rest"
+    assert rest1["endConditionValue"] == 90.0
+
+    # category_fallback 也必须产出合法 category + "" exerciseName，严禁虚构键
+    rg3 = steps[3]
+    ex3 = rg3["workoutSteps"][0]
+    assert is_valid_garmin_key(ex3["category"], ex3["exerciseName"])
+    assert "weightValue" not in ex3
+
+    # 校验所有 top-level 与 nested stepOrder 严格递增唯一
+    seen_orders: list[int] = []
+    for st in steps:
+        seen_orders.append(st["stepOrder"])
+        for ch in st.get("workoutSteps") or []:
+            seen_orders.append(ch["stepOrder"])
+    assert len(seen_orders) == len(set(seen_orders))
+    assert seen_orders == sorted(seen_orders)

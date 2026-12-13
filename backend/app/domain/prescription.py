@@ -10,6 +10,7 @@ from typing import Any
 
 from app.domain import rule_registry as rr
 from app.domain.plan_rules import zone_int
+from app.domain.strength.garmin_bridge import map_exercise
 from app.domain.warmup_templates import build_ramp_warmup, build_static_cooldown
 from app.schemas.domain import StrengthSet, TrainingSession
 from app.schemas.enums import Sport
@@ -30,6 +31,10 @@ _COND_TIME = {
 _COND_DIST = {
     "conditionTypeId": 3, "conditionTypeKey": "distance", "displayOrder": 3, "displayable": True,
 }
+_COND_REPS = {
+    "conditionTypeId": 10, "conditionTypeKey": "reps", "displayOrder": 10, "displayable": True,
+}
+_WEIGHT_UNIT_KG = {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
 _NO_TARGET = {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target", "displayOrder": 1}
 _HR_ZONE = {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4}
 _PACE_ZONE = {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}
@@ -161,38 +166,87 @@ def estimate_duration_sec(session: TrainingSession) -> int:
     return int(sum(_step_duration(s) for grp in groups for s in grp))
 
 
+def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
+    """构造 Garmin 原生力量 RepeatGroupDTO（reps 次数、category/exerciseName、kg 与组休）。"""
+    mapping = map_exercise(it.exercise)
+    ex_step: dict[str, Any] = {
+        "type": "ExecutableStepDTO",
+        "stepOrder": order + 1,
+        "stepType": _step_type_dto("interval"),
+        "endCondition": dict(_COND_REPS),
+        "endConditionValue": float(max(1, int(it.reps))),
+        "targetType": dict(_NO_TARGET),
+        "category": mapping.garmin_category,
+        "exerciseName": mapping.garmin_exercise_name,
+        "description": it.exercise,
+    }
+    if it.load_kg is not None and float(it.load_kg) > 0:
+        ex_step["weightValue"] = round(float(it.load_kg) * 1000.0, 2)
+        ex_step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
+
+    children: list[dict[str, Any]] = [ex_step]
+    if it.rest_sec > 0:
+        children.append({
+            "type": "ExecutableStepDTO",
+            "stepOrder": order + 2,
+            "stepType": _step_type_dto("rest"),
+            "endCondition": dict(_COND_TIME),
+            "endConditionValue": float(it.rest_sec),
+            "targetType": dict(_NO_TARGET),
+        })
+
+    label = (
+        f"{it.exercise} {it.sets}×{it.reps}"
+        + (f" @{it.load_kg:g}kg/只" if it.load_kg else " 自重")
+    )
+    return {
+        "type": "RepeatGroupDTO",
+        "stepOrder": order,
+        "stepType": _step_type_dto("repeat"),
+        "numberOfIterations": max(1, int(it.sets)),
+        "workoutSteps": children,
+        "smartRepeat": False,
+        "description": label,
+    }
+
+
+def _next_order(steps: list[dict[str, Any]]) -> int:
+    if not steps:
+        return 1
+    last = steps[-1]
+    nested = last.get("workoutSteps") if isinstance(last.get("workoutSteps"), list) else []
+    max_ord = int(last.get("stepOrder") or len(steps))
+    for ch in nested:
+        max_ord = max(max_ord, int(ch.get("stepOrder") or 0))
+    return max_ord + 1
+
+
 def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
-    """把 ``TrainingSession`` 转换为 Garmin 课程 JSON（支持间歇重复组与精确 bpm 靶区）。"""
+    """把 ``TrainingSession`` 转换为 Garmin 课程 JSON（支持间歇重复组、原生力量组与精确靶区）。"""
     steps: list[dict[str, Any]] = []
     for s in session.warmup:
-        steps.append(_step_from_dict(len(steps) + 1, "warmup", s, allow_dist=False))
+        steps.append(_step_from_dict(_next_order(steps), "warmup", s, allow_dist=False))
 
     main_items = list(session.main)
     if not main_items and session.sport == Sport.STRENGTH and session.strength:
-        main_items = [
-            {
-                "name": (
-                    f"{it.exercise} {it.sets}×{it.reps}"
-                    + (f" @{it.load_kg:g}kg/只" if it.load_kg else " 自重")
-                ),
-                "duration_sec": max(60, it.sets * (40 + it.rest_sec)),
-            }
-            for it in session.strength
-        ]
-
-    for s in main_items:
-        if isinstance(s.get("repeat"), int) and s.get("repeat", 0) >= 2 and s.get("steps"):
-            steps.append(_repeat_group(len(steps) + 1, int(s["repeat"]), list(s["steps"])))
-        else:
-            steps.append(
-                _step_from_dict(
-                    len(steps) + 1, _norm_kind(s.get("kind"), "main"), s, allow_pace=True
+        for it in session.strength:
+            steps.append(_strength_repeat_group(_next_order(steps), it))
+    else:
+        for s in main_items:
+            if isinstance(s.get("repeat"), int) and s.get("repeat", 0) >= 2 and s.get("steps"):
+                steps.append(
+                    _repeat_group(_next_order(steps), int(s["repeat"]), list(s["steps"]))
                 )
-            )
+            else:
+                steps.append(
+                    _step_from_dict(
+                        _next_order(steps), _norm_kind(s.get("kind"), "main"), s, allow_pace=True
+                    )
+                )
 
     for s in session.cooldown:
         steps.append(
-            _step(len(steps) + 1, "cooldown", s.get("name"), duration_sec=s.get("duration_sec"))
+            _step(_next_order(steps), "cooldown", s.get("name"), duration_sec=s.get("duration_sec"))
         )
 
     if not steps:

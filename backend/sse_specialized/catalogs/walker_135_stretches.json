@@ -1,0 +1,2900 @@
+{
+  "version": "1.1.0",
+  "count": 135,
+  "stretches": [
+    {
+      "stretch_id": "A01",
+      "name_en": "Lateral Neck Stretch",
+      "name_zh": "颈部侧屈拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "肩胛提肌",
+        "斜方肌"
+      ],
+      "secondary_muscles": [
+        "胸锁乳突肌",
+        "前斜角肌",
+        "中斜角肌",
+        "后斜角肌"
+      ],
+      "technique": "目视前方，保持头部抬起。双手置于背后，缓慢将一侧耳朵向同侧肩部靠拢",
+      "caution_notes": "**要点**：目视前方，保持头部抬起。双手置于背后，缓慢将一侧耳朵向同侧肩部靠拢；**注意**：保持双肩下沉、双手位于背后。头部向侧方倾斜时切勿耸肩；**互补**：`A02`",
+      "complementary_ids": [
+        "A02"
+      ]
+    },
+    {
+      "stretch_id": "A02",
+      "name_en": "Rotating Neck Stretch",
+      "name_zh": "颈部旋转拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "胸锁乳突肌",
+        "头夹肌",
+        "头半棘肌",
+        "头最长肌"
+      ],
+      "secondary_muscles": [
+        "肩胛提肌",
+        "斜方肌"
+      ],
+      "technique": "保持直立，双肩固定不动、头部抬起。缓慢将下巴转向一侧肩部",
+      "caution_notes": "**要点**：保持直立，双肩固定不动、头部抬起。缓慢将下巴转向一侧肩部；**注意**：保持头部抬起，切勿让下巴向下垂向肩部；**互补**：`A06`",
+      "complementary_ids": [
+        "A06"
+      ]
+    },
+    {
+      "stretch_id": "A03",
+      "name_en": "Forward Flexion Neck Stretch",
+      "name_zh": "颈部前屈拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "头半棘肌",
+        "颈半棘肌",
+        "头棘肌",
+        "颈棘肌",
+        "头最长肌",
+        "颈最长肌",
+        "头夹肌",
+        "颈夹肌"
+      ],
+      "secondary_muscles": [
+        "肩胛提肌",
+        "斜方肌",
+        "菱形肌"
+      ],
+      "technique": "保持直立，让下巴自然向前垂向胸口。放松双肩，双手自然垂于身体两侧",
+      "caution_notes": "**要点**：保持直立，让下巴自然向前垂向胸口。放松双肩，双手自然垂于身体两侧；**注意**：不同人群上背部与颈部的柔韧性存在差异。切勿用力向下压头导致过度拉伸，应充分放松，借助头部自身重力完成拉伸；**互补**：`A07`",
+      "complementary_ids": [
+        "A07"
+      ]
+    },
+    {
+      "stretch_id": "A04",
+      "name_en": "Diagonal Flexion Neck Stretch",
+      "name_zh": "颈部斜向前屈拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "肩胛提肌",
+        "斜方肌",
+        "菱形肌"
+      ],
+      "secondary_muscles": [
+        "头半棘肌",
+        "颈半棘肌",
+        "头棘肌",
+        "颈棘肌",
+        "头最长肌",
+        "颈最长肌",
+        "头夹肌",
+        "颈夹肌"
+      ],
+      "technique": "保持直立，让下巴向前垂向胸口，随后轻柔地将头部向一侧倾斜。放松双肩，双手自然垂于身体两侧",
+      "caution_notes": "**要点**：保持直立，让下巴向前垂向胸口，随后轻柔地将头部向一侧倾斜。放松双肩，双手自然垂于身体两侧；**注意**：不同人群上背部与颈部的柔韧性存在差异。切勿用力向下压头导致过度拉伸，应充分放松，借助头部自身重力完成拉伸；**互补**：`A02, A07`",
+      "complementary_ids": [
+        "A02",
+        "A07"
+      ]
+    },
+    {
+      "stretch_id": "A05",
+      "name_en": "Neck Extension Stretch",
+      "name_zh": "颈部后伸拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "颈阔肌",
+        "胸锁乳突肌"
+      ],
+      "secondary_muscles": [
+        "肩胛舌骨肌",
+        "胸骨舌骨肌",
+        "胸骨甲状肌"
+      ],
+      "technique": "保持直立并抬头向上看，如同尝试用下巴指向正上方。放松双肩，双手自然垂于身体两侧",
+      "caution_notes": "**要点**：保持直立并抬头向上看，如同尝试用下巴指向正上方。放松双肩，双手自然垂于身体两侧；**注意**：进行此拉伸时保持闭口且上下牙齿轻合；**互补**：`C02`",
+      "complementary_ids": [
+        "C02"
+      ]
+    },
+    {
+      "stretch_id": "A06",
+      "name_en": "Neck Protraction Stretch",
+      "name_zh": "颈部前伸拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "颈半棘肌",
+        "颈棘肌",
+        "颈最长肌",
+        "颈夹肌"
+      ],
+      "secondary_muscles": [
+        "肩胛提肌",
+        "斜方肌",
+        "菱形肌"
+      ],
+      "technique": "保持头部抬起，随后将下巴向前伸出，带动头部向前平移",
+      "caution_notes": "**要点**：保持头部抬起，随后将下巴向前伸出，带动头部向前平移；**注意**：保持头部抬起，切勿让下巴向地面低垂；**互补**：`A03`",
+      "complementary_ids": [
+        "A03"
+      ]
+    },
+    {
+      "stretch_id": "A07",
+      "name_en": "Sitting Neck Flexion Stretch",
+      "name_zh": "坐姿颈部前屈拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "头半棘肌",
+        "颈半棘肌",
+        "头棘肌",
+        "颈棘肌",
+        "头最长肌",
+        "颈最长肌",
+        "头夹肌",
+        "颈夹肌"
+      ],
+      "secondary_muscles": [
+        "肩胛提肌",
+        "斜方肌",
+        "菱形肌"
+      ],
+      "technique": "坐于椅上，双臂交叉，从双腿之间向下抓住椅面边缘。先让头部向前自然垂落，随后上身向后倾斜",
+      "caution_notes": "**要点**：坐于椅上，双臂交叉，从双腿之间向下抓住椅面边缘。先让头部向前自然垂落，随后上身向后倾斜；**注意**：不同人群上背部与颈部的柔韧性存在差异。切勿用力向下压头导致过度拉伸，应充分放松，借助头部自身重力完成拉伸；**互补**：`A03, A11`",
+      "complementary_ids": [
+        "A03",
+        "A11"
+      ]
+    },
+    {
+      "stretch_id": "A08",
+      "name_en": "Parallel Arm Shoulder Stretch",
+      "name_zh": "平行臂肩部拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌",
+        "背阔肌",
+        "三角肌后束"
+      ],
+      "secondary_muscles": [
+        "冈下肌",
+        "小圆肌"
+      ],
+      "technique": "保持直立，将一侧手臂横过胸前。保持手臂与地面平行，用另一侧手将肘部拉向对侧肩部",
+      "caution_notes": "**要点**：保持直立，将一侧手臂横过胸前。保持手臂与地面平行，用另一侧手将肘部拉向对侧肩部；**注意**：保持被拉伸手臂伸直且与地面平行；**互补**：`A09`",
+      "complementary_ids": [
+        "A09"
+      ]
+    },
+    {
+      "stretch_id": "A09",
+      "name_en": "Bent Arm Shoulder Stretch",
+      "name_zh": "屈臂肩部拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌",
+        "背阔肌",
+        "三角肌后束"
+      ],
+      "secondary_muscles": [
+        "冈下肌",
+        "小圆肌"
+      ],
+      "technique": "保持直立，将一侧手臂横过胸前。屈肘呈 90 度，将肘部拉向对侧肩部",
+      "caution_notes": "**要点**：保持直立，将一侧手臂横过胸前。屈肘呈 90 度，将肘部拉向对侧肩部；**注意**：保持上臂与地面平行；**互补**：`A08`",
+      "complementary_ids": [
+        "A08"
+      ]
+    },
+    {
+      "stretch_id": "A10",
+      "name_en": "Wrap Around Shoulder Stretch",
+      "name_zh": "环抱肩部拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌",
+        "背阔肌",
+        "三角肌后束"
+      ],
+      "secondary_muscles": [
+        "冈下肌",
+        "小圆肌"
+      ],
+      "technique": "保持直立，双臂环抱双肩，如同拥抱自己一般，将肩部向后牵拉",
+      "caution_notes": "**要点**：保持直立，双臂环抱双肩，如同拥抱自己一般，将肩部向后牵拉；**注意**：切勿过快牵拉肩部，应缓慢向后拉动肩部，循序渐进地进入拉伸状态；**互补**：`A11`",
+      "complementary_ids": [
+        "A11"
+      ]
+    },
+    {
+      "stretch_id": "A11",
+      "name_en": "Cross Over Shoulder Stretch",
+      "name_zh": "交叉臂肩部拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌",
+        "背阔肌"
+      ],
+      "secondary_muscles": [
+        "小圆肌"
+      ],
+      "technique": "屈膝站立，双臂交叉并抓住双膝后侧。随后开始缓慢向上挺身抬起，直至上背部与肩部感到牵拉张力",
+      "caution_notes": "**要点**：屈膝站立，双臂交叉并抓住双膝后侧。随后开始缓慢向上挺身抬起，直至上背部与肩部感到牵拉张力；**注意**：保持双肩与地面水平，避免向一侧扭转或偏斜；**互补**：`A07`",
+      "complementary_ids": [
+        "A07"
+      ]
+    },
+    {
+      "stretch_id": "A12",
+      "name_en": "Reaching-Up Shoulder Stretch",
+      "name_zh": "过顶上伸肩部拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "冈上肌",
+        "冈下肌"
+      ],
+      "secondary_muscles": [
+        "胸大肌",
+        "小圆肌",
+        "三角肌前束",
+        "喙肱肌"
+      ],
+      "technique": "将一只手背于身后，随后沿背部向上伸向双侧肩胛骨之间",
+      "caution_notes": "**要点**：将一只手背于身后，随后沿背部向上伸向双侧肩胛骨之间；**注意**：许多人的肩部旋肌非常紧张。开始进行此拉伸时务必放慢速度，并在全程保持高度谨慎；**互补**：`A13, A15`",
+      "complementary_ids": [
+        "A13",
+        "A15"
+      ]
+    },
+    {
+      "stretch_id": "A13",
+      "name_en": "Elbow-Out Rotator Stretch",
+      "name_zh": "屈肘外展肩袖拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "冈下肌",
+        "小圆肌"
+      ],
+      "secondary_muscles": [
+        "冈上肌"
+      ],
+      "technique": "站立，将一只手背于中背部后方，肘尖向外指。用另一只手绕过身体，轻柔地将该侧肘部向前牵拉",
+      "caution_notes": "**要点**：站立，将一只手背于中背部后方，肘尖向外指。用另一只手绕过身体，轻柔地将该侧肘部向前牵拉；**注意**：许多人的肩袖肌群非常紧张。开始进行此拉伸时务必放慢速度，并在全程保持高度谨慎；**互补**：`A15`",
+      "complementary_ids": [
+        "A15"
+      ]
+    },
+    {
+      "stretch_id": "A14",
+      "name_en": "Arm-Up Rotator Stretch",
+      "name_zh": "举臂肩袖外旋拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "胸大肌",
+        "肩胛下肌",
+        "大圆肌"
+      ],
+      "secondary_muscles": [
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "technique": "站立，一侧上臂向侧方抬起，前臂向上屈曲呈 90 度。手持一根长棍（如扫帚柄）并使其贴于肘部后方，用另一只手将长棍底端向前拉动",
+      "caution_notes": "**要点**：站立，一侧上臂向侧方抬起，前臂向上屈曲呈 90 度。手持一根长棍（如扫帚柄）并使其贴于肘部后方，用另一只手将长棍底端向前拉动；**注意**：许多人的肩袖肌群非常紧张。开始进行此拉伸时务必放慢速度，并在全程保持高度谨慎；**互补**：`A15`",
+      "complementary_ids": [
+        "A15"
+      ]
+    },
+    {
+      "stretch_id": "A15",
+      "name_en": "Arm-Down Rotator Stretch",
+      "name_zh": "垂臂肩袖内旋拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "冈下肌",
+        "三角肌后束"
+      ],
+      "secondary_muscles": [
+        "小圆肌"
+      ],
+      "technique": "站立，一侧上臂向侧方抬起，前臂向下屈曲呈 90 度。手持一根长棍（如扫帚柄）并使其贴于肘部后方，用另一只手将长棍顶端向前拉动",
+      "caution_notes": "**要点**：站立，一侧上臂向侧方抬起，前臂向下屈曲呈 90 度。手持一根长棍（如扫帚柄）并使其贴于肘部后方，用另一只手将长棍顶端向前拉动；**注意**：许多人的肩袖肌群非常紧张。开始进行此拉伸时务必放慢速度，并在全程保持高度谨慎；**互补**：`A13`",
+      "complementary_ids": [
+        "A13"
+      ]
+    },
+    {
+      "stretch_id": "A16",
+      "name_en": "Reverse Shoulder Stretch",
+      "name_zh": "反向伸肩拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "喙肱肌"
+      ],
+      "technique": "保持直立，双手在背后十指相扣，缓慢向上抬起双手",
+      "caution_notes": "**要点**：保持直立，双手在背后十指相扣，缓慢向上抬起双手；**注意**：向上抬起双手时切勿向前俯身；**互补**：`B06`",
+      "complementary_ids": [
+        "B06"
+      ]
+    },
+    {
+      "stretch_id": "A17",
+      "name_en": "Assisted Reverse Shoulder Stretch",
+      "name_zh": "辅助反向伸肩拉伸",
+      "region_code": "neck_shoulder",
+      "primary_muscles": [
+        "三角肌前束",
+        "胸大肌"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "肱桡肌",
+        "喙肱肌"
+      ],
+      "technique": "背对桌子或长凳直立，双手扶住桌沿或凳沿。保持双臂伸直，缓慢下蹲以降低整个身体重心",
+      "caution_notes": "**要点**：背对桌子或长凳直立，双手扶住桌沿或凳沿。保持双臂伸直，缓慢下蹲以降低整个身体重心；**注意**：目视前方，保持躯干直立；**互补**：`B03, B05`",
+      "complementary_ids": [
+        "B03",
+        "B05"
+      ]
+    },
+    {
+      "stretch_id": "B01",
+      "name_en": "Above Head Chest Stretch",
+      "name_zh": "头顶抱头胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "前锯肌"
+      ],
+      "technique": "保持直立，双手十指交叉。屈曲双臂置于头顶上方，同时用力将双肘与双手向后展开",
+      "caution_notes": "**要点**：保持直立，双手十指交叉。屈曲双臂置于头顶上方，同时用力将双肘与双手向后展开；**注意**：可调整双手的高度：将双手放低至脑后可侧重拉伸三角肌前束，将双手抬高至头顶上方则侧重拉伸胸肌；**互补**：`B07`",
+      "complementary_ids": [
+        "B07"
+      ]
+    },
+    {
+      "stretch_id": "B02",
+      "name_en": "Partner Assisted Chest Stretch",
+      "name_zh": "搭档辅助胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "肱桡肌",
+        "喙肱肌"
+      ],
+      "technique": "双臂伸展至与地面平行。请搭档握住你的双手，缓慢将你的双臂向后牵拉",
+      "caution_notes": "**要点**：双臂伸展至与地面平行。请搭档握住你的双手，缓慢将你的双臂向后牵拉；**注意**：保持双臂与地面平行，掌心朝外；**互补**：`B04`",
+      "complementary_ids": [
+        "B04"
+      ]
+    },
+    {
+      "stretch_id": "B03",
+      "name_en": "Seated Partner Assisted Chest Stretch",
+      "name_zh": "坐姿搭档辅助胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "肱桡肌",
+        "喙肱肌"
+      ],
+      "technique": "坐于地面，搭档站于你的身后。双臂向后伸出，由搭档进一步向后上方牵伸你的双臂",
+      "caution_notes": "**要点**：坐于地面，搭档站于你的身后。双臂向后伸出，由搭档进一步向后上方牵伸你的双臂；**注意**：保持掌心朝外，双臂略高于与地面平行的高度；**互补**：`B01, B05`",
+      "complementary_ids": [
+        "B01",
+        "B05"
+      ]
+    },
+    {
+      "stretch_id": "B04",
+      "name_en": "Parallel Arm Chest Stretch",
+      "name_zh": "直臂扶墙胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "肱桡肌",
+        "喙肱肌"
+      ],
+      "technique": "站立，一侧手臂向后伸直并与地面平行，扶住固定物体，随后将双肩与躯干向远离伸展手臂的方向转动",
+      "caution_notes": "**要点**：站立，一侧手臂向后伸直并与地面平行，扶住固定物体，随后将双肩与躯干向远离伸展手臂的方向转动；**注意**：保持手臂与地面平行，手指指向后方；**互补**：`B02`",
+      "complementary_ids": [
+        "B02"
+      ]
+    },
+    {
+      "stretch_id": "B05",
+      "name_en": "Bent Arm Chest Stretch",
+      "name_zh": "屈臂扶墙胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "前锯肌"
+      ],
+      "technique": "站立，一侧上臂向侧方平伸，前臂与地面垂直并贴靠在固定物体上，随后将双肩与躯干向远离伸展手臂的方向转动",
+      "caution_notes": "**要点**：站立，一侧上臂向侧方平伸，前臂与地面垂直并贴靠在固定物体上，随后将双肩与躯干向远离伸展手臂的方向转动；**注意**：保持上臂与地面平行；**互补**：`B04`",
+      "complementary_ids": [
+        "B04"
+      ]
+    },
+    {
+      "stretch_id": "B06",
+      "name_en": "Assisted Reverse Chest Stretch",
+      "name_zh": "辅助反向胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "三角肌前束",
+        "胸大肌",
+        "胸小肌"
+      ],
+      "secondary_muscles": [
+        "肱二头肌",
+        "喙肱肌"
+      ],
+      "technique": "背对桌子或长凳直立，双手扶住桌沿或凳沿，缓慢降低整个身体重心",
+      "caution_notes": "**要点**：背对桌子或长凳直立，双手扶住桌沿或凳沿，缓慢降低整个身体重心；**注意**：用双腿力量控制身体下移的速度，切勿过快下沉身体；**互补**：`A16`",
+      "complementary_ids": [
+        "A16"
+      ]
+    },
+    {
+      "stretch_id": "B07",
+      "name_en": "Bent-Over Chest Stretch",
+      "name_zh": "俯身支手胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "前锯肌",
+        "大圆肌"
+      ],
+      "technique": "面对墙面站立，双手扶于墙面略高于头顶的位置。缓慢下沉双肩，如同将下巴向地面靠近",
+      "caution_notes": "**要点**：面对墙面站立，双手扶于墙面略高于头顶的位置。缓慢下沉双肩，如同将下巴向地面靠近；**注意**：保持双臂伸直，手指笔直指向上方；**互补**：`B01`",
+      "complementary_ids": [
+        "B01"
+      ]
+    },
+    {
+      "stretch_id": "B08",
+      "name_en": "Kneeling Chest Stretch",
+      "name_zh": "跪姿俯身胸部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "胸大肌",
+        "胸小肌",
+        "三角肌前束"
+      ],
+      "secondary_muscles": [
+        "前锯肌",
+        "大圆肌"
+      ],
+      "technique": "跪于椅子或桌子前的地面上，在头顶上方交叠双侧前臂，将手臂搭在椅子或桌面上，然后向地面方向下压上身",
+      "caution_notes": "**要点**：跪于椅子或桌子前的地面上，在头顶上方交叠双侧前臂，将手臂搭在椅子或桌面上，然后向地面方向下压上身；**注意**：保持双肘弯曲，可通过改变双臂间距来微调拉伸角度与感受；**互补**：`B01, B07`",
+      "complementary_ids": [
+        "B01",
+        "B07"
+      ]
+    },
+    {
+      "stretch_id": "B09",
+      "name_en": "Reaching-Down Triceps Stretch",
+      "name_zh": "手背下伸肱三头肌拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "肱三头肌"
+      ],
+      "secondary_muscles": [
+        "背阔肌",
+        "大圆肌",
+        "小圆肌"
+      ],
+      "technique": "双手绕至脑后，双肘指向正上方，随后双手沿背部尽量向下伸展",
+      "caution_notes": "**要点**：双手绕至脑后，双肘指向正上方，随后双手沿背部尽量向下伸展；**注意**：切勿长时间维持此拉伸，因该姿势会限制肩部血液循环；**互补**：`A14, B08`",
+      "complementary_ids": [
+        "A14",
+        "B08"
+      ]
+    },
+    {
+      "stretch_id": "B10",
+      "name_en": "Triceps Stretch",
+      "name_zh": "过顶屈肘肱三头肌拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "肱三头肌"
+      ],
+      "secondary_muscles": [
+        "背阔肌",
+        "大圆肌",
+        "小圆肌"
+      ],
+      "technique": "站立，将一只手置于颈后，肘尖指向上方，随后用另一只手（或借助绳子、毛巾）将该侧肘部向下牵拉",
+      "caution_notes": "**要点**：站立，将一只手置于颈后，肘尖指向上方，随后用另一只手（或借助绳子、毛巾）将该侧肘部向下牵拉；**注意**：切勿长时间维持此拉伸，因该姿势会限制肩部血液循环；**互补**：`D03`",
+      "complementary_ids": [
+        "D03"
+      ]
+    },
+    {
+      "stretch_id": "B11",
+      "name_en": "Kneeling Forearm Stretch",
+      "name_zh": "跪姿前臂屈肌拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "肱二头肌",
+        "肱肌",
+        "肱桡肌",
+        "喙肱肌"
+      ],
+      "secondary_muscles": [
+        "旋前圆肌",
+        "桡侧腕屈肌",
+        "尺侧腕屈肌",
+        "掌长肌"
+      ],
+      "technique": "双膝跪撑于地，前臂前侧朝向前方，手指指向后方贴地，随后身体缓慢向后移动",
+      "caution_notes": "**要点**：双膝跪撑于地，前臂前侧朝向前方，手指指向后方贴地，随后身体缓慢向后移动；**注意**：视个人最紧张的部位而定，拉伸感可能更多集中于前臂或上臂。若需降低拉伸难度，可将双手向膝盖方向移近；**互补**：`B12`",
+      "complementary_ids": [
+        "B12"
+      ]
+    },
+    {
+      "stretch_id": "B12",
+      "name_en": "Palms-Out Forearm Stretch",
+      "name_zh": "掌心朝外前臂拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "旋前圆肌",
+        "桡侧腕屈肌",
+        "尺侧腕屈肌",
+        "掌长肌"
+      ],
+      "secondary_muscles": [
+        "指浅屈肌",
+        "指深屈肌",
+        "拇长屈肌"
+      ],
+      "technique": "双手在胸前十指交叉，随后伸直双臂并将掌心向外翻转推出",
+      "caution_notes": "**要点**：双手在胸前十指交叉，随后伸直双臂并将掌心向外翻转推出；**注意**：前臂、手腕及手指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B13`",
+      "complementary_ids": [
+        "B13"
+      ]
+    },
+    {
+      "stretch_id": "B13",
+      "name_en": "Fingers-Down Forearm Stretch",
+      "name_zh": "指尖朝下前臂伸肌拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "肱肌",
+        "肱桡肌",
+        "旋前圆肌",
+        "桡侧腕屈肌",
+        "尺侧腕屈肌",
+        "掌长肌"
+      ],
+      "secondary_muscles": [
+        "指浅屈肌",
+        "指深屈肌",
+        "拇长屈肌"
+      ],
+      "technique": "握住一侧手指并将掌心朝外，伸直该侧手臂，随后用另一只手将手指向后拉展",
+      "caution_notes": "**要点**：握住一侧手指并将掌心朝外，伸直该侧手臂，随后用另一只手将手指向后拉展；**注意**：前臂、手腕及手指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B11`",
+      "complementary_ids": [
+        "B11"
+      ]
+    },
+    {
+      "stretch_id": "B14",
+      "name_en": "Finger Stretch",
+      "name_zh": "手指伸展拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "指浅屈肌",
+        "指深屈肌",
+        "拇长屈肌",
+        "拇短屈肌"
+      ],
+      "secondary_muscles": [
+        "拇对掌肌",
+        "小指对掌肌",
+        "骨间掌侧肌"
+      ],
+      "technique": "双手各指指尖相对贴合，轻柔地将双侧掌心相向推压",
+      "caution_notes": "**要点**：双手各指指尖相对贴合，轻柔地将双侧掌心相向推压；**注意**：前臂、手腕及手指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B13`",
+      "complementary_ids": [
+        "B13"
+      ]
+    },
+    {
+      "stretch_id": "B15",
+      "name_en": "Thumb Stretch",
+      "name_zh": "拇指拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "拇长屈肌",
+        "拇短屈肌"
+      ],
+      "secondary_muscles": [
+        "拇收肌",
+        "拇对掌肌"
+      ],
+      "technique": "起始时其余四指指向上方、拇指向侧方伸出，随后用另一只手将拇指向下轻柔牵拉",
+      "caution_notes": "**要点**：起始时其余四指指向上方、拇指向侧方伸出，随后用另一只手将拇指向下轻柔牵拉；**注意**：手掌与拇指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B12, B14`",
+      "complementary_ids": [
+        "B12",
+        "B14"
+      ]
+    },
+    {
+      "stretch_id": "B16",
+      "name_en": "Fingers-Down Wrist Stretch",
+      "name_zh": "指尖朝下腕部拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "尺侧腕伸肌",
+        "桡侧腕长伸肌",
+        "桡侧腕短伸肌",
+        "指伸肌"
+      ],
+      "secondary_muscles": [
+        "小指伸肌",
+        "示指伸肌"
+      ],
+      "technique": "伸直一侧手臂的同时握住该侧手指，将手指向身体方向牵拉",
+      "caution_notes": "**要点**：伸直一侧手臂的同时握住该侧手指，将手指向身体方向牵拉；**注意**：前臂、手腕及手指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B17`",
+      "complementary_ids": [
+        "B17"
+      ]
+    },
+    {
+      "stretch_id": "B17",
+      "name_en": "Rotating Wrist Stretch",
+      "name_zh": "旋腕前臂拉伸",
+      "region_code": "arm_chest",
+      "primary_muscles": [
+        "肱桡肌",
+        "尺侧腕伸肌",
+        "旋后肌"
+      ],
+      "secondary_muscles": [
+        "指伸肌",
+        "拇长伸肌",
+        "拇短伸肌"
+      ],
+      "technique": "将一侧手臂笔直前伸至与地面平行。先将手腕向下并向外旋转，再用另一只手辅助将手进一步向上旋拧",
+      "caution_notes": "**要点**：将一侧手臂笔直前伸至与地面平行。先将手腕向下并向外旋转，再用另一只手辅助将手进一步向上旋拧；**注意**：前臂、手腕及手指包含大量细小的肌肉、肌腱与韧带。切勿过快或用力过猛地施力，以免过度拉伸该区域；**互补**：`B16`",
+      "complementary_ids": [
+        "B16"
+      ]
+    },
+    {
+      "stretch_id": "C01",
+      "name_en": "On Elbows Stomach Stretch",
+      "name_zh": "肘撑俯卧腹部拉伸",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "腰大肌",
+        "腰小肌",
+        "髂肌"
+      ],
+      "technique": "俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，用双肘支撑抬起上身",
+      "caution_notes": "**要点**：俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，用双肘支撑抬起上身；**注意**：对于大多数全天久坐的人群（如办公室职员、司机等），身体前侧肌群往往极度紧张且柔韧性差。初次尝试此拉伸时务必谨慎，每次重复之间留足休息时间；**互补**：`C03`",
+      "complementary_ids": [
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "C02",
+      "name_en": "Rising Stomach Stretch",
+      "name_zh": "手撑上起腹部拉伸（眼镜蛇式）",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "肋间外肌",
+        "肋间内肌",
+        "腹外斜肌",
+        "腹内斜肌",
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "腰大肌",
+        "腰小肌",
+        "髂肌"
+      ],
+      "technique": "俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，伸直双臂撑起上身",
+      "caution_notes": "**要点**：俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，伸直双臂撑起上身；**注意**：对于大多数全天久坐的人群（如办公室职员、司机等），身体前侧肌群往往极度紧张且柔韧性差。初次尝试此拉伸时务必谨慎，每次重复之间留足休息时间；**互补**：`C03`",
+      "complementary_ids": [
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "C03",
+      "name_en": "Rotating Stomach Stretch",
+      "name_zh": "手撑旋转腹部拉伸",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "腹外斜肌",
+        "腹内斜肌",
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "腰方肌",
+        "腰大肌",
+        "腰小肌",
+        "髂肌"
+      ],
+      "technique": "俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，伸直双臂撑起上身。随后缓慢弯曲一侧手臂，将该侧肩部向地面方向旋转下压",
+      "caution_notes": "**要点**：俯卧于地，双手收拢至肩部附近。保持髋部紧贴地面，目视前方，伸直双臂撑起上身。随后缓慢弯曲一侧手臂，将该侧肩部向地面方向旋转下压；**注意**：对于大多数全天久坐的人群（如办公室职员、司机等），身体前侧肌群往往极度紧张且柔韧性差。初次尝试此拉伸时务必谨慎，每次重复之间留足休息时间；**互补**：`C06`",
+      "complementary_ids": [
+        "C06"
+      ]
+    },
+    {
+      "stretch_id": "C04",
+      "name_en": "Standing Lean-Back Stomach Stretch",
+      "name_zh": "站姿后仰腹部拉伸",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "肋间外肌",
+        "肋间内肌",
+        "腹外斜肌",
+        "腹内斜肌",
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "腰大肌",
+        "腰小肌",
+        "髂肌"
+      ],
+      "technique": "保持直立，双脚与肩同宽，双手扶于臀部提供支撑。抬头向上看，从腰部开始缓慢向后仰身",
+      "caution_notes": "**要点**：保持直立，双脚与肩同宽，双手扶于臀部提供支撑。抬头向上看，从腰部开始缓慢向后仰身；**注意**：若患有下背痛或腰部曾受伤，切勿进行此拉伸。初次尝试时务必谨慎，每次重复之间留足休息时间；**互补**：`C02`",
+      "complementary_ids": [
+        "C02"
+      ]
+    },
+    {
+      "stretch_id": "C05",
+      "name_en": "Standing Lean-Back Side Stomach Stretch",
+      "name_zh": "站姿后仰侧倾腹部拉伸",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "腹外斜肌",
+        "腹内斜肌",
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "腰方肌",
+        "腰大肌",
+        "腰小肌",
+        "髂肌"
+      ],
+      "technique": "保持直立，双脚与肩同宽，一只手扶于臀部。抬头向上看，从腰部缓慢向后仰身，随后将对侧手臂向后上方伸展并带动腰部旋转",
+      "caution_notes": "**要点**：保持直立，双脚与肩同宽，一只手扶于臀部。抬头向上看，从腰部缓慢向后仰身，随后将对侧手臂向后上方伸展并带动腰部旋转；**注意**：若患有下背痛或腰部曾受伤，切勿进行此拉伸。初次尝试时务必谨慎，每次重复之间留足休息时间；**互补**：`C03`",
+      "complementary_ids": [
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "C06",
+      "name_en": "Back Arching Stomach Stretch",
+      "name_zh": "瑞士球仰卧背弓腹部拉伸",
+      "region_code": "abdomen",
+      "primary_muscles": [
+        "肋间外肌",
+        "肋间内肌",
+        "腹外斜肌",
+        "腹内斜肌",
+        "腹横肌",
+        "腹直肌"
+      ],
+      "secondary_muscles": [
+        "胸大肌",
+        "胸小肌"
+      ],
+      "technique": "坐于瑞士球上，身体向后仰躺的同时缓慢将球向前滚动，让背部与双肩自然靠在球面上，双臂垂放于身体两侧",
+      "caution_notes": "**要点**：坐于瑞士球上，身体向后仰躺的同时缓慢将球向前滚动，让背部与双肩自然靠在球面上，双臂垂放于身体两侧；**注意**：对于大多数全天久坐的人群（如办公室职员、司机等），身体前侧肌群往往极度紧张且柔韧性差。初次尝试此拉伸时务必谨慎，每次重复之间留足休息时间；**互补**：`C02`",
+      "complementary_ids": [
+        "C02"
+      ]
+    },
+    {
+      "stretch_id": "D01",
+      "name_en": "Reaching Forward Upper Back Stretch",
+      "name_zh": "前伸上背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌"
+      ],
+      "secondary_muscles": [
+        "头半棘肌",
+        "颈半棘肌",
+        "头棘肌",
+        "颈棘肌",
+        "头最长肌",
+        "颈最长肌",
+        "头夹肌",
+        "颈夹肌"
+      ],
+      "technique": "站立，双臂在胸前伸出并交叉。双手尽可能向前推伸，同时让头部向前自然垂落",
+      "caution_notes": "**要点**：站立，双臂在胸前伸出并交叉。双手尽可能向前推伸，同时让头部向前自然垂落；**注意**：专注感受双手向前伸展并将双侧肩胛骨向两侧拉开的动作；**互补**：`D05`",
+      "complementary_ids": [
+        "D05"
+      ]
+    },
+    {
+      "stretch_id": "D02",
+      "name_en": "Reaching Upper Back Stretch",
+      "name_zh": "单臂抓柱上背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "斜方肌",
+        "菱形肌",
+        "背阔肌",
+        "三角肌后束"
+      ],
+      "secondary_muscles": [
+        "大圆肌"
+      ],
+      "technique": "面对门框边缘或立柱呈蹲姿，单手牢牢抓住门框或立柱，随后身体向远离门框的方向后仰倾倒",
+      "caution_notes": "**要点**：面对门框边缘或立柱呈蹲姿，单手牢牢抓住门框或立柱，随后身体向远离门框的方向后仰倾倒；**注意**：身体向后倾斜，借助自身体重完成拉伸。充分放松上背部，使其自然拱圆并将双侧肩胛骨拉开；**互补**：`D01, A08`",
+      "complementary_ids": [
+        "D01",
+        "A08"
+      ]
+    },
+    {
+      "stretch_id": "D03",
+      "name_en": "Reach-Up Back Stretch",
+      "name_zh": "上伸背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "背阔肌"
+      ],
+      "secondary_muscles": [
+        "大圆肌"
+      ],
+      "technique": "站立，双臂交叉后举过头顶，尽可能向正上方伸展",
+      "caution_notes": "**要点**：站立，双臂交叉后举过头顶，尽可能向正上方伸展；**注意**：让头部自然前低，以便双臂能够笔直向上伸展而不触碰头部；**互补**：`D04`",
+      "complementary_ids": [
+        "D04"
+      ]
+    },
+    {
+      "stretch_id": "D04",
+      "name_en": "Lying Whole Body Stretch",
+      "name_zh": "仰卧全身伸展拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "前锯肌",
+        "背阔肌"
+      ],
+      "secondary_muscles": [
+        "大圆肌"
+      ],
+      "technique": "仰卧于地，双臂向头顶后方伸直。勾起脚尖，随后尽可能将全身上下拉长",
+      "caution_notes": "**要点**：仰卧于地，双臂向头顶后方伸直。勾起脚尖，随后尽可能将全身上下拉长；**注意**：伸展双腿时应专注于以脚跟向远处蹬推，而非用脚尖前伸；**互补**：`D03`",
+      "complementary_ids": [
+        "D03"
+      ]
+    },
+    {
+      "stretch_id": "D05",
+      "name_en": "Sitting Bent-Over Back Stretch",
+      "name_zh": "坐姿俯身背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "颈半棘肌",
+        "胸半棘肌",
+        "颈棘肌",
+        "胸棘肌",
+        "颈最长肌",
+        "胸最长肌",
+        "颈夹肌",
+        "颈髂肋肌",
+        "胸髂肋肌"
+      ],
+      "secondary_muscles": [
+        "棘间肌",
+        "回旋肌"
+      ],
+      "technique": "坐于地面，双腿向前伸直并拢或分开约 45 度，脚尖朝上，双臂放松垂于体侧或放于大腿上。放松背部与颈部，随后让头部与胸部自然向前低垂",
+      "caution_notes": "**要点**：坐于地面，双腿向前伸直并拢或分开约 45 度，脚尖朝上，双臂放松垂于体侧或放于大腿上。放松背部与颈部，随后让头部与胸部自然向前低垂；**注意**：此拉伸的主要牵拉感取决于个人最紧张的部位：部分人会在颈部和上背部感到最强张力，另一些人则集中在下背部和腘绳肌。该动作能很好地反映出你需要重点改善柔韧性的部位；**互补**：`D01`",
+      "complementary_ids": [
+        "D01"
+      ]
+    },
+    {
+      "stretch_id": "D06",
+      "name_en": "Sitting Side Reach Stretch",
+      "name_zh": "坐姿侧向伸展拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "横突间肌",
+        "回旋肌",
+        "多裂肌"
+      ],
+      "secondary_muscles": [
+        "腹外斜肌",
+        "腹内斜肌",
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "technique": "坐姿，一条腿向侧方伸直且脚尖朝上，另一条腿屈膝将脚收至对侧膝部附近。头部向前自然低垂，双手同时向伸直腿脚尖的外侧方向伸展",
+      "caution_notes": "**要点**：坐姿，一条腿向侧方伸直且脚尖朝上，另一条腿屈膝将脚收至对侧膝部附近。头部向前自然低垂，双手同时向伸直腿脚尖的外侧方向伸展；**注意**：能否触碰到脚尖并不重要，只需朝脚尖外侧方向尽力伸展即可；**互补**：`D21`",
+      "complementary_ids": [
+        "D21"
+      ]
+    },
+    {
+      "stretch_id": "D07",
+      "name_en": "Standing Knee-To-Chest Stretch",
+      "name_zh": "站姿抱膝至胸拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌"
+      ],
+      "technique": "站姿下，用双手将一侧膝盖抱拉向胸口",
+      "caution_notes": "**要点**：站姿下，用双手将一侧膝盖抱拉向胸口；**注意**：进行此拉伸时请确保站立平衡，或背靠固定物体以免摔倒；**互补**：`D08`",
+      "complementary_ids": [
+        "D08"
+      ]
+    },
+    {
+      "stretch_id": "D08",
+      "name_en": "Lying Knee-To-Chest Stretch",
+      "name_zh": "仰卧单膝抱胸拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌"
+      ],
+      "technique": "仰卧于地，一条腿平伸贴地，用双手将另一侧膝盖抱拉向胸口",
+      "caution_notes": "**要点**：仰卧于地，一条腿平伸贴地，用双手将另一侧膝盖抱拉向胸口；**注意**：保持背部、头部和颈部平贴地面，切勿忍不住将头部抬离地面；**互补**：`D08`",
+      "complementary_ids": [
+        "D08"
+      ]
+    },
+    {
+      "stretch_id": "D09",
+      "name_en": "Lying Double Knee-To-Chest Stretch",
+      "name_zh": "仰卧双膝抱胸拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌",
+        "胸棘肌",
+        "胸最长肌"
+      ],
+      "technique": "仰卧于地，用双手同时将双膝抱拉向胸口",
+      "caution_notes": "**要点**：仰卧于地，用双手同时将双膝抱拉向胸口；**注意**：保持背部、头部和颈部平贴地面，切勿忍不住将头部抬离地面；**互补**：`D07`",
+      "complementary_ids": [
+        "D07"
+      ]
+    },
+    {
+      "stretch_id": "D10",
+      "name_en": "Kneeling Reach Forward Stretch",
+      "name_zh": "跪姿前伸背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "背阔肌"
+      ],
+      "secondary_muscles": [
+        "大圆肌",
+        "前锯肌"
+      ],
+      "technique": "跪于地面，双手向前伸展。让头部自然前垂，同时将臀部向双脚方向下坐后推",
+      "caution_notes": "**要点**：跪于地面，双手向前伸展。让头部自然前垂，同时将臀部向双脚方向下坐后推；**注意**：可利用双手与手指缓慢向前移步以进一步延展手臂与拉伸幅度，但切勿将臀部抬离双脚；**互补**：`D04`",
+      "complementary_ids": [
+        "D04"
+      ]
+    },
+    {
+      "stretch_id": "D11",
+      "name_en": "Kneeling Back-Arch Stretch",
+      "name_zh": "跪姿拱背拉伸（猫式）",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "颈半棘肌",
+        "胸半棘肌",
+        "颈棘肌",
+        "胸棘肌",
+        "颈最长肌",
+        "胸最长肌",
+        "颈夹肌",
+        "颈髂肋肌",
+        "胸髂肋肌"
+      ],
+      "secondary_muscles": [
+        "棘间肌",
+        "回旋肌"
+      ],
+      "technique": "双手与双膝四点跪撑于地。低头使头部向前垂落，同时将背部向上拱起",
+      "caution_notes": "**要点**：双手与双膝四点跪撑于地。低头使头部向前垂落，同时将背部向上拱起；**注意**：缓慢而有控制地完成此拉伸，将体重均匀分散于双膝与双手上；**互补**：`D05, D09`",
+      "complementary_ids": [
+        "D05",
+        "D09"
+      ]
+    },
+    {
+      "stretch_id": "D12",
+      "name_en": "Kneeling Back-Slump Stretch",
+      "name_zh": "跪姿塌腰拉伸（牛式）",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "腹横肌",
+        "腹直肌"
+      ],
+      "technique": "双手与双膝四点跪撑于地。抬头向上看，同时让背部向下塌陷放松",
+      "caution_notes": "**要点**：双手与双膝四点跪撑于地。抬头向上看，同时让背部向下塌陷放松；**注意**：缓慢而有控制地完成此拉伸，将体重均匀分散于双膝与双手上；**互补**：`C02, C03`",
+      "complementary_ids": [
+        "C02",
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "D13",
+      "name_en": "Kneeling Back Rotation Stretch",
+      "name_zh": "跪姿背部旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "secondary_muscles": [
+        "腹外斜肌",
+        "腹内斜肌",
+        "胸大肌"
+      ],
+      "technique": "跪于地面并抬起一侧手臂，随后抬头向上看的同时旋转双肩与中背部",
+      "caution_notes": "**要点**：跪于地面并抬起一侧手臂，随后抬头向上看的同时旋转双肩与中背部；**注意**：保持上举手臂笔直指向正上方，目光随手移动，这有助于将拉伸感进一步延伸至颈部；**互补**：`D14`",
+      "complementary_ids": [
+        "D14"
+      ]
+    },
+    {
+      "stretch_id": "D14",
+      "name_en": "Standing Back Rotation Stretch",
+      "name_zh": "站姿背部旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "secondary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌"
+      ],
+      "technique": "站立，双脚与肩同宽。双手交叉置于胸前，保持背部与双肩直立，缓慢将双肩向一侧旋转",
+      "caution_notes": "**要点**：站立，双脚与肩同宽。双手交叉置于胸前，保持背部与双肩直立，缓慢将双肩向一侧旋转；**注意**：如需加大拉伸幅度，可用双手辅助将上身向同侧进一步牵拉旋转；**互补**：`D16`",
+      "complementary_ids": [
+        "D16"
+      ]
+    },
+    {
+      "stretch_id": "D15",
+      "name_en": "Standing Reach-Up Back Rotation Stretch",
+      "name_zh": "站姿上举背部旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "secondary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌"
+      ],
+      "technique": "站立，双脚与肩同宽。双手举过头顶，保持背部与双肩直立，缓慢将双肩向一侧旋转",
+      "caution_notes": "**要点**：站立，双脚与肩同宽。双手举过头顶，保持背部与双肩直立，缓慢将双肩向一侧旋转；**注意**：微微向后仰身可侧重拉伸腹斜肌；若患有下背痛则切勿进行此动作；**互补**：`D13`",
+      "complementary_ids": [
+        "D13"
+      ]
+    },
+    {
+      "stretch_id": "D16",
+      "name_en": "Lying Leg Cross-Over Stretch",
+      "name_zh": "仰卧交叉腿脊柱旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌",
+        "臀中肌",
+        "臀小肌",
+        "阔筋膜张肌"
+      ],
+      "technique": "仰卧于地，将一条腿交叉跨过另一条腿。双臂向身体两侧展开，双腿保持伸直，顺势让背部与髋部随腿部一同旋转",
+      "caution_notes": "**要点**：仰卧于地，将一条腿交叉跨过另一条腿。双臂向身体两侧展开，双腿保持伸直，顺势让背部与髋部随腿部一同旋转；**注意**：保持双肩平贴地面，拉伸过程中避免抬肩。切勿猛力将腿甩向一侧，只需利用腿部自身重力完成主要拉伸即可；**互补**：`D17`",
+      "complementary_ids": [
+        "D17"
+      ]
+    },
+    {
+      "stretch_id": "D17",
+      "name_en": "Lying Knee Roll-Over Stretch",
+      "name_zh": "仰卧双膝侧倒旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "technique": "仰卧于地，双膝并拢并略微抬起。双臂向身体两侧展开，随后让背部与髋部随双膝向一侧倾倒旋转",
+      "caution_notes": "**要点**：仰卧于地，双膝并拢并略微抬起。双臂向身体两侧展开，随后让背部与髋部随双膝向一侧倾倒旋转；**注意**：保持双肩平贴地面，拉伸过程中避免抬肩。切勿猛力将双腿甩向一侧，只需利用双腿自身重力完成主要拉伸即可；**互补**：`D14`",
+      "complementary_ids": [
+        "D14"
+      ]
+    },
+    {
+      "stretch_id": "D18",
+      "name_en": "Sitting Knee-Up Rotation Stretch",
+      "name_zh": "坐姿屈膝脊柱旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌",
+        "臀中肌",
+        "臀小肌",
+        "阔筋膜张肌"
+      ],
+      "secondary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "technique": "坐姿，一条腿伸直，另一条腿屈膝跨过伸直腿的膝盖外侧。转动双肩，用对侧手臂抵住抬起的膝盖外侧，辅助旋转双肩与背部",
+      "caution_notes": "**要点**：坐姿，一条腿伸直，另一条腿屈膝跨过伸直腿的膝盖外侧。转动双肩，用对侧手臂抵住抬起的膝盖外侧，辅助旋转双肩与背部；**注意**：保持髋部端正稳定，专注于旋转下背部；**互补**：`D16`",
+      "complementary_ids": [
+        "D16"
+      ]
+    },
+    {
+      "stretch_id": "D19",
+      "name_en": "Sitting Knee-Up Extended Rotation Stretch",
+      "name_zh": "坐姿屈膝加强旋转拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "臀大肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "胸半棘肌",
+        "胸棘肌",
+        "胸最长肌",
+        "胸髂肋肌",
+        "腰髂肋肌",
+        "多裂肌",
+        "回旋肌",
+        "横突间肌",
+        "棘间肌"
+      ],
+      "technique": "坐姿，一条腿屈膝折叠于另一条腿下方，另一只脚跨过膝盖外侧踩地。随后转动双肩，用对侧手臂抵住抬起的膝盖外侧，辅助旋转双肩与背部",
+      "caution_notes": "**要点**：坐姿，一条腿屈膝折叠于另一条腿下方，另一只脚跨过膝盖外侧踩地。随后转动双肩，用对侧手臂抵住抬起的膝盖外侧，辅助旋转双肩与背部；**注意**：保持髋部端正稳定，专注于旋转下背部。此拉伸对髋部柔韧性有一定要求，若髋部出现疼痛或过度紧绷感，请勿进行；**互补**：`D17, D21`",
+      "complementary_ids": [
+        "D17",
+        "D21"
+      ]
+    },
+    {
+      "stretch_id": "D20",
+      "name_en": "Kneeling Reach-Around Stretch",
+      "name_zh": "跪姿转身背部拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌",
+        "横突间肌",
+        "回旋肌",
+        "多裂肌"
+      ],
+      "technique": "双手与双膝四点跪撑于地，随后抬起一只手向身体后外侧绕伸，朝向同侧脚踝。保持背部与地面平行",
+      "caution_notes": "**要点**：双手与双膝四点跪撑于地，随后抬起一只手向身体后外侧绕伸，朝向同侧脚踝。保持背部与地面平行；**注意**：保持大腿与地面垂直，背部平直且与地面平行，将体重均匀分配于双膝与支撑手上；**互补**：`D23`",
+      "complementary_ids": [
+        "D23"
+      ]
+    },
+    {
+      "stretch_id": "D21",
+      "name_en": "Standing Lateral Side Stretch",
+      "name_zh": "站姿躯干侧屈拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌",
+        "横突间肌",
+        "回旋肌",
+        "多裂肌"
+      ],
+      "technique": "站立，双脚约与肩同宽，目视前方。保持身体直立，缓慢向左侧或右侧侧屈，同侧手沿大腿外侧向下滑伸，切勿向前弯腰",
+      "caution_notes": "**要点**：站立，双脚约与肩同宽，目视前方。保持身体直立，缓慢向左侧或右侧侧屈，同侧手沿大腿外侧向下滑伸，切勿向前弯腰；**注意**：切勿向前倾或向后仰，专注于保持上身挺直侧屈；**互补**：`D23`",
+      "complementary_ids": [
+        "D23"
+      ]
+    },
+    {
+      "stretch_id": "D22",
+      "name_en": "Reaching Lateral Side Stretch",
+      "name_zh": "站姿举臂躯干侧屈拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌",
+        "背阔肌"
+      ],
+      "secondary_muscles": [
+        "小圆肌",
+        "腰髂肋肌",
+        "横突间肌",
+        "回旋肌",
+        "多裂肌"
+      ],
+      "technique": "站立，双脚与肩同宽，缓慢向一侧侧屈，同时将对侧手臂举过头顶向侧方伸展，切勿向前弯腰",
+      "caution_notes": "**要点**：站立，双脚与肩同宽，缓慢向一侧侧屈，同时将对侧手臂举过头顶向侧方伸展，切勿向前弯腰；**注意**：切勿向前倾或向后仰，专注于保持上身挺直侧屈；**互补**：`D20, D23`",
+      "complementary_ids": [
+        "D20",
+        "D23"
+      ]
+    },
+    {
+      "stretch_id": "D23",
+      "name_en": "Sitting Lateral Side Stretch",
+      "name_zh": "坐姿躯干侧屈拉伸",
+      "region_code": "back_trunk",
+      "primary_muscles": [
+        "腰方肌",
+        "腹外斜肌",
+        "腹内斜肌"
+      ],
+      "secondary_muscles": [
+        "腰髂肋肌",
+        "横突间肌",
+        "回旋肌",
+        "多裂肌"
+      ],
+      "technique": "坐于椅上，双脚平放地面，目视正前方，保持躯干直立。缓慢向左侧或右侧侧屈，同时用同侧手向地面方向伸展，切勿向前弯腰",
+      "caution_notes": "**要点**：坐于椅上，双脚平放地面，目视正前方，保持躯干直立。缓慢向左侧或右侧侧屈，同时用同侧手向地面方向伸展，切勿向前弯腰；**注意**：切勿向前倾或向后仰，专注于保持上身挺直侧屈；**互补**：`D06`",
+      "complementary_ids": [
+        "D06"
+      ]
+    },
+    {
+      "stretch_id": "E01",
+      "name_en": "Lying Cross-Over Knee Pull-Down Stretch",
+      "name_zh": "仰卧交叉腿压膝髋臀拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "阔筋膜张肌",
+        "梨状肌"
+      ],
+      "technique": "仰卧于地，将一条腿交叉跨过另一条腿，脚收拢至对侧膝部附近，用对侧手臂将抬起的膝盖向地面方向下拉",
+      "caution_notes": "**要点**：仰卧于地，将一条腿交叉跨过另一条腿，脚收拢至对侧膝部附近，用对侧手臂将抬起的膝盖向地面方向下拉；**注意**：保持双肩平贴地面，专注于将抬起的膝盖向地面方向拉近，而不是向上拉向胸口；**互补**：`E09`",
+      "complementary_ids": [
+        "E09"
+      ]
+    },
+    {
+      "stretch_id": "E02",
+      "name_en": "Lying Leg Tuck Hip Stretch",
+      "name_zh": "仰卧抱腿髋部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "俯卧于地，将一条腿屈膝收折于腹部下方，上身向地面方向下压倾斜",
+      "caution_notes": "**要点**：俯卧于地，将一条腿屈膝收折于腹部下方，上身向地面方向下压倾斜；**注意**：该体位相对较难进入，请确保身体获得稳固支撑，并善用双手维持平衡；**互补**：`E04`",
+      "complementary_ids": [
+        "E04"
+      ]
+    },
+    {
+      "stretch_id": "E03",
+      "name_en": "Standing Leg Tuck Hip Stretch",
+      "name_zh": "站姿屈膝抱腿髋部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "站于椅子或桌子旁，将远离支撑物一侧的脚搭放于椅子或桌面上。放松该侧腿部，上身前倾，同时弯曲另一侧支撑腿使身体向地面方向下蹲",
+      "caution_notes": "**要点**：站于椅子或桌子旁，将远离支撑物一侧的脚搭放于椅子或桌面上。放松该侧腿部，上身前倾，同时弯曲另一侧支撑腿使身体向地面方向下蹲；**注意**：利用站立支撑腿控制拉伸强度，下蹲越低，感受到的牵拉张力越强；**互补**：`E02`",
+      "complementary_ids": [
+        "E02"
+      ]
+    },
+    {
+      "stretch_id": "E04",
+      "name_en": "Standing Leg Resting Buttocks Stretch",
+      "name_zh": "站姿翘腿搁桌臀部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "站于椅子或桌子旁扶稳以保持平衡，将一侧脚踝搭在对侧膝盖上方，随后缓慢向下屈膝下蹲",
+      "caution_notes": "**要点**：站于椅子或桌子旁扶稳以保持平衡，将一侧脚踝搭在对侧膝盖上方，随后缓慢向下屈膝下蹲；**注意**：利用站立支撑腿控制拉伸强度，下蹲越低，感受到的牵拉张力越强；**互补**：`E10`",
+      "complementary_ids": [
+        "E10"
+      ]
+    },
+    {
+      "stretch_id": "E05",
+      "name_en": "Sitting Rotational Hip Stretch",
+      "name_zh": "坐姿旋转髋部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "耻骨肌"
+      ],
+      "secondary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "technique": "坐姿，一条腿在身前盘折，另一条腿向臀部后方屈曲放置。将整个身体向臀部后方那条腿的方向倾斜",
+      "caution_notes": "**要点**：坐姿，一条腿在身前盘折，另一条腿向臀部后方屈曲放置。将整个身体向臀部后方那条腿的方向倾斜；**注意**：整个身体向后方腿部倾斜的幅度越大，感受到的牵拉张力越强；**互补**：`E06`",
+      "complementary_ids": [
+        "E06"
+      ]
+    },
+    {
+      "stretch_id": "E06",
+      "name_en": "Standing Rotational Hip Stretch",
+      "name_zh": "站姿旋转髋部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "耻骨肌"
+      ],
+      "secondary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "technique": "站于桌子旁，将一侧小腿向侧方抬起并搭放于桌面上，随后缓慢下蹲降低身体重心",
+      "caution_notes": "**要点**：站于桌子旁，将一侧小腿向侧方抬起并搭放于桌面上，随后缓慢下蹲降低身体重心；**注意**：利用站立支撑腿控制拉伸强度，下蹲越低，感受到的牵拉张力越强；**互补**：`E05`",
+      "complementary_ids": [
+        "E05"
+      ]
+    },
+    {
+      "stretch_id": "E07",
+      "name_en": "Sitting Cross-Legged Reach Forward Stretch",
+      "name_zh": "盘腿坐姿前倾臀部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "盘腿坐于地，保持背部挺直，随后轻柔地将上身向前倾",
+      "caution_notes": "**要点**：盘腿坐于地，保持背部挺直，随后轻柔地将上身向前倾；**注意**：此拉伸的重点在于始终保持背部挺直，而非一味追求过度前倾；**互补**：`E08`",
+      "complementary_ids": [
+        "E08"
+      ]
+    },
+    {
+      "stretch_id": "E08",
+      "name_en": "Sitting Feet-Together Reach Forward Stretch",
+      "name_zh": "双足相对坐姿前倾髋部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "坐姿，双脚脚掌相对贴合，保持背部挺直，随后轻柔地将上身向前倾",
+      "caution_notes": "**要点**：坐姿，双脚脚掌相对贴合，保持背部挺直，随后轻柔地将上身向前倾；**注意**：此拉伸的重点在于始终保持背部挺直，而非一味追求过度前倾；**互补**：`E07`",
+      "complementary_ids": [
+        "E07"
+      ]
+    },
+    {
+      "stretch_id": "E09",
+      "name_en": "Sitting Knee-To-Chest Buttocks Stretch",
+      "name_zh": "坐姿抱膝至胸臀部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "technique": "坐姿，一条腿伸直，另一条腿屈膝跨过伸直腿的膝盖外侧。保持背部挺直、双肩正朝前方，将抬起的膝盖拉向对侧肩部",
+      "caution_notes": "**要点**：坐姿，一条腿伸直，另一条腿屈膝跨过伸直腿的膝盖外侧。保持背部挺直、双肩正朝前方，将抬起的膝盖拉向对侧肩部；**注意**：保持背部挺直且双肩正朝前方，可使臀部获得最大拉伸效果，务必克制将双肩转向膝盖方向的冲动；**互补**：`E01`",
+      "complementary_ids": [
+        "E01"
+      ]
+    },
+    {
+      "stretch_id": "E10",
+      "name_en": "Sitting Foot-To-Chest Buttocks Stretch",
+      "name_zh": "坐姿抱足至胸臀部拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "坐姿，一条腿伸直，双手握住另一侧脚踝，直接将其拉向胸口",
+      "caution_notes": "**要点**：坐姿，一条腿伸直，双手握住另一侧脚踝，直接将其拉向胸口；**注意**：用双手和双臂调节拉伸强度，脚拉得越靠近胸口，拉伸强度越大；**互补**：`E04`",
+      "complementary_ids": [
+        "E04"
+      ]
+    },
+    {
+      "stretch_id": "E11",
+      "name_en": "Lying Cross-Over Knee Pull-Up Stretch",
+      "name_zh": "仰卧交叉腿拉膝至胸拉伸",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "technique": "仰卧于地，将一条腿交叉跨过另一条腿，脚收拢至对侧膝部附近，用对侧手臂将抬起的膝盖向上拉向胸口",
+      "caution_notes": "**要点**：仰卧于地，将一条腿交叉跨过另一条腿，脚收拢至对侧膝部附近，用对侧手臂将抬起的膝盖向上拉向胸口；**注意**：保持双肩平贴地面，专注于将抬起的膝盖向上拉向胸口，而不是向下压向地面；**互补**：`E09`",
+      "complementary_ids": [
+        "E09"
+      ]
+    },
+    {
+      "stretch_id": "E12",
+      "name_en": "Sitting Leg Resting Buttocks Stretch",
+      "name_zh": "坐姿翘腿搁膝臀部拉伸（4字坐姿）",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "坐姿，一条腿微屈立起，将另一只脚抬起搭放在屈起腿的大腿上，随后缓慢向前倾身",
+      "caution_notes": "**要点**：坐姿，一条腿微屈立起，将另一只脚抬起搭放在屈起腿的大腿上，随后缓慢向前倾身；**注意**：该体位相对较难进入，请确保身体获得稳固支撑，必要时用双手撑地维持平衡。如需增加拉伸强度，可挺直背部并向前倾身；**互补**：`E10`",
+      "complementary_ids": [
+        "E10"
+      ]
+    },
+    {
+      "stretch_id": "E13",
+      "name_en": "Lying Leg Resting Buttocks Stretch",
+      "name_zh": "仰卧翘腿搁膝臀部拉伸（4字仰卧）",
+      "region_code": "hip_glutes",
+      "primary_muscles": [
+        "梨状肌",
+        "上孖肌",
+        "下孖肌",
+        "闭孔内肌",
+        "闭孔外肌",
+        "股方肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "仰卧于地，一条腿微屈，将另一只脚抬起搭放在屈起腿的大腿上，随后双手前伸握住屈起腿的膝部并将其拉向自身",
+      "caution_notes": "**要点**：仰卧于地，一条腿微屈，将另一只脚抬起搭放在屈起腿的大腿上，随后双手前伸握住屈起腿的膝部并将其拉向自身；**注意**：通过控制将膝盖拉向自身的力度来调节拉伸强度；**互补**：`E12`",
+      "complementary_ids": [
+        "E12"
+      ]
+    },
+    {
+      "stretch_id": "F01",
+      "name_en": "Kneeling Quad Stretch",
+      "name_zh": "单膝跪姿股四头肌/髋屈肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "髂肌",
+        "腰大肌",
+        "腰小肌"
+      ],
+      "secondary_muscles": [
+        "股直肌",
+        "缝匠肌"
+      ],
+      "technique": "单脚踩地、另一侧单膝跪地呈半跪姿，必要时扶住固定物体保持平衡，将髋部向前推送",
+      "caution_notes": "**要点**：单脚踩地、另一侧单膝跪地呈半跪姿，必要时扶住固定物体保持平衡，将髋部向前推送；**注意**：通过向前推送髋部的幅度来调节拉伸强度。如有需要，可在跪地膝盖下方垫一块毛巾或软垫以提升舒适度；**互补**：`F05`",
+      "complementary_ids": [
+        "F05"
+      ]
+    },
+    {
+      "stretch_id": "F02",
+      "name_en": "Standing Quad Stretch",
+      "name_zh": "站姿单腿抓踝股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "股内侧肌",
+        "股外侧肌",
+        "股中间肌"
+      ],
+      "secondary_muscles": [
+        "髂肌",
+        "腰大肌"
+      ],
+      "technique": "单腿站立保持平衡，将另一只脚向臀部后方拉起，保持双膝并拢的同时向前推送髋部，可手扶固定物保持平衡",
+      "caution_notes": "**要点**：单腿站立保持平衡，将另一只脚向臀部后方拉起，保持双膝并拢的同时向前推送髋部，可手扶固定物保持平衡；**注意**：该姿势可能对膝关节及韧带造成过大压力，存在膝关节疼痛或膝部损伤者应避免进行此拉伸；**互补**：`F04`",
+      "complementary_ids": [
+        "F04"
+      ]
+    },
+    {
+      "stretch_id": "F03",
+      "name_en": "Standing Reach-Up Quad Stretch",
+      "name_zh": "站姿举臂抓踝股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "腰大肌",
+        "髂肌",
+        "缝匠肌"
+      ],
+      "secondary_muscles": [
+        "腹直肌",
+        "腹横肌",
+        "腹外斜肌",
+        "腹内斜肌",
+        "腰方肌"
+      ],
+      "technique": "直立站姿，向前迈出一小步。双手向上高举，向前推送髋部、上身微微后仰，随后向远离后腿的一侧侧倾",
+      "caution_notes": "**要点**：直立站姿，向前迈出一小步。双手向上高举，向前推送髋部、上身微微后仰，随后向远离后腿的一侧侧倾；**注意**：通过向前推送髋部的幅度来调节拉伸强度；**互补**：`F01, C03`",
+      "complementary_ids": [
+        "F01",
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "F04",
+      "name_en": "Lying Quad Stretch",
+      "name_zh": "俯卧抓踝股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "股内侧肌",
+        "股外侧肌",
+        "股中间肌"
+      ],
+      "secondary_muscles": [
+        "髂肌",
+        "腰大肌"
+      ],
+      "technique": "俯卧于地，将一只脚拉起贴近臀部后方",
+      "caution_notes": "**要点**：俯卧于地，将一只脚拉起贴近臀部后方；**注意**：该姿势可能对膝关节及韧带造成过大压力，存在膝关节疼痛或膝部损伤者应避免进行此拉伸；**互补**：`F02`",
+      "complementary_ids": [
+        "F02"
+      ]
+    },
+    {
+      "stretch_id": "F05",
+      "name_en": "On-Your-Side Quad Stretch",
+      "name_zh": "侧卧抓踝股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "股内侧肌",
+        "股外侧肌",
+        "股中间肌"
+      ],
+      "secondary_muscles": [
+        "髂肌",
+        "腰大肌"
+      ],
+      "technique": "侧卧于地，将上方腿向臀部后方拉起，保持双膝并拢并向前推送髋部",
+      "caution_notes": "**要点**：侧卧于地，将上方腿向臀部后方拉起，保持双膝并拢并向前推送髋部；**注意**：该姿势可能对膝关节及韧带造成过大压力，存在膝关节疼痛或膝部损伤者应避免进行此拉伸；**互补**：`F01`",
+      "complementary_ids": [
+        "F01"
+      ]
+    },
+    {
+      "stretch_id": "F06",
+      "name_en": "Single Lean-Back Quad Stretch",
+      "name_zh": "单腿后仰坐姿股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "股内侧肌",
+        "股外侧肌",
+        "股中间肌"
+      ],
+      "secondary_muscles": [
+        "髂肌",
+        "腰大肌"
+      ],
+      "technique": "坐于地面，弯曲一侧膝盖并将该侧脚放于臀部旁侧，随后上身缓慢向后仰倒",
+      "caution_notes": "**要点**：坐于地面，弯曲一侧膝盖并将该侧脚放于臀部旁侧，随后上身缓慢向后仰倒；**注意**：该姿势可能对膝关节及韧带造成过大压力，存在膝关节疼痛或膝部损伤者应避免进行此拉伸；**互补**：`F05, C03`",
+      "complementary_ids": [
+        "F05",
+        "C03"
+      ]
+    },
+    {
+      "stretch_id": "F07",
+      "name_en": "Double Lean-Back Quad Stretch",
+      "name_zh": "双腿后仰跪坐股四头肌拉伸",
+      "region_code": "quadriceps",
+      "primary_muscles": [
+        "股直肌",
+        "股内侧肌",
+        "股外侧肌",
+        "股中间肌"
+      ],
+      "secondary_muscles": [
+        "髂肌",
+        "腰大肌"
+      ],
+      "technique": "坐于地面，弯曲单侧或双侧膝盖并将小腿收于臀部下方，随后上身缓慢向后仰倒",
+      "caution_notes": "**要点**：坐于地面，弯曲单侧或双侧膝盖并将小腿收于臀部下方，随后上身缓慢向后仰倒；**注意**：该姿势可能对膝关节及韧带造成过大压力，存在膝关节疼痛或膝部损伤者应避免进行此拉伸；**互补**：`F02`",
+      "complementary_ids": [
+        "F02"
+      ]
+    },
+    {
+      "stretch_id": "G01",
+      "name_en": "Sitting Reach Forward Hamstring Stretch",
+      "name_zh": "坐姿双腿前伸腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌"
+      ],
+      "technique": "双腿伸直平放于身前坐好，保持脚尖垂直朝上。挺直背部，随即向前伸手触向脚尖。",
+      "caution_notes": "**要点**：双腿伸直平放于身前坐好，保持脚尖垂直朝上。挺直背部，随即向前伸手触向脚尖。；**注意**：务必保持脚尖垂直朝上。若任由脚尖向一侧偏倒，会导致腘绳肌受力不均；长期如此可能引发肌力失衡。；**互补**：`G06`",
+      "complementary_ids": [
+        "G06"
+      ]
+    },
+    {
+      "stretch_id": "G02",
+      "name_en": "Standing Toe-Pointed Hamstring Stretch",
+      "name_zh": "站姿绷脚尖前倾腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌"
+      ],
+      "technique": "站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖向下绷直指向地面，身体前倾。保持背部挺直，双手轻放于屈膝腿上。",
+      "caution_notes": "**要点**：站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖向下绷直指向地面，身体前倾。保持背部挺直，双手轻放于屈膝腿上。；**注意**：通过保持背部挺直并调整身体前倾幅度来控制拉伸强度。；**互补**：`G03`",
+      "complementary_ids": [
+        "G03"
+      ]
+    },
+    {
+      "stretch_id": "G03",
+      "name_en": "Standing Toe-Raised Hamstring Stretch",
+      "name_zh": "站姿勾脚尖前倾腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌",
+        "比目鱼肌"
+      ],
+      "technique": "站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖朝向身体回勾，身体前倾。保持背部挺直，双手轻放于屈膝腿上。",
+      "caution_notes": "**要点**：站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖朝向身体回勾，身体前倾。保持背部挺直，双手轻放于屈膝腿上。；**注意**：通过保持背部挺直并主动背屈踝关节使脚尖朝上来调节拉伸强度。；**互补**：`G04`",
+      "complementary_ids": [
+        "G04"
+      ]
+    },
+    {
+      "stretch_id": "G04",
+      "name_en": "Standing Leg-Up Hamstring Stretch",
+      "name_zh": "站姿高抬腿搁物腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌",
+        "比目鱼肌"
+      ],
+      "technique": "直立，将一条腿抬起搁在有一定高度的物体上。保持该腿伸直且脚尖垂直朝上，在背部挺直的前提下身体前倾。",
+      "caution_notes": "**要点**：直立，将一条腿抬起搁在有一定高度的物体上。保持该腿伸直且脚尖垂直朝上，在背部挺直的前提下身体前倾。；**注意**：通过保持背部挺直并调整身体前倾幅度来控制拉伸强度。；**互补**：`G01`",
+      "complementary_ids": [
+        "G01"
+      ]
+    },
+    {
+      "stretch_id": "G05",
+      "name_en": "Standing Leg-Up Toe-In Hamstring Stretch",
+      "name_zh": "站姿高抬腿脚尖内扣腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌",
+        "上孖肌",
+        "下孖肌",
+        "股方肌",
+        "梨状肌"
+      ],
+      "technique": "直立，将一条腿抬起搁在物体上，保持该腿伸直且脚尖朝上；随后将支撑脚脚尖向内转动，在保持背部挺直的前提下身体前倾。",
+      "caution_notes": "**要点**：直立，将一条腿抬起搁在物体上，保持该腿伸直且脚尖朝上；随后将支撑脚脚尖向内转动，在保持背部挺直的前提下身体前倾。；**注意**：该拉伸会对髋部深层外旋肌群施加较大压力。请保持背部挺直并缓慢前倾以控制拉伸强度。；**互补**：`G11,E01`",
+      "complementary_ids": [
+        "G11",
+        "E01"
+      ]
+    },
+    {
+      "stretch_id": "G06",
+      "name_en": "Sitting Single Leg Hamstring Stretch",
+      "name_zh": "坐姿单腿前倾腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌",
+        "比目鱼肌"
+      ],
+      "technique": "坐姿，一条腿伸直置于身前且脚尖朝上，将另一侧脚收向伸直腿的膝盖内侧。双手向前伸向脚尖。",
+      "caution_notes": "**要点**：坐姿，一条腿伸直置于身前且脚尖朝上，将另一侧脚收向伸直腿的膝盖内侧。双手向前伸向脚尖。；**注意**：务必保持脚尖垂直朝上。若任由脚尖向一侧偏倒，会导致腘绳肌受力不均；长期如此可能引发肌力失衡。；**互补**：`G09`",
+      "complementary_ids": [
+        "G09"
+      ]
+    },
+    {
+      "stretch_id": "G07",
+      "name_en": "Lying Partner Assisted Hamstring Stretch",
+      "name_zh": "仰卧搭档辅助直腿抬高腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌"
+      ],
+      "technique": "仰卧并保持双腿伸直。请搭档将你的一条腿抬离地面，并向后上方推至舒适的最大幅度，确保脚尖正朝后方。",
+      "caution_notes": "**要点**：仰卧并保持双腿伸直。请搭档将你的一条腿抬离地面，并向后上方推至舒适的最大幅度，确保脚尖正朝后方。；**注意**：谨慎选择拉伸搭档。搭档在动作期间对你的安全负有责任，因此全程务必与之保持清晰沟通。；**互补**：`G04`",
+      "complementary_ids": [
+        "G04"
+      ]
+    },
+    {
+      "stretch_id": "G08",
+      "name_en": "Lying Bent Knee Hamstring Stretch",
+      "name_zh": "仰卧屈膝拉腿腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "臀大肌"
+      ],
+      "technique": "仰卧，一条腿屈膝踩地。将另一侧膝盖拉向胸口，随后缓慢轻柔地将抬起的小腿伸直。",
+      "caution_notes": "**要点**：仰卧，一条腿屈膝踩地。将另一侧膝盖拉向胸口，随后缓慢轻柔地将抬起的小腿伸直。；**注意**：保持大腿位置相对固定，通过逐渐伸直膝关节来调节拉伸强度。；**互补**：`G12`",
+      "complementary_ids": [
+        "G12"
+      ]
+    },
+    {
+      "stretch_id": "G09",
+      "name_en": "Lying Straight Knee Hamstring Stretch",
+      "name_zh": "仰卧直膝拉腿腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌"
+      ],
+      "technique": "仰卧，一条腿屈膝踩地。将另一条腿保持伸直向上抬起并拉向胸口。",
+      "caution_notes": "**要点**：仰卧，一条腿屈膝踩地。将另一条腿保持伸直向上抬起并拉向胸口。；**注意**：务必保持脚尖正朝后方。若任由脚尖向一侧偏倒，会导致腘绳肌受力不均；长期如此可能引发肌力失衡。；**互补**：`G10`",
+      "complementary_ids": [
+        "G10"
+      ]
+    },
+    {
+      "stretch_id": "G10",
+      "name_en": "Kneeling Toe-Raised Hamstring Stretch",
+      "name_zh": "单膝跪姿勾脚尖腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌",
+        "比目鱼肌"
+      ],
+      "technique": "单膝跪地，另一条腿向前伸出并以脚跟着地。保持背部挺直，脚尖朝身体回勾，单手向前伸向脚尖。",
+      "caution_notes": "**要点**：单膝跪地，另一条腿向前伸出并以脚跟着地。保持背部挺直，脚尖朝身体回勾，单手向前伸向脚尖。；**注意**：是否能触碰到脚尖并不重要，重点应放在保持背部挺直和脚尖朝上。；**互补**：`G03`",
+      "complementary_ids": [
+        "G03"
+      ]
+    },
+    {
+      "stretch_id": "G11",
+      "name_en": "Sitting Leg Resting Hamstring Stretch",
+      "name_zh": "坐姿单腿搁凳腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "比目鱼肌"
+      ],
+      "technique": "坐姿，一条腿伸直置于身前并保持脚尖朝上。将另一条腿交叉叠放，足部轻搭在伸直腿的大腿上。保持背部挺直，身体前倾并伸手够向脚尖。",
+      "caution_notes": "**要点**：坐姿，一条腿伸直置于身前并保持脚尖朝上。将另一条腿交叉叠放，足部轻搭在伸直腿的大腿上。保持背部挺直，身体前倾并伸手够向脚尖。；**注意**：是否能摸到脚尖并不重要，只需朝脚尖方向伸展即可达到充分效果。；**互补**：`G07`",
+      "complementary_ids": [
+        "G07"
+      ]
+    },
+    {
+      "stretch_id": "G12",
+      "name_en": "Standing Leg-Up Bent Knee Hamstring Stretch",
+      "name_zh": "站姿高抬腿微屈膝腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "比目鱼肌"
+      ],
+      "technique": "站立，将一只脚抬起搁在椅子或高物上。保持该腿膝盖微屈，让脚跟悬垂于支撑物边缘外侧。保持背部挺直，将胸部贴向大腿。",
+      "caution_notes": "**要点**：站立，将一只脚抬起搁在椅子或高物上。保持该腿膝盖微屈，让脚跟悬垂于支撑物边缘外侧。保持背部挺直，将胸部贴向大腿。；**注意**：主动将脚跟向下压向地面有助于增强本次拉伸的强度。；**互补**：`G14`",
+      "complementary_ids": [
+        "G14"
+      ]
+    },
+    {
+      "stretch_id": "G13",
+      "name_en": "Standing High-Leg Bent Knee Hamstring Stretch",
+      "name_zh": "站姿超高抬腿微屈膝腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "臀大肌"
+      ],
+      "secondary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "technique": "站立，将一只脚抬高搁于桌面上。保持该腿屈膝，将胸部向前贴向弯曲的膝盖。",
+      "caution_notes": "**要点**：站立，将一只脚抬高搁于桌面上。保持该腿屈膝，将胸部向前贴向弯曲的膝盖。；**注意**：通过保持背部挺直并调整身体前倾幅度来控制拉伸强度。；**互补**：`G04,D08`",
+      "complementary_ids": [
+        "G04",
+        "D08"
+      ]
+    },
+    {
+      "stretch_id": "G14",
+      "name_en": "Sitting Bent Knee Toe-Pull Hamstring Stretch",
+      "name_zh": "坐姿微屈膝勾脚尖拉足腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "比目鱼肌"
+      ],
+      "technique": "坐于地面，双腿微屈。双手抓住脚尖并将其拉向身体，保持背部挺直并向前倾身。",
+      "caution_notes": "**要点**：坐于地面，双腿微屈。双手抓住脚尖并将其拉向身体，保持背部挺直并向前倾身。；**注意**：向后拉动脚尖时，务必确保脚尖垂直朝上。若任由脚尖向一侧偏倒，会导致腘绳肌受力不均；长期如此可能引发肌力失衡。；**互补**：`G08`",
+      "complementary_ids": [
+        "G08"
+      ]
+    },
+    {
+      "stretch_id": "G15",
+      "name_en": "Standing Reach Down Hamstring Stretch",
+      "name_zh": "站姿弯腰下伸腘绳肌拉伸",
+      "region_code": "hamstrings",
+      "primary_muscles": [
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "腓肠肌",
+        "臀大肌",
+        "腰髂肋肌",
+        "胸棘肌",
+        "棘间肌",
+        "多裂肌"
+      ],
+      "technique": "双脚与肩同宽站立，身体向前弯腰，双手伸向地面。",
+      "caution_notes": "**要点**：双脚与肩同宽站立，身体向前弯腰，双手伸向地面。；**注意**：该姿势会对下背部肌肉和膝关节施加很大压力；如有下背痛或膝痛，请避免此拉伸。；**互补**：`G01`",
+      "complementary_ids": [
+        "G01"
+      ]
+    },
+    {
+      "stretch_id": "H01",
+      "name_en": "Sitting Feet Together Adductor Stretch",
+      "name_zh": "坐姿双足相对内收肌拉伸（蝴蝶式）",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌"
+      ],
+      "technique": "坐姿，双脚脚底相对并将双脚拉向腹股沟。双手握住脚踝，用双肘将膝盖向下压向地面，保持背部挺直竖立。",
+      "caution_notes": "**要点**：坐姿，双脚脚底相对并将双脚拉向腹股沟。双手握住脚踝，用双肘将膝盖向下压向地面，保持背部挺直竖立。；**注意**：保持背部挺直，通过双肘的下压力度来调节拉伸强度。；**互补**：`E08`",
+      "complementary_ids": [
+        "E08"
+      ]
+    },
+    {
+      "stretch_id": "H02",
+      "name_en": "Standing Wide Knees Adductor Stretch",
+      "name_zh": "站姿宽距屈膝内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "耻骨肌"
+      ],
+      "technique": "双脚宽距分开站立，脚尖斜向外侧。屈膝下蹲，上身前倾，并用双手将双膝向外侧推开。",
+      "caution_notes": "**要点**：双脚宽距分开站立，脚尖斜向外侧。屈膝下蹲，上身前倾，并用双手将双膝向外侧推开。；**注意**：长时间保持该姿势需要较强的股四头肌力量；若感觉双腿开始发软无力，请适时休息。；**互补**：`H07`",
+      "complementary_ids": [
+        "H07"
+      ]
+    },
+    {
+      "stretch_id": "H03",
+      "name_en": "Standing Leg-Up Adductor Stretch",
+      "name_zh": "站姿侧抬腿搁物内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌"
+      ],
+      "technique": "直立，将一条腿向体侧伸出并把脚搁在抬高的物体上。保持脚尖朝前，随后将另一条支撑腿缓慢向远离物体的方向移动。",
+      "caution_notes": "**要点**：直立，将一条腿向体侧伸出并把脚搁在抬高的物体上。保持脚尖朝前，随后将另一条支撑腿缓慢向远离物体的方向移动。；**注意**：如需增强拉伸强度，可选用更高的支撑物；必要时扶住固定物以保持平衡。；**互补**：`H01`",
+      "complementary_ids": [
+        "H01"
+      ]
+    },
+    {
+      "stretch_id": "H04",
+      "name_en": "Kneeling Leg-Out Adductor Stretch",
+      "name_zh": "单膝跪姿侧伸腿内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌"
+      ],
+      "technique": "单膝跪地，另一条腿向体侧伸直且脚尖朝前。双手撑地，缓慢将侧伸腿的脚向更远的外侧移动。",
+      "caution_notes": "**要点**：单膝跪地，另一条腿向体侧伸直且脚尖朝前。双手撑地，缓慢将侧伸腿的脚向更远的外侧移动。；**注意**：如有需要，可在跪地膝盖下方垫毛巾或软垫以提升舒适度。；**互补**：`H05`",
+      "complementary_ids": [
+        "H05"
+      ]
+    },
+    {
+      "stretch_id": "H05",
+      "name_en": "Squatting Leg-Out Adductor Stretch",
+      "name_zh": "单腿深蹲侧伸腿内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌"
+      ],
+      "technique": "双脚宽距分开站立。保持一侧腿伸直且脚尖朝前，另一侧腿屈膝并将该侧脚尖转向外侧。将腹股沟向地面下沉，双手扶在屈膝腿上或撑地。",
+      "caution_notes": "**要点**：双脚宽距分开站立。保持一侧腿伸直且脚尖朝前，另一侧腿屈膝并将该侧脚尖转向外侧。将腹股沟向地面下沉，双手扶在屈膝腿上或撑地。；**注意**：通过进一步降低身体重心靠近地面来增强拉伸强度。；**互补**：`H04`",
+      "complementary_ids": [
+        "H04"
+      ]
+    },
+    {
+      "stretch_id": "H06",
+      "name_en": "Kneeling Face-Down Adductor Stretch",
+      "name_zh": "跪姿俯身青蛙式内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌"
+      ],
+      "technique": "俯身双膝跪地，使双膝与双脚脚尖朝向外侧。身体前倾，让双膝自然向外侧滑开。",
+      "caution_notes": "**要点**：俯身双膝跪地，使双膝与双脚脚尖朝向外侧。身体前倾，让双膝自然向外侧滑开。；**注意**：通过将身体重心向地面下压来增强拉伸强度。；**互补**：`H01,H03`",
+      "complementary_ids": [
+        "H01",
+        "H03"
+      ]
+    },
+    {
+      "stretch_id": "H07",
+      "name_en": "Sitting Wide Leg Adductor Stretch",
+      "name_zh": "坐姿宽距分腿前倾内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌",
+        "半膜肌",
+        "半腱肌"
+      ],
+      "technique": "坐姿，双腿伸直并尽可能向两侧宽距分开。保持背部挺直，身体向前倾。",
+      "caution_notes": "**要点**：坐姿，双腿伸直并尽可能向两侧宽距分开。保持背部挺直，身体向前倾。；**注意**：如需增强拉伸强度，可将双腿进一步向两侧分开。；**互补**：`H05`",
+      "complementary_ids": [
+        "H05"
+      ]
+    },
+    {
+      "stretch_id": "H08",
+      "name_en": "Standing Wide Leg Adductor Stretch",
+      "name_zh": "站姿宽距分腿内收肌拉伸",
+      "region_code": "adductors",
+      "primary_muscles": [
+        "长收肌",
+        "短收肌",
+        "大收肌"
+      ],
+      "secondary_muscles": [
+        "股薄肌",
+        "耻骨肌",
+        "半膜肌",
+        "半腱肌"
+      ],
+      "technique": "双脚宽距分开站立且脚尖朝前，身体前倾并伸手触向地面。",
+      "caution_notes": "**要点**：双脚宽距分开站立且脚尖朝前，身体前倾并伸手触向地面。；**注意**：该姿势会对下背部肌肉和膝关节施加很大压力；如有下背痛或膝痛，请避免此拉伸。；**互补**：`H03`",
+      "complementary_ids": [
+        "H03"
+      ]
+    },
+    {
+      "stretch_id": "I01",
+      "name_en": "Standing Hip-Out Abductor Stretch",
+      "name_zh": "站姿顶髋外展肌/髂胫束拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌"
+      ],
+      "technique": "双脚并拢直立于墙边或桌旁。上半身向墙面倾斜，同时将髋部向远离墙面的方向顶出。保持外侧腿伸直，内侧腿微屈。",
+      "caution_notes": "**要点**：双脚并拢直立于墙边或桌旁。上半身向墙面倾斜，同时将髋部向远离墙面的方向顶出。保持外侧腿伸直，内侧腿微屈。；**注意**：拉伸过程中切勿向前弯腰。保持躯干直立，专注于将髋部向远离支撑物的方向推出。；**互补**：`I07`",
+      "complementary_ids": [
+        "I07"
+      ]
+    },
+    {
+      "stretch_id": "I02",
+      "name_en": "Standing Leg Cross Abductor Stretch",
+      "name_zh": "站姿交叉腿外展肌/髂胫束拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌"
+      ],
+      "technique": "直立，将一只脚交叉绕至另一只脚后方，身体向后方那只脚所在的一侧倾斜。",
+      "caution_notes": "**要点**：直立，将一只脚交叉绕至另一只脚后方，身体向后方那只脚所在的一侧倾斜。；**注意**：如有需要，可扶住固定物保持平衡，这样能专注于拉伸本身而不必担心摔倒。；**互补**：`D21`",
+      "complementary_ids": [
+        "D21"
+      ]
+    },
+    {
+      "stretch_id": "I03",
+      "name_en": "Leaning Abductor Stretch",
+      "name_zh": "扶墙侧倾外展肌/髂胫束拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌"
+      ],
+      "technique": "站在立柱或门框旁，单手抓住立柱。保持双脚并拢，将髋部向远离立柱的一侧倾斜顶出，保持外侧腿伸直、内侧腿微屈。",
+      "caution_notes": "**要点**：站在立柱或门框旁，单手抓住立柱。保持双脚并拢，将髋部向远离立柱的一侧倾斜顶出，保持外侧腿伸直、内侧腿微屈。；**注意**：拉伸过程中切勿向前弯腰。保持躯干直立，专注于将髋部向远离抓握物的方向推出。；**互补**：`I04`",
+      "complementary_ids": [
+        "I04"
+      ]
+    },
+    {
+      "stretch_id": "I04",
+      "name_en": "Standing Leg-Under Abductor Stretch",
+      "name_zh": "站姿前腿内压外展肌拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌"
+      ],
+      "technique": "站立时身体前倾，双手扶住椅子或长凳以辅助平衡。将一只脚交叉绕至另一只脚后方并保持伸直向远离身体的一侧滑出，随后缓慢弯曲前腿降低身体重心。",
+      "caution_notes": "**要点**：站立时身体前倾，双手扶住椅子或长凳以辅助平衡。将一只脚交叉绕至另一只脚后方并保持伸直向远离身体的一侧滑出，随后缓慢弯曲前腿降低身体重心。；**注意**：通过弯曲前腿来降低身体重心，从而调节拉伸强度。；**互补**：`I02`",
+      "complementary_ids": [
+        "I02"
+      ]
+    },
+    {
+      "stretch_id": "I05",
+      "name_en": "Lying Abductor Stretch",
+      "name_zh": "仰卧侧拉外展肌拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌",
+        "腰方肌"
+      ],
+      "technique": "侧卧于地面，将上方腿屈膝收至下方腿的膝盖处。用手臂撑起上半身，同时保持髋部贴紧地面。",
+      "caution_notes": "**要点**：侧卧于地面，将上方腿屈膝收至下方腿的膝盖处。用手臂撑起上半身，同时保持髋部贴紧地面。；**注意**：通过将身体向地面下沉来增强拉伸强度。；**互补**：`I02,I04`",
+      "complementary_ids": [
+        "I02",
+        "I04"
+      ]
+    },
+    {
+      "stretch_id": "I06",
+      "name_en": "Lying Swiss Ball Abductor Stretch",
+      "name_zh": "瑞士球仰卧外展肌拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌",
+        "腰方肌"
+      ],
+      "technique": "侧靠在瑞士球上，下方腿向体侧伸直；将上方腿收至另一侧膝盖处，并将髋部向地面方向下压。",
+      "caution_notes": "**要点**：侧靠在瑞士球上，下方腿向体侧伸直；将上方腿收至另一侧膝盖处，并将髋部向地面方向下压。；**注意**：拉伸过程中切勿向前弯腰。保持身体直立，通过将髋部下压并让躯干更趋竖直来调节拉伸强度。；**互补**：`I03,I07`",
+      "complementary_ids": [
+        "I03",
+        "I07"
+      ]
+    },
+    {
+      "stretch_id": "I07",
+      "name_en": "Lying Leg Hang Abductor Stretch",
+      "name_zh": "床边仰卧垂腿外展肌/阔筋膜张肌拉伸",
+      "region_code": "abductors_itb",
+      "primary_muscles": [
+        "阔筋膜张肌",
+        "臀中肌",
+        "臀小肌"
+      ],
+      "secondary_muscles": [
+        "缝匠肌",
+        "臀大肌"
+      ],
+      "technique": "侧卧在长凳上，让上方腿自然向前方并垂落于长凳边缘之外。",
+      "caution_notes": "**要点**：侧卧在长凳上，让上方腿自然向前方并垂落于长凳边缘之外。；**注意**：避免让腿过于向前摆出，利用下肢自身重力来完成拉伸即可。；**互补**：`E09`",
+      "complementary_ids": [
+        "E09"
+      ]
+    },
+    {
+      "stretch_id": "J01",
+      "name_en": "Standing Toe-Up Calf Stretch",
+      "name_zh": "站姿脚尖抵墙小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "直立，将前脚掌/脚尖抵在台阶或高物上。保持该腿伸直，身体向脚尖方向前倾。",
+      "caution_notes": "**要点**：直立，将前脚掌/脚尖抵在台阶或高物上。保持该腿伸直，身体向脚尖方向前倾。；**注意**：通过保持背部挺直并调整身体前倾幅度来控制拉伸强度。；**互补**：`J03`",
+      "complementary_ids": [
+        "J03"
+      ]
+    },
+    {
+      "stretch_id": "J02",
+      "name_en": "Standing Toe-Raised Calf Stretch",
+      "name_zh": "站姿脚掌垫高小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌",
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖朝身体回勾并向前倾身，保持背部挺直，双手轻放于屈膝腿上。",
+      "caution_notes": "**要点**：站立，一侧膝盖弯曲，另一条腿伸直置于身前。脚尖朝身体回勾并向前倾身，保持背部挺直，双手轻放于屈膝腿上。；**注意**：务必确保脚尖垂直朝上。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。；**互补**：`J04`",
+      "complementary_ids": [
+        "J04"
+      ]
+    },
+    {
+      "stretch_id": "J03",
+      "name_en": "Single Heel Drop Calf Stretch",
+      "name_zh": "台阶单腿垂跟小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "站在高物或台阶上，将一只脚的前脚掌踩在台阶边缘并保持腿伸直，让脚跟向地面方向自然下垂。",
+      "caution_notes": "**要点**：站在高物或台阶上，将一只脚的前脚掌踩在台阶边缘并保持腿伸直，让脚跟向地面方向自然下垂。；**注意**：该拉伸会对跟腱施加较大压力，请通过缓慢下放脚跟的方式循序进入拉伸。；**互补**：`J02`",
+      "complementary_ids": [
+        "J02"
+      ]
+    },
+    {
+      "stretch_id": "J04",
+      "name_en": "Double Heel Drop Calf Stretch",
+      "name_zh": "台阶双腿垂跟小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "站在高物或台阶上，双脚前脚掌踩在台阶边缘并保持双腿伸直。让双脚脚跟向地面下垂，同时身体微微前倾。",
+      "caution_notes": "**要点**：站在高物或台阶上，双脚前脚掌踩在台阶边缘并保持双腿伸直。让双脚脚跟向地面下垂，同时身体微微前倾。；**注意**：利用自身体重来调节本次拉伸的强度。；**互补**：`J06`",
+      "complementary_ids": [
+        "J06"
+      ]
+    },
+    {
+      "stretch_id": "J05",
+      "name_en": "Standing Heel Back Calf Stretch",
+      "name_zh": "站姿弓步后腿垂跟小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "直立，随即向后迈出一大步。保持后腿伸直，并将后脚跟用力压向地面。",
+      "caution_notes": "**要点**：直立，随即向后迈出一大步。保持后腿伸直，并将后脚跟用力压向地面。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。；**互补**：`J01`",
+      "complementary_ids": [
+        "J01"
+      ]
+    },
+    {
+      "stretch_id": "J06",
+      "name_en": "Leaning Heel Back Calf Stretch",
+      "name_zh": "推墙弓步后腿垂跟小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "直立并面朝墙面扶墙前倾。将一只脚向远离墙面的舒适最远处后撤，确保双脚脚尖均朝正前方且后脚跟着地。保持后腿伸直，身体向墙面倾压。",
+      "caution_notes": "**要点**：直立并面朝墙面扶墙前倾。将一只脚向远离墙面的舒适最远处后撤，确保双脚脚尖均朝正前方且后脚跟着地。保持后腿伸直，身体向墙面倾压。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。；**互补**：`J02`",
+      "complementary_ids": [
+        "J02"
+      ]
+    },
+    {
+      "stretch_id": "J07",
+      "name_en": "Crouching Heel Back Calf Stretch",
+      "name_zh": "蹲伏弓步后腿垂跟小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "直立，双脚前后开立。弯曲前腿并保持后腿伸直，将后脚跟压向地面，身体前倾，双手撑在身前地面上。",
+      "caution_notes": "**要点**：直立，双脚前后开立。弯曲前腿并保持后腿伸直，将后脚跟压向地面，身体前倾，双手撑在身前地面上。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。；**互补**：`J04`",
+      "complementary_ids": [
+        "J04"
+      ]
+    },
+    {
+      "stretch_id": "J08",
+      "name_en": "Sitting Toe Pull Calf Stretch",
+      "name_zh": "坐姿直腿勾脚拉足小腿上部拉伸",
+      "region_code": "upper_calf",
+      "primary_muscles": [
+        "腓肠肌",
+        "半膜肌",
+        "半腱肌",
+        "股二头肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "跖肌"
+      ],
+      "technique": "坐姿，一条腿伸直且脚尖朝上。身体前倾，用手将脚尖向身体方向回拉。",
+      "caution_notes": "**要点**：坐姿，一条腿伸直且脚尖朝上。身体前倾，用手将脚尖向身体方向回拉。；**注意**：如果你在此姿势下难以触碰到脚尖，请避免该拉伸动作。；**互补**：`J07`",
+      "complementary_ids": [
+        "J07"
+      ]
+    },
+    {
+      "stretch_id": "K01",
+      "name_en": "Standing Toe-Up Achilles Stretch",
+      "name_zh": "站姿屈膝脚尖抵墙跟腱/比目鱼肌拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "直立，将前脚掌/脚尖抵在台阶或高物上。弯曲该侧膝盖，并向脚尖方向前倾。",
+      "caution_notes": "**要点**：直立，将前脚掌/脚尖抵在台阶或高物上。弯曲该侧膝盖，并向脚尖方向前倾。；**注意**：通过放松小腿肌群并将脚跟压向地面来调节拉伸强度。；**互补**：`K03`",
+      "complementary_ids": [
+        "K03"
+      ]
+    },
+    {
+      "stretch_id": "K02",
+      "name_en": "Single Heel Drop Achilles Stretch",
+      "name_zh": "台阶单腿屈膝垂跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "站在高物或台阶上，将一只脚的前脚掌踩在台阶边缘。弯曲该侧膝盖，让脚跟向地面方向下垂。",
+      "caution_notes": "**要点**：站在高物或台阶上，将一只脚的前脚掌踩在台阶边缘。弯曲该侧膝盖，让脚跟向地面方向下垂。；**注意**：该拉伸会对跟腱施加较大压力，请通过缓慢下放脚跟的方式循序进入拉伸。；**互补**：`K04`",
+      "complementary_ids": [
+        "K04"
+      ]
+    },
+    {
+      "stretch_id": "K03",
+      "name_en": "Standing Heel Back Achilles Stretch",
+      "name_zh": "站姿屈膝后腿垂跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "直立，向后迈出一大步。弯曲后腿膝盖，同时将后脚跟压向地面。",
+      "caution_notes": "**要点**：直立，向后迈出一大步。弯曲后腿膝盖，同时将后脚跟压向地面。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。通过降低身体重心来调节拉伸强度。；**互补**：`K05`",
+      "complementary_ids": [
+        "K05"
+      ]
+    },
+    {
+      "stretch_id": "K04",
+      "name_en": "Leaning Heel Back Achilles Stretch",
+      "name_zh": "推墙屈膝后腿垂跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "直立并面朝墙面扶墙，双脚前后开立。确保双脚脚尖均朝正前方且后脚跟着地。弯曲后腿膝盖，身体向墙面倾压。",
+      "caution_notes": "**要点**：直立并面朝墙面扶墙，双脚前后开立。确保双脚脚尖均朝正前方且后脚跟着地。弯曲后腿膝盖，身体向墙面倾压。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。通过降低身体重心来调节拉伸强度。；**互补**：`K02`",
+      "complementary_ids": [
+        "K02"
+      ]
+    },
+    {
+      "stretch_id": "K05",
+      "name_en": "Sitting Bent Knee Toe Pull Achilles Stretch",
+      "name_zh": "坐姿屈膝拉足跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "坐姿，双腿置于身前并弯曲双膝。双手抓住脚尖并将其拉向膝盖方向。",
+      "caution_notes": "**要点**：坐姿，双腿置于身前并弯曲双膝。双手抓住脚尖并将其拉向膝盖方向。；**注意**：通过将脚跟向前推、同时将脚尖向后拉来调节拉伸强度。；**互补**：`K01`",
+      "complementary_ids": [
+        "K01"
+      ]
+    },
+    {
+      "stretch_id": "K06",
+      "name_en": "Crouching Heel Back Achilles Stretch",
+      "name_zh": "蹲伏屈膝垂跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "直立，双脚前后开立。同时弯曲前腿与后腿，并将后脚跟压向地面。身体前倾，双手撑在身前地面上。",
+      "caution_notes": "**要点**：直立，双脚前后开立。同时弯曲前腿与后腿，并将后脚跟压向地面。身体前倾，双手撑在身前地面上。；**注意**：务必确保后脚脚尖正朝前方。若脚尖偏向一侧，会导致小腿肌群受力不均；长期如此可能引发肌力失衡。；**互补**：`K04`",
+      "complementary_ids": [
+        "K04"
+      ]
+    },
+    {
+      "stretch_id": "K07",
+      "name_en": "Kneeling Heel-Down Achilles Stretch",
+      "name_zh": "单膝跪姿压膝垂跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "单脚着地呈单膝跪姿，将身体重心压在前膝上方。保持前脚跟紧贴地面，身体向前倾压。",
+      "caution_notes": "**要点**：单脚着地呈单膝跪姿，将身体重心压在前膝上方。保持前脚跟紧贴地面，身体向前倾压。；**注意**：该拉伸会对跟腱施加较大压力，请缓慢前倾以循序进入拉伸。；**互补**：`K01`",
+      "complementary_ids": [
+        "K01"
+      ]
+    },
+    {
+      "stretch_id": "K08",
+      "name_en": "Squatting Achilles Stretch",
+      "name_zh": "全蹲压跟跟腱拉伸",
+      "region_code": "lower_calf_achilles",
+      "primary_muscles": [
+        "比目鱼肌"
+      ],
+      "secondary_muscles": [
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌",
+        "腓骨长肌",
+        "腓骨短肌"
+      ],
+      "technique": "双脚与肩同宽站立，屈膝下蹲至全蹲坐姿，双手向前平伸以维持平衡。",
+      "caution_notes": "**要点**：双脚与肩同宽站立，屈膝下蹲至全蹲坐姿，双手向前平伸以维持平衡。；**注意**：如有需要，可扶住固定物保持平衡，并确保双脚脚尖正朝前方。；**互补**：`K07`",
+      "complementary_ids": [
+        "K07"
+      ]
+    },
+    {
+      "stretch_id": "L01",
+      "name_en": "Foot-Behind Shin Stretch",
+      "name_zh": "站姿后脚背压地胫前肌拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "胫骨前肌"
+      ],
+      "secondary_muscles": [
+        "拇长伸肌",
+        "趾长伸肌",
+        "第三腓骨肌"
+      ],
+      "technique": "直立，将一只脚的脚趾背面向后点触于身后地面，向下按压脚踝。",
+      "caution_notes": "**要点**：直立，将一只脚的脚趾背面向后点触于身后地面，向下按压脚踝。；**注意**：通过降低身体重心并将脚踝压向地面来调节拉伸强度；如有需要，可扶住固定物保持平衡。；**互补**：`L02`",
+      "complementary_ids": [
+        "L02"
+      ]
+    },
+    {
+      "stretch_id": "L02",
+      "name_en": "Front Cross-Over Shin Stretch",
+      "name_zh": "站姿交叉前脚背压地胫前肌拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "胫骨前肌"
+      ],
+      "secondary_muscles": [
+        "拇长伸肌",
+        "趾长伸肌",
+        "第三腓骨肌"
+      ],
+      "technique": "直立，将一只脚的脚趾背面点触在另一只脚前方的地面上。缓慢弯曲支撑腿，迫使前侧脚踝压向地面。",
+      "caution_notes": "**要点**：直立，将一只脚的脚趾背面点触在另一只脚前方的地面上。缓慢弯曲支撑腿，迫使前侧脚踝压向地面。；**注意**：通过降低身体重心来调节拉伸强度。；**互补**：`L04`",
+      "complementary_ids": [
+        "L04"
+      ]
+    },
+    {
+      "stretch_id": "L03",
+      "name_en": "Raised Foot Shin Stretch",
+      "name_zh": "后脚搁凳胫前肌拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "胫骨前肌"
+      ],
+      "secondary_muscles": [
+        "拇长伸肌",
+        "趾长伸肌",
+        "第三腓骨肌"
+      ],
+      "technique": "直立，将一只脚的脚趾背面搁在身后的高物上，将脚踝向下按压。",
+      "caution_notes": "**要点**：直立，将一只脚的脚趾背面搁在身后的高物上，将脚踝向下按压。；**注意**：如有需要，可扶住固定物以保持平衡。；**互补**：`L01`",
+      "complementary_ids": [
+        "L01"
+      ]
+    },
+    {
+      "stretch_id": "L04",
+      "name_en": "Double Kneeling Shin Stretch",
+      "name_zh": "双膝跪坐脚背压地胫前肌拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "胫骨前肌"
+      ],
+      "secondary_muscles": [
+        "拇长伸肌",
+        "趾长伸肌",
+        "第三腓骨肌"
+      ],
+      "technique": "双膝与双脚脚背平贴地面跪坐，臀部向后坐于脚踝之上，保持双脚脚跟与双膝并拢。双手置于膝盖两侧，缓慢向后仰身，并缓缓将双膝抬离地面。",
+      "caution_notes": "**要点**：双膝与双脚脚背平贴地面跪坐，臀部向后坐于脚踝之上，保持双脚脚跟与双膝并拢。双手置于膝盖两侧，缓慢向后仰身，并缓缓将双膝抬离地面。；**注意**：该拉伸会对膝关节和踝关节施加很大压力；如有膝痛或踝痛，切勿尝试此动作。；**互补**：`L03`",
+      "complementary_ids": [
+        "L03"
+      ]
+    },
+    {
+      "stretch_id": "L05",
+      "name_en": "Squatting Toe Stretch",
+      "name_zh": "蹲姿脚趾背屈/足底筋膜拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "趾短屈肌",
+        "拇展肌",
+        "小趾展肌",
+        "足底方肌"
+      ],
+      "secondary_muscles": [
+        "拇短屈肌",
+        "拇收肌",
+        "小趾短屈肌"
+      ],
+      "technique": "单脚前撑呈跪姿，双手撑地。将身体重心压在前膝上方并缓慢向前推膝，同时保持脚趾紧贴地面、足弓拱起。",
+      "caution_notes": "**要点**：单脚前撑呈跪姿，双手撑地。将身体重心压在前膝上方并缓慢向前推膝，同时保持脚趾紧贴地面、足弓拱起。；**注意**：足底肌肉与肌腱通常非常紧绷，执行此拉伸时切勿过快施加过大力量。；**互补**：`K07`",
+      "complementary_ids": [
+        "K07"
+      ]
+    },
+    {
+      "stretch_id": "L06",
+      "name_en": "Ankle Rotation Stretch",
+      "name_zh": "踝关节环绕旋转拉伸",
+      "region_code": "shin_ankle_foot",
+      "primary_muscles": [
+        "比目鱼肌",
+        "胫骨前肌"
+      ],
+      "secondary_muscles": [
+        "拇长伸肌",
+        "趾长伸肌",
+        "腓骨长肌",
+        "腓骨短肌",
+        "第三腓骨肌",
+        "胫骨后肌",
+        "拇长屈肌",
+        "趾长屈肌"
+      ],
+      "technique": "将一只脚抬离地面，缓慢向各个方向环绕旋转足部与踝关节。",
+      "caution_notes": "**要点**：将一只脚抬离地面，缓慢向各个方向环绕旋转足部与踝关节。；**注意**：如有需要，可扶住固定物以保持平衡。；**互补**：`L02,K02`",
+      "complementary_ids": [
+        "L02",
+        "K02"
+      ]
+    }
+  ],
+  "sha256": "d46989c6a1b8d009f555a2d8ac6f1478077277a6f17fcf2f59273ab3f649fb25"
+}

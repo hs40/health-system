@@ -308,6 +308,11 @@ class TestSsePurity:
         "logging",
     )
     FORBIDDEN_CALLS = ("open", "exec", "eval", "__import__")
+    # 唯一允许调用 .read_text() 的只读词库加载器白名单（基于 importlib.resources 读取静态 JSON）
+    READ_TEXT_WHITELIST = frozenset({
+        "sse/_catalog_loader.py",
+        "sse_specialized/_catalog_loader.py",
+    })
 
     def test_sse_packages_exist(self):
         assert (BACKEND / "sse" / "__init__.py").is_file()
@@ -336,6 +341,7 @@ class TestSsePurity:
                         elif (
                             isinstance(fn, ast.Attribute)
                             and fn.attr in ("read_text", "write_text", "read_bytes", "write_bytes")
+                            and not (fn.attr == "read_text" and rel in self.READ_TEXT_WHITELIST)
                         ):
                             offenders.append(f"{rel}:{node.lineno} 禁止调用 .{fn.attr}()")
         assert offenders == [], (

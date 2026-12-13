@@ -1,0 +1,1651 @@
+{
+  "version": "1.1.0",
+  "injuries_count": 37,
+  "sports_count": 37,
+  "injuries": [
+    {
+      "injury_id": "abdominal_muscle_strain",
+      "rank": 1,
+      "name_en": "Abdominal muscle strain",
+      "name_zh": "腹肌拉伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "C02",
+        "C03",
+        "C05",
+        "D14",
+        "D21"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "achilles_tendon_strain_and_tendonitis",
+      "rank": 2,
+      "name_en": "Achilles tendon strain and tendonitis",
+      "name_zh": "跟腱拉伤与跟腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "K01",
+        "K02",
+        "K04",
+        "K05",
+        "K07"
+      ],
+      "starrett_mobility_areas": [
+        13,
+        14
+      ],
+      "starrett_pain_prescriptions": [
+        "Ankle Pain"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "ankle_sprain",
+      "rank": 3,
+      "name_en": "Ankle sprain",
+      "name_zh": "踝关节扭伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "J03",
+        "J06",
+        "K04",
+        "L02",
+        "L06"
+      ],
+      "starrett_mobility_areas": [
+        13,
+        14
+      ],
+      "starrett_pain_prescriptions": [
+        "Ankle Pain"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "anterior_compartment_syndrome",
+      "rank": 4,
+      "name_en": "Anterior compartment syndrome",
+      "name_zh": "小腿前室综合征",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "F02",
+        "L02",
+        "L03",
+        "L04",
+        "L06"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "anterior_cruciate_ligament_sprain",
+      "rank": 5,
+      "name_en": "Anterior cruciate ligament sprain (ACL)",
+      "name_zh": "前交叉韧带（ACL）扭伤/损伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "F01",
+        "F02",
+        "F03",
+        "G03",
+        "J03"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "back_ligament_sprain",
+      "rank": 6,
+      "name_en": "Back ligament sprain",
+      "name_zh": "背部韧带扭伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "D01",
+        "D05",
+        "D09",
+        "D14",
+        "D21"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "back_muscle_bruise_and_strain",
+      "rank": 7,
+      "name_en": "Back muscle bruise, and strain",
+      "name_zh": "背部肌肉挫伤与拉伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "D05",
+        "D08",
+        "D13",
+        "D18",
+        "D22"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "biceps_bruise_strain_rupture_and_tendonitis",
+      "rank": 8,
+      "name_en": "Biceps bruise, strain, rupture, and tendonitis",
+      "name_zh": "肱二头肌挫伤、拉伤、断裂与肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A17",
+        "B02",
+        "B06",
+        "B07",
+        "B11"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "calf_strain",
+      "rank": 9,
+      "name_en": "Calf strain",
+      "name_zh": "小腿肌肉拉伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "G03",
+        "G13",
+        "J03",
+        "J06",
+        "K02"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "carpal_tunnel_and_ulnar_tunnel_syndrome",
+      "rank": 10,
+      "name_en": "Carpal tunnel and ulnar tunnel syndrome",
+      "name_zh": "腕管与肘管/尺管综合征",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "B02",
+        "B11",
+        "B13",
+        "B16",
+        "B17"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "chest_strain",
+      "rank": 11,
+      "name_en": "Chest strain",
+      "name_zh": "胸肌拉伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A14",
+        "A17",
+        "B04",
+        "B05",
+        "B07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "elbow_sprain",
+      "rank": 12,
+      "name_en": "Elbow sprain",
+      "name_zh": "肘关节扭伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A08",
+        "A16",
+        "B10",
+        "B11",
+        "B17"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "finger_sprain_and_tendonitis",
+      "rank": 13,
+      "name_en": "Finger sprain and tendonitis",
+      "name_zh": "手指扭伤与肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "B11",
+        "B12",
+        "B13",
+        "B14",
+        "B17"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "frozen_shoulder",
+      "rank": 14,
+      "name_en": "Frozen shoulder (adhesive capsulitis)",
+      "name_zh": "冻结肩/粘连性肩关节囊炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A08",
+        "A14",
+        "A16",
+        "B06",
+        "B07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "groin_strain_and_tendonitis",
+      "rank": 15,
+      "name_en": "Groin strain and tendonitis",
+      "name_zh": "腹股沟拉伤与内收肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "H01",
+        "H02",
+        "H04",
+        "H06",
+        "H08"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "hamstring_strain",
+      "rank": 16,
+      "name_en": "Hamstring strain",
+      "name_zh": "腘绳肌拉伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "G01",
+        "G05",
+        "G08",
+        "G11",
+        "J03"
+      ],
+      "starrett_mobility_areas": [
+        10,
+        7
+      ],
+      "starrett_pain_prescriptions": [
+        "Posterior Hip Pain"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "hip_flexor_strain_and_iliopsoas_tendonitis",
+      "rank": 17,
+      "name_en": "Hip flexor strain and iliopsoas tendonitis",
+      "name_zh": "髋屈肌拉伤与髂腰肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "C03",
+        "F01",
+        "F02",
+        "F03",
+        "F05"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "iliotibial_band_syndrome",
+      "rank": 18,
+      "name_en": "Iliotibial band syndrome",
+      "name_zh": "髂胫束摩擦综合征（ITBS）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "D22",
+        "I02",
+        "I03",
+        "I05",
+        "I07"
+      ],
+      "starrett_mobility_areas": [
+        7,
+        8,
+        11
+      ],
+      "starrett_pain_prescriptions": [
+        "Knee Pain"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "impingement_syndrome",
+      "rank": 19,
+      "name_en": "Impingement syndrome",
+      "name_zh": "肩峰下撞击综合征",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A16",
+        "B01",
+        "B06",
+        "B07",
+        "B10"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "medial_collateral_ligament_sprain",
+      "rank": 20,
+      "name_en": "Medial collateral ligament sprain (MCL)",
+      "name_zh": "膝内侧副韧带（MCL）扭伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "F03",
+        "F05",
+        "H02",
+        "H04",
+        "H07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "medial_tibial_pain_syndrome",
+      "rank": 21,
+      "name_en": "Medial tibial pain syndrome (shin splints)",
+      "name_zh": "内侧胫骨应力综合征（胫前痛/夹胫痛）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "J06",
+        "K02",
+        "K04",
+        "K07",
+        "L02"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "osgood_schlatter_syndrome",
+      "rank": 22,
+      "name_en": "Osgood-schlatter syndrome",
+      "name_zh": "胫骨结节骨软骨炎（奥斯古德-施拉特病）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "C03",
+        "F02",
+        "F03",
+        "F04",
+        "F06"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "osteitis_pubis",
+      "rank": 23,
+      "name_en": "Osteitis pubis",
+      "name_zh": "耻骨骨炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "G04",
+        "G13",
+        "H02",
+        "H05",
+        "H07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "patellar_tendonitis",
+      "rank": 24,
+      "name_en": "Patellar tendonitis (jumper’s knee)",
+      "name_zh": "髌腱炎（跳跃膝）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "F02",
+        "F03",
+        "F06",
+        "H04",
+        "I02"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "patellofemoral_pain_syndrome",
+      "rank": 25,
+      "name_en": "Patellofemoral pain syndrome",
+      "name_zh": "髌股疼痛综合征（PFPS）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "F01",
+        "F02",
+        "F05",
+        "H05",
+        "I04"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "pectoral_muscle_insertion_inflammation",
+      "rank": 26,
+      "name_en": "Pectoral muscle insertion inflammation",
+      "name_zh": "胸肌止点炎症",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A14",
+        "B01",
+        "B04",
+        "B05",
+        "B07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "peroneal_tendonitis",
+      "rank": 27,
+      "name_en": "Peroneal tendonitis",
+      "name_zh": "腓骨肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "J04",
+        "K02",
+        "K04",
+        "L02",
+        "L06"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "piriformis_syndrome",
+      "rank": 28,
+      "name_en": "Piriformis syndrome",
+      "name_zh": "梨状肌综合征",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "E01",
+        "E03",
+        "E05",
+        "E09",
+        "E11"
+      ],
+      "starrett_mobility_areas": [
+        7,
+        6
+      ],
+      "starrett_pain_prescriptions": [
+        "Posterior Hip Pain"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "plantar_fasciitis",
+      "rank": 29,
+      "name_en": "Plantar fasciitis",
+      "name_zh": "足底筋膜炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "J03",
+        "J06",
+        "K04",
+        "K07",
+        "L05"
+      ],
+      "starrett_mobility_areas": [
+        13,
+        14
+      ],
+      "starrett_pain_prescriptions": [
+        "Foot Pain (Plantar Fasciitis)"
+      ],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "posterior_tibial_tendonitis",
+      "rank": 30,
+      "name_en": "Posterior tibial tendonitis",
+      "name_zh": "胫后肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "H08",
+        "J02",
+        "K01",
+        "K04",
+        "K07"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "quadriceps_bruise_strain_and_tendonitis",
+      "rank": 31,
+      "name_en": "Quadriceps bruise, strain, and tendonitis",
+      "name_zh": "股四头肌挫伤、拉伤与肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "C05",
+        "F01",
+        "F02",
+        "F05",
+        "F06"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "rotator_cuff_tendonitis",
+      "rank": 32,
+      "name_en": "Rotator cuff tendonitis",
+      "name_zh": "肩袖肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A09",
+        "A12",
+        "A13",
+        "A14",
+        "A15"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "tennis_golfer_s_and_thrower_s_elbow",
+      "rank": 33,
+      "name_en": "Tennis, golfer’s, and thrower’s elbow",
+      "name_zh": "网球肘、高尔夫球肘与投掷肘",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A12",
+        "A14",
+        "A16",
+        "B01",
+        "B10"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "thumb_sprain",
+      "rank": 34,
+      "name_en": "Thumb sprain",
+      "name_zh": "拇指扭伤",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "B12",
+        "B13",
+        "B14",
+        "B15",
+        "B17"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "triceps_tendon_rupture",
+      "rank": 35,
+      "name_en": "Triceps tendon rupture",
+      "name_zh": "肱三头肌肌腱断裂",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A09",
+        "B01",
+        "B06",
+        "B09",
+        "B10"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "whiplash_and_wryneck",
+      "rank": 36,
+      "name_en": "Whiplash and wryneck",
+      "name_zh": "挥鞭伤与急性斜颈（落枕）",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "A01",
+        "A02",
+        "A04",
+        "A07",
+        "A11"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    },
+    {
+      "injury_id": "wrist_sprain_and_tendonitis",
+      "rank": 37,
+      "name_en": "Wrist sprain and tendonitis",
+      "name_zh": "腕关节扭伤与肌腱炎",
+      "acute_no_stretch_hours": 72,
+      "phase_protocols": {
+        "acute": "R.I.C.E./P.R.I.N.C.E. 急性管理，严禁任何拉伸（GR-02）",
+        "subacute": "72h 后极轻柔 static/active 拉伸，微张力无痛（禁 dynamic/resistance_loaded）",
+        "remodeling": "逐步恢复 PNF 与对称 ROM"
+      },
+      "walker_top5_stretches": [
+        "B04",
+        "B11",
+        "B12",
+        "B16",
+        "B17"
+      ],
+      "starrett_mobility_areas": [
+        6,
+        7
+      ],
+      "starrett_pain_prescriptions": [],
+      "min_dose_sec_per_side": 120,
+      "red_flag_stop_rules": [
+        "nerve_numbness",
+        "tingling",
+        "radiating_pain",
+        "sharp_anterior_pinch"
+      ]
+    }
+  ],
+  "sports": [
+    {
+      "sport_id": "american_football",
+      "rank": 1,
+      "name_en": "American football (gridiron)",
+      "name_zh": "美式橄榄球",
+      "walker_top5_stretches": [
+        "D13",
+        "E10",
+        "F06",
+        "G13",
+        "H02"
+      ]
+    },
+    {
+      "sport_id": "archery",
+      "rank": 2,
+      "name_en": "Archery",
+      "name_zh": "射箭",
+      "walker_top5_stretches": [
+        "A16",
+        "B12",
+        "C02",
+        "D06",
+        "D14"
+      ]
+    },
+    {
+      "sport_id": "basketball",
+      "rank": 3,
+      "name_en": "Basketball",
+      "name_zh": "篮球",
+      "walker_top5_stretches": [
+        "A05",
+        "B13",
+        "F03",
+        "H05",
+        "K07"
+      ]
+    },
+    {
+      "sport_id": "backpacking",
+      "rank": 4,
+      "name_en": "Backpacking",
+      "name_zh": "背包徒步",
+      "walker_top5_stretches": [
+        "C02",
+        "D11",
+        "E07",
+        "G03",
+        "K07"
+      ]
+    },
+    {
+      "sport_id": "batting_sports",
+      "rank": 5,
+      "name_en": "Batting sports (cricket, baseball, softball, etc.)",
+      "name_zh": "击球类运动（板球/棒球/垒球等）",
+      "walker_top5_stretches": [
+        "A09",
+        "B16",
+        "C03",
+        "D02",
+        "D18"
+      ]
+    },
+    {
+      "sport_id": "boxing",
+      "rank": 6,
+      "name_en": "Boxing",
+      "name_zh": "拳击",
+      "walker_top5_stretches": [
+        "A01",
+        "A07",
+        "B08",
+        "B17",
+        "D17"
+      ]
+    },
+    {
+      "sport_id": "canoeing",
+      "rank": 7,
+      "name_en": "Canoeing",
+      "name_zh": "划艇",
+      "walker_top5_stretches": [
+        "A13",
+        "A16",
+        "B06",
+        "D20",
+        "E04"
+      ]
+    },
+    {
+      "sport_id": "contact_sports_rugby_etc",
+      "rank": 8,
+      "name_en": "Contact sports (soccer, American football (gridiron), rugby, etc.)",
+      "name_zh": "对抗性接触运动（足球/美式橄榄球/英式橄榄球等）",
+      "walker_top5_stretches": [
+        "A02",
+        "A07",
+        "E08",
+        "F01",
+        "H05"
+      ]
+    },
+    {
+      "sport_id": "cross_country",
+      "rank": 9,
+      "name_en": "Cross-country",
+      "name_zh": "越野跑",
+      "walker_top5_stretches": [
+        "C05",
+        "F03",
+        "I04",
+        "K07",
+        "L01"
+      ]
+    },
+    {
+      "sport_id": "cycling",
+      "rank": 10,
+      "name_en": "Cycling",
+      "name_zh": "骑行",
+      "walker_top5_stretches": [
+        "B06",
+        "D08",
+        "E05",
+        "F05",
+        "J03"
+      ]
+    },
+    {
+      "sport_id": "field_hockey",
+      "rank": 11,
+      "name_en": "Field hockey",
+      "name_zh": "草地曲棍球",
+      "walker_top5_stretches": [
+        "D22",
+        "E07",
+        "F02",
+        "H04",
+        "J02"
+      ]
+    },
+    {
+      "sport_id": "golf",
+      "rank": 12,
+      "name_en": "Golf",
+      "name_zh": "高尔夫",
+      "walker_top5_stretches": [
+        "A17",
+        "B12",
+        "D06",
+        "D18",
+        "I04"
+      ]
+    },
+    {
+      "sport_id": "hiking",
+      "rank": 13,
+      "name_en": "Hiking",
+      "name_zh": "徒步登山",
+      "walker_top5_stretches": [
+        "C03",
+        "D11",
+        "E03",
+        "G01",
+        "J03"
+      ]
+    },
+    {
+      "sport_id": "ice_hockey",
+      "rank": 14,
+      "name_en": "Ice hockey",
+      "name_zh": "冰球",
+      "walker_top5_stretches": [
+        "D23",
+        "E08",
+        "F01",
+        "H02",
+        "K07"
+      ]
+    },
+    {
+      "sport_id": "ice_skating",
+      "rank": 15,
+      "name_en": "Ice-skating",
+      "name_zh": "滑冰",
+      "walker_top5_stretches": [
+        "D07",
+        "E03",
+        "E12",
+        "F01",
+        "H01"
+      ]
+    },
+    {
+      "sport_id": "inline_skating",
+      "rank": 16,
+      "name_en": "Inline skating",
+      "name_zh": "直排轮滑",
+      "walker_top5_stretches": [
+        "D09",
+        "E04",
+        "E10",
+        "F03",
+        "H04"
+      ]
+    },
+    {
+      "sport_id": "kayaking",
+      "rank": 17,
+      "name_en": "Kayaking",
+      "name_zh": "皮划艇",
+      "walker_top5_stretches": [
+        "A13",
+        "A17",
+        "B07",
+        "D18",
+        "E03"
+      ]
+    },
+    {
+      "sport_id": "martial_arts",
+      "rank": 18,
+      "name_en": "Martial arts",
+      "name_zh": "格斗/武术",
+      "walker_top5_stretches": [
+        "B17",
+        "C05",
+        "D13",
+        "G05",
+        "H06"
+      ]
+    },
+    {
+      "sport_id": "mountaineering",
+      "rank": 19,
+      "name_en": "Mountaineering",
+      "name_zh": "登山运动",
+      "walker_top5_stretches": [
+        "C02",
+        "D09",
+        "E01",
+        "G03",
+        "L02"
+      ]
+    },
+    {
+      "sport_id": "netball",
+      "rank": 20,
+      "name_en": "Netball",
+      "name_zh": "无板篮球（投球）",
+      "walker_top5_stretches": [
+        "A02",
+        "B14",
+        "F03",
+        "H05",
+        "K04"
+      ]
+    },
+    {
+      "sport_id": "orienteering",
+      "rank": 21,
+      "name_en": "Orienteering",
+      "name_zh": "定向越野",
+      "walker_top5_stretches": [
+        "C03",
+        "D13",
+        "E04",
+        "G06",
+        "K02"
+      ]
+    },
+    {
+      "sport_id": "race_walking",
+      "rank": 22,
+      "name_en": "Race walking",
+      "name_zh": "竞走",
+      "walker_top5_stretches": [
+        "D17",
+        "E05",
+        "F03",
+        "J02",
+        "K04"
+      ]
+    },
+    {
+      "sport_id": "racquet_sports",
+      "rank": 23,
+      "name_en": "Racquet sports (tennis, badminton, squash, etc.)",
+      "name_zh": "拍类运动（网球/羽毛球/壁球等）",
+      "walker_top5_stretches": [
+        "A14",
+        "B07",
+        "B17",
+        "C03",
+        "D16"
+      ]
+    },
+    {
+      "sport_id": "roller_skating",
+      "rank": 24,
+      "name_en": "Roller-skating",
+      "name_zh": "双排轮滑",
+      "walker_top5_stretches": [
+        "D08",
+        "E04",
+        "E13",
+        "F06",
+        "H03"
+      ]
+    },
+    {
+      "sport_id": "rowing",
+      "rank": 25,
+      "name_en": "Rowing",
+      "name_zh": "赛艇/划船",
+      "walker_top5_stretches": [
+        "A15",
+        "A16",
+        "B06",
+        "C05",
+        "E01"
+      ]
+    },
+    {
+      "sport_id": "running",
+      "rank": 26,
+      "name_en": "Running",
+      "name_zh": "跑步",
+      "walker_top5_stretches": [
+        "C03",
+        "F01",
+        "G04",
+        "I02",
+        "K04"
+      ]
+    },
+    {
+      "sport_id": "rugby",
+      "rank": 27,
+      "name_en": "Rugby",
+      "name_zh": "英式橄榄球",
+      "walker_top5_stretches": [
+        "D17",
+        "E04",
+        "F01",
+        "G04",
+        "H05"
+      ]
+    },
+    {
+      "sport_id": "snow_boarding",
+      "rank": 28,
+      "name_en": "Snow boarding",
+      "name_zh": "单板滑雪",
+      "walker_top5_stretches": [
+        "D13",
+        "E01",
+        "E13",
+        "F01",
+        "I04"
+      ]
+    },
+    {
+      "sport_id": "snow_skiing",
+      "rank": 29,
+      "name_en": "Snow skiing",
+      "name_zh": "双板滑雪",
+      "walker_top5_stretches": [
+        "D06",
+        "D22",
+        "F06",
+        "I03",
+        "K07"
+      ]
+    },
+    {
+      "sport_id": "soccer",
+      "rank": 30,
+      "name_en": "Soccer",
+      "name_zh": "足球",
+      "walker_top5_stretches": [
+        "F01",
+        "G05",
+        "H05",
+        "J06",
+        "L02"
+      ]
+    },
+    {
+      "sport_id": "surfing",
+      "rank": 31,
+      "name_en": "Surfing",
+      "name_zh": "冲浪",
+      "walker_top5_stretches": [
+        "C05",
+        "D16",
+        "E07",
+        "F05",
+        "I02"
+      ]
+    },
+    {
+      "sport_id": "swimming",
+      "rank": 32,
+      "name_en": "Swimming",
+      "name_zh": "游泳",
+      "walker_top5_stretches": [
+        "A12",
+        "A14",
+        "B08",
+        "D04",
+        "J03"
+      ]
+    },
+    {
+      "sport_id": "throwing_sports",
+      "rank": 33,
+      "name_en": "Throwing sports (cricket, baseball, field events, etc.)",
+      "name_zh": "投掷类运动（板球/棒球/田赛投掷等）",
+      "walker_top5_stretches": [
+        "A13",
+        "A17",
+        "B14",
+        "B17",
+        "D18"
+      ]
+    },
+    {
+      "sport_id": "volleyball",
+      "rank": 34,
+      "name_en": "Volleyball",
+      "name_zh": "排球",
+      "walker_top5_stretches": [
+        "A12",
+        "D22",
+        "E10",
+        "H02",
+        "K07"
+      ]
+    },
+    {
+      "sport_id": "walking",
+      "rank": 35,
+      "name_en": "Walking",
+      "name_zh": "步行/健走",
+      "walker_top5_stretches": [
+        "D21",
+        "E08",
+        "F05",
+        "J03",
+        "K01"
+      ]
+    },
+    {
+      "sport_id": "water_skiing",
+      "rank": 36,
+      "name_en": "Water skiing",
+      "name_zh": "滑水",
+      "walker_top5_stretches": [
+        "B01",
+        "C03",
+        "D10",
+        "E09",
+        "F06"
+      ]
+    },
+    {
+      "sport_id": "wrestling",
+      "rank": 37,
+      "name_en": "Wrestling",
+      "name_zh": "摔跤",
+      "walker_top5_stretches": [
+        "D15",
+        "D22",
+        "E06",
+        "G01",
+        "H06"
+      ]
+    }
+  ],
+  "sha256": "885ed46161dbe810efa12f9d09a5258071c45f90589dca4b6416db1bf592e82f"
+}

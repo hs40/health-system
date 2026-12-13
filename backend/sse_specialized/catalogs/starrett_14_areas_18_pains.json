@@ -1,0 +1,821 @@
+{
+  "version": "1.1.0",
+  "archetypes": [
+    "OVERHEAD",
+    "PRESS",
+    "HANG",
+    "FRONT_RACK",
+    "SQUAT",
+    "PISTOL",
+    "LUNGE"
+  ],
+  "areas_count": 14,
+  "pains_count": 18,
+  "faults_count": 24,
+  "movements_count": 26,
+  "movement_hierarchy": {
+    "category_1_foundation_12": [
+      "Air Squat",
+      "Box Squat",
+      "Back Squat",
+      "Front Squat",
+      "Overhead Squat",
+      "Deadlift",
+      "Pushup",
+      "Bench Press",
+      "Dip",
+      "Strict Press",
+      "Handstand Pushup",
+      "Pull-up"
+    ],
+    "category_2_transition_8": [
+      "Wall Ball",
+      "Push-Press",
+      "Jumping & Landing",
+      "Kettlebell Swing",
+      "One-Arm Swing",
+      "Rowing",
+      "Kipping Pull-up",
+      "Snatch Balance Progression"
+    ],
+    "category_3_terminal_6": [
+      "Burpee",
+      "Turkish Getup",
+      "Clean",
+      "Jerk",
+      "Snatch",
+      "Muscle-up"
+    ]
+  },
+  "areas": [
+    {
+      "area_id": 1,
+      "name": "Jaw, Head, and Neck（颌、头、颈）",
+      "archetypes": [
+        "Overhead",
+        "Press",
+        "Front Rack",
+        "全局中线"
+      ],
+      "mobilizations": "**Jaw Mob**（咬肌/颞下颌关节球压与开合滑动）、**Head Mob**（枕下肌群/颞肌轻压缓解紧张性头痛）、**Anterior Neck Mob**（胸锁乳突肌/斜角肌长曲棍球钉压 + 转头与同侧背手增加张力）、**Posterior Neck Mob**（仰卧双球/长曲棍球按压颈后伸肌群，缓解颈痛与用力性头痛）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 2,
+      "name": "Upper Back: Thoracic Spine, Ribs, Trapezius, Scapula（上背：胸椎、肋骨、斜方肌、肩胛）",
+      "archetypes": [
+        "Overhead",
+        "Front Rack",
+        "Press",
+        "Hang"
+      ],
+      "mobilizations": "**T-Spine Roller Smash**（变式 1 Extension Smash 泡沫轴胸椎伸展 / 变式 2 Side-to-Side Smash 横向压揉 / 变式 3 Side Roll 侧滚）、**T-Spine Ball Smash**（变式 1 Smash Extension 双球胸椎伸展 / 变式 2 Plate Smash 胸口压杠铃片 / 变式 3 Med Ball Smash 药球加重）、**T-Spine Overhead Extension Smash**（变式 1 Overhead Extension / 变式 2 Overhead Anchor 抓架过顶锚定 / 变式 3 Double Lacrosse Ball / 变式 4 Double Ball Overhead Anchor）、**T-Spine Global Extension**（变式 1 Overhead Extension / 变式 2 壶铃或杠铃锚定 / 变式 3 Overhead Banded Distraction）、**Overhead Rib Mobilization**（第 2 肋以上肩胛内侧缘球压：每根肋骨 **≥30 秒** + **15–20 次**慢速摆臂）、**Lower Rib Smash: Internal Rotation**（下肋内旋球压）、**Trap Scrub**（上斜方肌球压举臂）、**Barbell Trap Mob**（深蹲架杠铃压揉上斜方肌）、**First Rib Mobilizations**（变式 1 Basic First Rib Smash & Floss 门框/深蹲架球压 / 变式 2 Barbell Bubo First Rib / 变式 3 Banded First Rib / 变式 4 Classic First Rib 弹力带下压第一肋）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 3,
+      "name": "Posterior Shoulder, Lat, Serratus（后肩、背阔肌、前锯肌）",
+      "archetypes": [
+        "Overhead",
+        "Front Rack 1&2",
+        "Hang",
+        "Press"
+      ],
+      "mobilizations": "**Shoulder Capsule Mobilization**（俯卧跪撑球顶后囊/手背贴腰后推肩关节后囊）、**Shoulder Rotator Smash and Floss**（冈下肌/小圆肌仰卧球压 + 屈肘内外旋滑动）、**Overhead Tissue Smash Mobilizations**（背阔肌/大圆肌：变式 1 Lacrosse Ball Smash / 变式 2 Wall Smash / 变式 3 Superfriend Overhead Tissue Smash）、**Barbell Bubo Armpit Smash**（杠铃杆袖套深压腋下背阔肌止点）、**Serratus Smash**（侧卧球/滚轴压前锯肌）、**Banded Overhead Distraction**（高位弹力带过顶牵引）、**Overhead Distraction with External Rotation Bias**（弹力带过顶 + 手掌翻转外旋偏置）、**Bilateral Shoulder Flexion**（双臂搁箱/凳屈肩 + **弹力带版 Banded Version** 弹力带双肩屈曲）、**Super Front Rack**（弹力带过顶拉住前臂 + 屈肘模拟前架外旋）、**Classic Triceps and Lat Stretch**（经典肱三头肌与背阔肌屈肘撑箱拉伸）、**Reverse Sleeper Stretch**（反向睡眠者内旋拉伸）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 4,
+      "name": "Anterior Shoulder and Chest（前肩与胸部）",
+      "archetypes": [
+        "Press",
+        "Hang",
+        "Front Rack",
+        "Overhead"
+      ],
+      "mobilizations": "**Anterior Compartment Mobilizations**（变式 1 Blue Angel 俯卧球压胸大肌与三角肌前束 + 摆臂 / 变式 2 Blue Angel Wall Smash 靠墙版 / 变式 3 Gemini Pec Smash）、**Bubo Barbell Pec Smash**（杠铃袖套深压胸肌与喙突下方）、**Barbell Shoulder Shear**（仰卧杠铃杆向后剪切压入前肩）、**Shoulder VooDoo: Superfriend Internal Rotation Smash**（搭档踩压/辅助肩内旋后囊与前肩）、**Bilateral Internal Rotation Mobilization**（双臂背后平放压臀伸展内旋 + Superfriend 压肩版）、**Banded Bully**（弹力带套前肩后拉 + 背后内旋锁臂）、**Triple Bully**（单手抓柱三向伸展旋转内旋）、**Bully Extension Bias**（弹力带转身 180° 深度肩伸展与内旋）、**Sink Mobilization**（双手背后窄握杠铃前倾降高深度肩伸展，极适合跑者摆臂）、**Banded Lateral Opener**（弹力带外旋掌心向上侧向开胸）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 5,
+      "name": "Arm: Triceps, Elbow, Forearm, Wrist（手臂：肱三头肌、肘、前臂、腕）",
+      "archetypes": [
+        "Overhead",
+        "Front Rack 1&2",
+        "Press"
+      ],
+      "mobilizations": "**Triceps Extension Smash**（深蹲架杠铃杆压肱三头肌远端 + 屈伸肘滑动；地面变式：Battlestar/Gemini）、**Superfriend Triceps Smash**（搭档足弓踩揉三头肌，肘下垫软垫）、**Elbow VooDoo**（巫毒带包裹肘部上下做全幅度屈伸与旋前/旋后）、**Banded Elbow Extension**（弹力带牵引改善肘伸直锁死）、**Banded Elbow Distraction**（弹力带肘关节牵引）、**Forearm Smash Mobilizations**（变式 1 Forearm Tack and Twist 钉压拧转 / 变式 2 Forearm Extensor Smash 前臂伸肌按压 / 变式 3 Forearm Stack and Smash 膝/对侧前臂叠压 / 变式 4 Superfriend Forearm Smash）、**Wrist Tack and Spin**（手腕钉压旋转）、**Banded Wrist Distraction with VooDoo Wrist Sequence**（弹力带腕关节牵引 + 巫毒带缠绕背伸/掌屈序列）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 6,
+      "name": "Trunk: Psoas, Low Back, Obliques（躯干：腰大肌、下背、腹斜肌）",
+      "archetypes": [
+        "Lunge",
+        "Squat 1&2",
+        "Overhead",
+        "呼吸"
+      ],
+      "mobilizations": "**Low Back Smash**（仰卧双球/Supernova 压竖脊肌，严禁直接压棘突）、**Erector Side Smash**（侧卧竖脊肌按压）、**QL Side Smash**（腰方肌侧卧球压）、**Oblique Side Smash**（变式 1 滚轴 / 变式 2 按摩球 腹斜肌压揉）、**Classic Spinal Twist**（经典仰卧脊柱扭转）、**Lateral Hip Opener**（弹力带侧向开髋拉腰方/外侧链）、**Lateral Side Opener**（弹力带过顶侧躯干拉开）、**Targeted Gut Smashing Mobilizations (Psoas & Iliacus)**（靶向腹腔压腰大肌与髂肌：变式 1 Lacrosse Ball / 变式 2–4 壶铃 + 长曲棍球 1–3 / 变式 5 Bubo Barbell / 变式 6 Supernova / 变式 7 壶铃柄深压）、**Diaphragm Gut Smash**（膈肌腹腔松解：变式 1 垫高版 / 变式 2 地面版）、**Global Gut Smash (“The Jilly”)**（软质充气球/足球全腹压揉与深呼吸，改善腹压与呼吸功能障碍）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 7,
+      "name": "Glutes, Hip Capsules（臀肌与髋关节囊）",
+      "archetypes": [
+        "Squat 1&2",
+        "Pistol",
+        "Lunge"
+      ],
+      "mobilizations": "**Glute Smash and Floss**（臀大/中/梨状肌球压 + 屈膝外展滑动）、**High Glute Smash and Floss**（高位臀中/臀小肌髂嵴下方按压）、**Side Hip Smash**（侧髋阔筋膜张肌/大转子周围压揉）、**Single-Leg Flexion with External Rotation**（单腿高箱鸽子式屈髋外旋）、**Hip External Rotation with Flexion**（地面/弹力带屈髋外旋）、**Olympic Wall Squat with External Rotation**（仰卧靠墙奥举深蹲 + 外旋）、**Executive Hip Mobilization**（坐姿翘腿办公桌髋外旋）与 **Executive Hip Workaround**、**Gentle Hip Distraction**（温和仰卧弹力带长轴牵引）、**Hip Capsule Mobilization**（跪撑弹力带侧后向牵引髋关节囊）、**Hip Capsule External Rotation**（弹力带牵引 + 鸽子式外旋）、**Hip Capsule Internal Rotation**（弹力带牵引 + 内旋偏置）、**Cueing Internal Rotation with Distraction**（弹力带牵引配合髋内旋引导）、**Olympic Wall Squat with Internal Rotation**（靠墙奥举深蹲内旋偏置）、**Global Internal Rotation**（仰卧交叉压膝全局髋内旋）、**Internal Rotation Workaround**（坐姿内旋）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 8,
+      "name": "Hip Flexors, Quadriceps（髋屈肌与股四头肌）",
+      "archetypes": [
+        "Lunge",
+        "Squat 1",
+        "Pistol"
+      ],
+      "mobilizations": "**Quad Smash Mobilizations**（三大铁律：① 横向垂直纹理压揉 ② 停留至软化改变 ③ 使用足够硬度深透工具；变式 1 Roller Quad Smash / 变式 2 Barbell Quad Smash 尤其善攻高位近髋股四头肌 / 变式 3 Superfriend Quad Smash 搭档足弓踩揉）、**Suprapatellar Smash and Floss**（髌骨上囊球压 + 屈膝滑动，专治跳蹲膝前痛）、**Knee VooDoo**（巫毒带包裹膝上下做深蹲与跪坐屈膝）、**Banded Hip Extension**（单膝跪弹力带前向牵引髋前囊 + 夹臀 + 后脚勾重物内旋偏置）、**Banded Hip Extension Lunge**（弹力带牵引动态箭步蹲）、**Couch Stretch**（沙发拉伸：贴墙跪姿夹臀立躯干，久坐者核心解药）、**Super Couch**（叠加弹力带前向牵引的超级沙发拉伸）、**Trailing Leg Hip Extension**（后伸腿髋伸展）与 **with Internal Rotation Bias**（内旋偏置）、**Reverse Ballerina**（反向芭蕾拉伸股直肌/髋屈肌）、**Banded Hurdler**（弹力带跨栏坐姿）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 9,
+      "name": "Adductors（内收肌/腹股沟）",
+      "archetypes": [
+        "Squat 1",
+        "Pistol"
+      ],
+      "mobilizations": "**Adductor Smash**（变式 1 滚轴 / 变式 2 杠铃 / 变式 3 搭档踩揉 内收肌滚压与踩揉）、**Banded Super Frog**（弹力带辅助超级青蛙式，改善髋屈+外展+外旋）、**Super Frog**（地面青蛙式撑地前后滑动与 PNF 收缩放松）、**Olympic Wall Squat**（仰卧双脚蹬墙深蹲，无脊柱负荷下安全拉开内收肌与深蹲底位）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 10,
+      "name": "Hamstrings（腘绳肌）",
+      "archetypes": [
+        "Squat 2",
+        "Squat 1",
+        "Pistol"
+      ],
+      "mobilizations": "**Posterior Chain Smash and Floss**（坐箱高处重压腘绳肌 + 主动伸膝勾脚滑动：变式 1 Hamstring Ball Smash / 变式 2 Monkey Bar of Death 杠铃架横杆压腘绳肌 / 变式 3 Little Battlestar Smash / 变式 4 Superfriend Hamstring Smash）、**VooDoo Groin and Hamstring Wrap**（巫毒带高裹大腿根/腘绳肌做铰链屈伸）、**Posterior Chain Floss**（仰卧或站姿弹力带/牵引绳直腿动态拉筋与坐骨神经滑动）、**Banded Classic Posterior Chain Mob**（站姿弹力带高挂牵引髋部做直背前屈铰链）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 11,
+      "name": "Knee（膝关节）",
+      "archetypes": [
+        "Squat 1",
+        "Pistol",
+        "Lunge"
+      ],
+      "mobilizations": "**Terminal Knee Extension (Knee Tweak Fix)**（弹力带拉膝窝做终末伸膝激活股内侧斜肌与关节润滑，含 **巫毒带变式 VooDoo Variation**）、**Gap and Smash Mobilizations**（球垫膝窝开隙 + 压揉周围组织：变式 1 Lacrosse Ball 内侧线 / 变式 2 外侧线 / 变式 3 Gemini 或双球 / 变式 4 Spin and Smash / 变式 5 Knee Stack and Smash）、**Flexion Gapping**（滚轴/卷垫塞膝窝屈膝开隙，快速缓解全蹲膝卡痛）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 12,
+      "name": "Shin（小腿前外侧/胫骨）",
+      "archetypes": [
+        "Pistol",
+        "Squat 1",
+        "Lunge"
+      ],
+      "mobilizations": "**Medial Shin Smash and Floss Mobilizations**（胫骨内侧缘/胫后肌防夹胫痛：变式 1 Lacrosse Ball / 变式 2 Gemini Smash & Spin / 变式 3 Executive Medial Shin / 变式 4 Shin Stack and Smash / 变式 5 Superfriend Medial Shin）、**Lateral and Anterior Compartment Shin Mobilization**（胫前肌与腓骨肌球/滚轴压揉，含 **滚轴变式 Roller Variation**）、**Double-Leg Plantarflexion**（双膝跪坐脚背平贴地面向后仰拉小腿前链与踝跖屈）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 13,
+      "name": "Calf（小腿后侧与跟腱）",
+      "archetypes": [
+        "Pistol",
+        "Squat 1",
+        "Lunge"
+      ],
+      "mobilizations": "**Calf Smash Mobilizations**（变式 1 Roller Calf Smash / 变式 2 Superfriend Roller / 变式 3 Barbell Calf Smash 杠铃压小腿 / 变式 4 Bone Saw Calf Smash 对侧胫骨锯压小腿肚 / 变式 5 Superfriend Calf Smash）、**VooDoo Calf Mobilization**（巫毒带缠绕小腿与跟腱做全幅度提踵与深蹲）、**Classic Calf Mobilization**（经典直膝与屈膝扶墙/台阶小腿比目鱼肌拉伸）、**Banded Heel Cord: Anterior Bias**（弹力带前置低位拉距骨向后滑动 + 膝盖压过脚尖，专攻踝背屈骨性/前囊卡压）、**Banded Heel Cord: Posterior Bias**（弹力带后向拉跟腱偏置）。",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "area_id": 14,
+      "name": "Ankle, Foot, and Toes（踝、足底与脚趾）",
+      "archetypes": [
+        "Pistol",
+        "Squat 1",
+        "Lunge"
+      ],
+      "mobilizations": "**Ball Whack**（双球/长曲棍球敲打松解跟腱两侧与内外踝周）、**Lateral Malleolus/Heel Smash**（外踝与跟骨外侧：变式 1 单球 / 变式 2 双球）、**Medial Heel Bone Smash**（内侧跟骨：变式 1 壶铃柄压或球压变式 / 变式 2 Superfriend Foot Smash）、**Ankle VooDoo**（巫毒带缠绕踝关节消肿与全向踝背屈活动）、**Plantar Surface Smash**（踩长曲棍球/高尔夫球松解足底筋膜及变式）、**Forefoot Mobilization**（前足横向弓压揉）、**Roller Forefoot Strumming**（足内侧缘踩滚轴边缘剥离压揉）、**Toe Re-animator Mobilizations**（脚趾复苏 4 步：变式 1 Finger Splice 十指交扣脚趾 / 变式 2 Spread and Pull 牵拉分趾 / 变式 3 Toe Dorsiflexion 恢复 **90° 脚趾背屈** / 变式 4 Toe Plantarflexion 足背跖屈拉伸）。",
+      "min_dose_sec_per_side": 120
+    }
+  ],
+  "pains": [
+    {
+      "pain_id": 1,
+      "pain_key": "headache_neck_pain_tmjd",
+      "name_en": "Headache/Neck Pain/TMJD",
+      "name_zh": "头痛 / 颈痛 / 颞下颌关节紊乱",
+      "protocol": "**处方** [**合计 8–12 分钟**]：Jaw Mob（颌部松解，每侧 1–2 分钟） + Head Mob（头部枕下肌群松解，每侧 1–2 分钟） + Anterior Neck Mob（颈前松解，2 分钟） + Posterior Neck Mob（颈后松解，2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 2,
+      "pain_key": "posterior_neck_pain_tension_and_exertion_headache",
+      "name_en": "Posterior Neck Pain/Tension and Exertion Headache",
+      "name_zh": "后颈痛 / 紧张与用力性头痛",
+      "protocol": "**处方** [**合计 8–10 分钟**]：T-Spine Ball Smash Mobilizations（胸椎球压松解，任选一种变式，2–4 分钟） + Basic First Rib Smash and Floss（基础第一肋压揉滑动，每侧 2 分钟） + Posterior Neck Mob（颈后松解，2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 3,
+      "pain_key": "posterior_shoulder_pain",
+      "name_en": "Posterior Shoulder Pain",
+      "name_zh": "后肩疼痛",
+      "protocol": "**处方 A** [**合计 10 分钟**]：T-Spine Ball Smash Mobilizations（胸椎球压松解，任选一种变式，2 分钟） + Shoulder Capsule Mobilization（肩关节囊松解，每侧手臂 2 分钟） + Overhead Rib Mobilization（过顶肋骨松解，每侧 2 分钟）； **处方 B** [**合计 12 分钟**]：Trap Scrub（上斜方肌搓压，每侧 2 分钟） + Shoulder Rotator Smash and Floss（肩袖肌群压揉滑动，每侧 2 分钟） + Overhead Tissue Smash Mobilizations（过顶软组织压揉松解，任选一种变式，每侧 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 4,
+      "pain_key": "anterior_shoulder_pain",
+      "name_en": "Anterior Shoulder Pain",
+      "name_zh": "前肩疼痛",
+      "protocol": "**处方** [**合计 10 分钟**]：Anterior Compartment Mobilizations（前肩胸肌松解，任选一种变式，每侧 2 分钟） + Barbell Shoulder Shear（杠铃前肩剪切按压，每侧肩部 2 分钟） + Bilateral Internal Rotation Mobilization（双侧肩内旋松解，2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 5,
+      "pain_key": "elbow_pain_tennis_elbow",
+      "name_en": "Elbow Pain (Tennis Elbow)",
+      "name_zh": "肘痛 / 网球肘",
+      "protocol": "**处方 A** [**合计 4–12 分钟**]：Elbow VooDoo（肘部巫毒带加压缠绕技术，加压 1–2 分钟，每侧手臂执行 2–3 个循环）； **处方 B** [**合计 12 分钟**]：Triceps Extension Smash（肱三头肌伸展压揉，每侧手臂 2 分钟） + Forearm Smash Mobilizations（前臂压揉松解，任选一种变式，每侧手臂 2 分钟） + Banded Elbow Distraction（弹力带肘关节牵引，每侧手臂 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 6,
+      "pain_key": "wrist_pain_carpal_tunnel",
+      "name_en": "Wrist Pain (Carpal Tunnel)",
+      "name_zh": "腕痛 / 腕管综合征",
+      "protocol": "**处方 A** [**合计 4–12 分钟**]：Banded Wrist Distraction（弹力带腕关节牵引结合巫毒带加压缠绕技术，加压 1–2 分钟，每侧手腕执行 2–3 个循环）； **处方 B** [**合计 12 分钟**]：Forearm Smash Mobilizations（前臂压揉松解，任选一种变式，每侧手臂 2 分钟） + Wrist Tack and Spin（手腕钉压拧转，每侧手腕 2 分钟） + Banded Wrist Distraction（弹力带腕关节牵引，每侧手腕 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 7,
+      "pain_key": "upper_back_pain_trap_tweak_sequence",
+      "name_en": "Upper Back Pain (Trap Tweak Sequence)",
+      "name_zh": "上背痛 / 上斜方肌急性拉伤或落枕序列",
+      "protocol": "**处方** [**合计 10–12 分钟**]：T-Spine Ball Smash Mobilizations（胸椎球压松解，任选一种变式，2–4 分钟） + Overhead Rib Mobilization（过顶肋骨松解，每侧手臂 2 分钟） + Trap Scrub（上斜方肌搓压，每侧手臂 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 8,
+      "pain_key": "low_back_pain",
+      "name_en": "Low Back Pain",
+      "name_zh": "下背痛 / 腰痛，含 4 套处方 A–D",
+      "protocol": "**处方 A（下背急性拉伤/闪腰）** [**合计 13–15 分钟**]：Pelvic Reset（骨盆重置，1–2 分钟） + Global Gut Smash（全腹压揉，4 分钟） + QL Side Smash（腰方肌侧压，每侧 2 分钟） + Quad Smash（股四头肌压揉，重点按压股直肌/大腿前侧上部，每侧 2–4 分钟）； **处方 B** [**合计 12 分钟**]：Targeted Gut Smashing Mobilizations（靶向腹腔压揉松解，任选一种变式并重点按压髂肌，每侧 2 分钟） + Adductor Smash（内收肌压揉，任选一种变式，每侧 2 分钟） + Couch Stretch（沙发拉伸，每侧 2 分钟）； **处方 C** [**合计 12 分钟**]：Low Back Smash（下背压揉，变式 1，每侧 2 分钟） + High Glute Smash and Floss（高位臀肌压揉滑动，每侧 2 分钟） + Oblique Side Smash（腹斜肌侧压，任选一种变式，每侧 2 分钟）； **处方 D** [**合计 12 分钟**]：Erector Side Smash（竖脊肌侧压，每侧 2 分钟） + Posterior Chain Smash and Floss（后链压揉滑动，任选一种变式，每侧腿部 2 分钟） + Posterior Chain Floss（后链动态滑动，每侧 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 9,
+      "pain_key": "si_pain_sacroiliac_joint_pain",
+      "name_en": "SI Pain (Sacroiliac Joint Pain)",
+      "name_zh": "骶髂关节痛",
+      "protocol": "**处方** [**合计 12 分钟**]：Glute Smash and Floss（臀肌压揉滑动，每侧 2 分钟） + Targeted Gut Smashing Mobilizations（靶向腹腔压揉松解，任选一种变式，每侧 2 分钟） + Hip Capsule Mobilization（髋关节囊松解，每侧 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 10,
+      "pain_key": "diaphragm_dysfunction_breathing_sequence",
+      "name_en": "Diaphragm Dysfunction (Breathing Sequence)",
+      "name_zh": "膈肌功能障碍 / 呼吸重置序列",
+      "protocol": "**处方** [**合计 8 分钟**]：T-Spine Ball Smash Extension（胸椎双球伸展压揉，4 分钟） + Diaphragm Gut Smash（膈肌腹腔松解，4 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 11,
+      "pain_key": "posterior_hip_pain_piriformis_syndrome_sciatica_pain",
+      "name_en": "Posterior Hip Pain (Piriformis Syndrome/Sciatica Pain)",
+      "name_zh": "后髋痛 / 梨状肌综合征或坐骨神经痛",
+      "protocol": "**处方 A** [**合计 12 分钟**]：Glute Smash and Floss（臀肌压揉滑动，每侧 2 分钟） + High Glute Smash and Floss（高位臀肌压揉滑动，每侧 2 分钟） + Adductor Smash（内收肌压揉，每侧 2 分钟）； **处方 B** [**合计 4–12 分钟**]：VooDoo Groin and Hamstring Wrap（腹股沟与腘绳肌巫毒带加压缠绕技术，加压 1–2 分钟，在患处执行 2–3 个循环）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 12,
+      "pain_key": "anterior_hip_pain",
+      "name_en": "Anterior Hip Pain",
+      "name_zh": "前髋痛",
+      "protocol": "**处方** [**合计 12 分钟**]：Side Hip Smash（侧髋压揉，每侧 2 分钟） + Targeted Gut Smashing Mobilizations（靶向腹腔压揉松解，任选一种变式，每侧 2 分钟） + Banded Hip Extension（弹力带髋伸展牵引，每侧 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 13,
+      "pain_key": "hip_impingement",
+      "name_en": "Hip Impingement",
+      "name_zh": "髋关节撞击综合征",
+      "protocol": "**处方** [**合计 12 分钟**]：Gentle Hip Distraction（温和髋关节牵引，每侧 2 分钟） + Cueing Internal Rotation with Distraction（弹力带牵引配合髋内旋引导，每侧 2 分钟） + Hip Capsule Mobilization（髋关节囊松解，每侧 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 14,
+      "pain_key": "knee_pain",
+      "name_en": "Knee Pain",
+      "name_zh": "膝关节痛，含 4 套处方 A–D",
+      "protocol": "**处方 A（膝关节急性扭伤/不适）** [**合计 8–15 分钟**]：Terminal Knee Extension: VooDoo Variation（终末伸膝巫毒带加压缠绕技术，加压 1–2 分钟，每侧膝部执行 2–3 个循环） + Gap and Smash Mobilizations（膝窝开隙压揉松解，任选一种变式，每侧膝部 2 分钟）； **处方 B** [**合计 12 分钟**]：Suprapatellar Smash and Floss（髌骨上囊压揉滑动，每侧膝部 2 分钟） + Calf Smash Mobilizations（小腿压揉松解，任选一种变式，每侧膝部/小腿 2 分钟） + Classic Calf Mobilization（经典小腿拉伸松解，每侧腿部 2 分钟）； **处方 C** [**合计 12 分钟**]：Posterior Chain Smash and Floss（后链压揉滑动，任选一种变式，每侧腿部 2 分钟） + Knee Stack and Smash（膝周叠压松解，每侧膝部 2 分钟） + Medial Shin Smash and Floss Mobilizations（胫骨内侧压揉滑动，任选一种变式，每侧膝部/小腿 2 分钟）； **处方 D** [**合计 12–15 分钟**]：Quad Smash Mobilizations（股四头肌压揉松解，任选一种变式，每侧腿部 2 分钟） + Lateral and Anterior Compartment Shin Mobilization（小腿前外侧室压揉松解，每侧小腿前侧 2 分钟） + Knee VooDoo（膝关节巫毒带加压缠绕应用，加压 1–2 分钟，在患处执行 2–3 个循环）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 15,
+      "pain_key": "shin_splints",
+      "name_en": "Shin Splints",
+      "name_zh": "胫骨应力综合征 / 夹胫痛",
+      "protocol": "**处方** [**合计 10 分钟**]：Medial Shin Smash and Floss Mobilizations（胫骨内侧压揉滑动，任选一种变式，每侧腿部 2 分钟） + Lateral and Anterior Compartment Shin Mobilization（小腿前外侧室压揉松解，每侧腿部 2 分钟） + Double-Leg Plantarflexion（双膝跪坐脚背跖屈拉伸，2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 16,
+      "pain_key": "ankle_pain_achilles_pain",
+      "name_en": "Ankle Pain (Achilles Pain)",
+      "name_zh": "踝痛 / 跟腱痛，含 3 套处方 A–C",
+      "protocol": "**处方 A** [**合计 12 分钟**]：Calf Smash Mobilizations（小腿压揉松解，任选一种变式，每侧小腿 2 分钟） + Banded Heel Cord: Anterior Bias（弹力带跟腱前向偏置牵引，每侧踝部 2 分钟） + Banded Heel Cord: Posterior Bias（弹力带跟腱后向偏置牵引，每侧踝部 2 分钟）； **处方 B** [**合计 12 分钟**]：Ball Whack（双球敲打松解，执行全部变式，每侧小腿 2 分钟） + Lateral Malleolus/Heel Smash Mobilizations（外踝与跟骨外侧压揉松解，每侧踝部 2 分钟） + Medial Heel Bone Smash（内侧跟骨压揉，每侧踝部 2 分钟）； **处方 C** [**合计 4–12 分钟**]：Ankle VooDoo（踝关节巫毒带加压缠绕技术，加压 1–2 分钟，每侧踝部执行 2–3 个循环）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 17,
+      "pain_key": "foot_pain_plantar_fasciitis",
+      "name_en": "Foot Pain (Plantar Fasciitis)",
+      "name_zh": "足底痛 / 足底筋膜炎",
+      "protocol": "**处方** [**合计 12 分钟**]：Plantar Surface Smash（足底筋膜踩球压揉，每侧足部 2 分钟） + Forefoot Mobilization（前足松解，每侧足部 2 分钟） + Toe Re-animator Mobilizations（脚趾复苏松解，变式 3：脚趾背屈，每侧足部 2 分钟）",
+      "min_dose_sec_per_side": 120
+    },
+    {
+      "pain_id": 18,
+      "pain_key": "turf_toe_bunion_sequence",
+      "name_en": "Turf Toe/Bunion Sequence",
+      "name_zh": "草皮趾 / 拇外翻序列",
+      "protocol": "**处方** [**合计 5–10 分钟**]：Toe Re-animator Mobilizations（脚趾复苏松解，执行全部变式）",
+      "min_dose_sec_per_side": 120
+    }
+  ],
+  "faults": {
+    "valgus_knee": {
+      "archetypes": [
+        "SQUAT_1"
+      ],
+      "areas": [
+        7,
+        8,
+        9,
+        13,
+        14
+      ],
+      "tests": [
+        "Pistol Test",
+        "Open-Foot Torque Test"
+      ],
+      "drills": [
+        "Glute Smash & Floss",
+        "Adductor Smash"
+      ]
+    },
+    "duck_feet_gt_12deg": {
+      "archetypes": [
+        "SQUAT_1"
+      ],
+      "areas": [
+        7,
+        8,
+        9,
+        13,
+        14
+      ],
+      "tests": [
+        "Open-Foot Torque Test"
+      ],
+      "drills": [
+        "Banded Heel Cord: Anterior Bias",
+        "Hip Capsule IR"
+      ]
+    },
+    "good_morning_squat": {
+      "archetypes": [
+        "SQUAT_1"
+      ],
+      "areas": [
+        7,
+        8,
+        9,
+        13,
+        14
+      ],
+      "tests": [
+        "Pistol Test"
+      ],
+      "drills": [
+        "Quad Smash",
+        "Posterior Chain Smash & Floss"
+      ]
+    },
+    "butt_wink_lumbar_reversal": {
+      "archetypes": [
+        "SQUAT_1",
+        "SQUAT_2"
+      ],
+      "areas": [
+        6,
+        7,
+        8,
+        10,
+        13,
+        14
+      ],
+      "tests": [
+        "Hip Hinge Test",
+        "Active Straight-Leg Test",
+        "Pistol Test"
+      ],
+      "drills": [
+        "Glute Smash & Floss",
+        "Posterior Chain Smash & Floss"
+      ]
+    },
+    "lumbar_overextension": {
+      "archetypes": [
+        "OVERHEAD",
+        "LUNGE"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        6,
+        8
+      ],
+      "tests": [
+        "Two-Hand Rule",
+        "Overhead Wall Test"
+      ],
+      "drills": [
+        "T-Spine Overhead Extension Smash",
+        "Couch Stretch"
+      ]
+    },
+    "rib_flare": {
+      "archetypes": [
+        "OVERHEAD",
+        "LUNGE"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        6,
+        8
+      ],
+      "tests": [
+        "Two-Hand Rule",
+        "Overhead Test"
+      ],
+      "drills": [
+        "T-Spine Extension Smash",
+        "Targeted Gut Smash"
+      ]
+    },
+    "front_rack_elbow_drop": {
+      "archetypes": [
+        "FRONT_RACK_2",
+        "SQUAT_1"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5,
+        7,
+        8,
+        9,
+        10,
+        13,
+        14
+      ],
+      "tests": [
+        "Band Press Test",
+        "Back Squat Shelf Test"
+      ],
+      "drills": [
+        "Super Front Rack",
+        "Bubo Barbell Armpit Smash"
+      ]
+    },
+    "chest_forward": {
+      "archetypes": [
+        "FRONT_RACK_2",
+        "SQUAT_1"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5,
+        7,
+        8,
+        9,
+        10,
+        13,
+        14
+      ],
+      "tests": [
+        "Overhead Test",
+        "Pistol Test"
+      ],
+      "drills": [
+        "T-Spine Overhead Extension Smash",
+        "Banded Heel Cord: Anterior Bias"
+      ]
+    },
+    "overhead_shrug": {
+      "archetypes": [
+        "OVERHEAD"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Overhead Test"
+      ],
+      "drills": [
+        "First Rib Mobilization",
+        "Overhead Tissue Smash"
+      ]
+    },
+    "bent_elbows": {
+      "archetypes": [
+        "OVERHEAD"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Overhead Test"
+      ],
+      "drills": [
+        "Triceps Extension Smash",
+        "Banded Elbow Extension"
+      ]
+    },
+    "broken_wrists": {
+      "archetypes": [
+        "OVERHEAD"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Overhead Test"
+      ],
+      "drills": [
+        "Forearm Smash",
+        "Wrist Tack and Spin"
+      ]
+    },
+    "pushup_elbows_out": {
+      "archetypes": [
+        "PRESS"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Open-Hand Torque Test"
+      ],
+      "drills": [
+        "Anterior Compartment Smash",
+        "Banded Bully"
+      ]
+    },
+    "open_hand_gt_12deg": {
+      "archetypes": [
+        "PRESS"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Open-Hand Torque Test"
+      ],
+      "drills": [
+        "Anterior Compartment Smash",
+        "Forearm Tack and Twist"
+      ]
+    },
+    "anterior_dip": {
+      "archetypes": [
+        "PRESS"
+      ],
+      "areas": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tests": [
+        "Open-Hand Torque Test"
+      ],
+      "drills": [
+        "Barbell Shoulder Shear",
+        "Bully Extension Bias"
+      ]
+    },
+    "deadlift_bottom_up": {
+      "archetypes": [
+        "SQUAT_2",
+        "HANG"
+      ],
+      "areas": [
+        10,
+        7,
+        3,
+        4
+      ],
+      "tests": [
+        "Deadlift ROM Test"
+      ],
+      "drills": [
+        "Posterior Chain Smash & Floss",
+        "Glute Smash & Floss"
+      ]
+    },
+    "tension_hunting": {
+      "archetypes": [
+        "SQUAT_2",
+        "HANG"
+      ],
+      "areas": [
+        10,
+        7,
+        3,
+        4
+      ],
+      "tests": [
+        "Deadlift ROM Test"
+      ],
+      "drills": [
+        "Posterior Chain Floss",
+        "Banded Classic Posterior Chain"
+      ]
+    },
+    "tight_hams": {
+      "archetypes": [
+        "SQUAT_2",
+        "HANG"
+      ],
+      "areas": [
+        10,
+        7,
+        3,
+        4
+      ],
+      "tests": [
+        "Active Straight-Leg Test"
+      ],
+      "drills": [
+        "Posterior Chain Smash & Floss"
+      ]
+    },
+    "heel_lift": {
+      "archetypes": [
+        "PISTOL"
+      ],
+      "areas": [
+        13,
+        14,
+        12
+      ],
+      "tests": [
+        "Ankle Ruling-Out Squat Test",
+        "Pistol Test"
+      ],
+      "drills": [
+        "Calf Smash",
+        "Banded Heel Cord: Anterior Bias"
+      ]
+    },
+    "ankle_anterior_pinch": {
+      "archetypes": [
+        "PISTOL"
+      ],
+      "areas": [
+        13,
+        14,
+        12
+      ],
+      "tests": [
+        "Ankle Ruling-Out Squat Test",
+        "Pistol Test"
+      ],
+      "drills": [
+        "Calf Smash",
+        "Banded Heel Cord: Anterior Bias",
+        "Banded Heel Cord: Posterior Bias",
+        "Ankle VooDoo"
+      ]
+    },
+    "lunge_rear_knee_straight": {
+      "archetypes": [
+        "LUNGE"
+      ],
+      "areas": [
+        6,
+        8,
+        7,
+        14
+      ],
+      "tests": [
+        "Lunge Rear-Hip IR Check"
+      ],
+      "drills": [
+        "Couch Stretch",
+        "Banded Hip Extension",
+        "Targeted Gut Smash"
+      ]
+    },
+    "toe_pinch": {
+      "archetypes": [
+        "LUNGE"
+      ],
+      "areas": [
+        6,
+        8,
+        7,
+        14
+      ],
+      "tests": [
+        "Lunge Rear-Hip IR Check"
+      ],
+      "drills": [
+        "Plantar Surface Smash",
+        "Toe Re-animator Mobilizations"
+      ]
+    },
+    "head_forward": {
+      "archetypes": [
+        "MIDLINE_CERVICAL"
+      ],
+      "areas": [
+        1,
+        2
+      ],
+      "tests": [
+        "Two-Hand Rule"
+      ],
+      "drills": [
+        "Posterior Neck Mob",
+        "T-Spine Ball Smash"
+      ]
+    },
+    "cervical_strain": {
+      "archetypes": [
+        "MIDLINE_CERVICAL"
+      ],
+      "areas": [
+        1,
+        2
+      ],
+      "tests": [
+        "Two-Hand Rule"
+      ],
+      "drills": [
+        "Anterior Neck Mob",
+        "First Rib Mobilization"
+      ]
+    },
+    "tmj": {
+      "archetypes": [
+        "MIDLINE_CERVICAL"
+      ],
+      "areas": [
+        1,
+        2
+      ],
+      "tests": [
+        "Jaw Opening Check"
+      ],
+      "drills": [
+        "Jaw Mob",
+        "Head Mob"
+      ]
+    }
+  },
+  "sha256": "eccccec2b58d16b528deafbb7bd15e3f1b89a07fa9cabd234f2c927b07284520"
+}
