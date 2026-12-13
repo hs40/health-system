@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     d_from = dt.date.fromisoformat(args.date_from) if args.date_from else None
     d_to = dt.date.fromisoformat(args.date_to) if args.date_to else None
-    with Session(engine(settings)) as session:
+    with Session(engine) as session:
         res = run_shadow_diff(
             session, settings, limit=args.limit, date_from=d_from, date_to=d_to
         )

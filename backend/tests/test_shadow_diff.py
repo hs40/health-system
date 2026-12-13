@@ -6,6 +6,10 @@ import datetime as dt
 import math
 from pathlib import Path
 
+import pytest
+from sqlmodel import SQLModel, create_engine
+
+import app.orchestrator.shadow_diff_cli as shadow_diff_cli
 from app.config import Settings
 from app.db.models import AcwrRow, BaselineRow, StandardDailyRow, TrainingLoadRow
 from app.orchestrator.shadow_diff_cli import run_shadow_diff
@@ -81,3 +85,15 @@ def test_shadow_diff_cli_matrix_and_read_only(tmp_path: Path) -> None:
         assert latest["date"] == (base_day + dt.timedelta(days=19)).isoformat()
         assert latest["aerobic_acwr_28d"] == 2.15
         assert latest["in_activity_env"] is not None
+
+
+def test_shadow_diff_cli_main_entrypoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(test_engine)
+    monkeypatch.setattr(shadow_diff_cli, "engine", test_engine)
+    monkeypatch.setattr(shadow_diff_cli, "get_settings", lambda: make_settings(tmp_path))
+
+    rc = shadow_diff_cli.main(["--limit", "5"])
+    assert rc == 0
