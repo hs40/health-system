@@ -70,6 +70,7 @@ class RiskInput:
     sleep_hours: float | None = None
     tsb: float | None = None
     monotony_7d: float | None = None
+    training_streak_days: int = 0
     hrv_baseline_std: float | None = None
     hrv_baseline_mature: bool = True
     rhr_baseline_mature: bool = True
@@ -96,6 +97,7 @@ class RiskInput:
             sleep_hours=self.sleep_hours,
             tsb=self.tsb,
             monotony_7d=self.monotony_7d,
+            training_streak_days=self.training_streak_days,
             hrv_low_upper=self.hrv_low_upper,
             hrv_baseline_std=self.hrv_baseline_std,
             hrv_baseline_mature=self.hrv_baseline_mature,

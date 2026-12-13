@@ -5,8 +5,9 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from app.domain import rule_registry as rr
 from app.domain.adjustment import apply_adjustment_name
-from app.domain.coach_rules import CoachDecision, CoachRuleVerdict
+from app.domain.daily_adjustment import CoachDecision, CoachRuleVerdict
 from app.domain.indoor_cardio import build_no_equipment_indoor_cardio
 from app.domain.prescription import complete_steps
 from app.domain.strength_templates import build_strength_session
@@ -138,7 +139,11 @@ def _build_mobility_session(day: dt.date, duration_min: int, *, adjusted: bool) 
         duration_min=duration_min,
         warmup=[{"name": "深呼吸与颈肩胸椎灵活性", "duration_sec": 240}],
         main=[
-            {"name": "髋关节与腘绳肌动态/静态拉伸", "duration_sec": max(300, duration_min * 30)},
+            {
+                "name": "髋关节与腘绳肌动态/静态拉伸",
+                "duration_sec": max(300, duration_min * 30),
+                "hr_zone": 1,
+            },
             {"name": "股四头肌、小腿与背部筋膜放松", "duration_sec": max(240, duration_min * 20)},
         ],
         cooldown=[{"name": "腹式呼吸放松", "duration_sec": 120}],
@@ -178,8 +183,16 @@ def transform_session_fallback(
     d = verdict.decision
 
     if d is CoachDecision.REST:
-        ts = _build_mobility_session(day, 20, adjusted=planned is not None)
-        return ts.model_copy(update={"upload_allowed": False})
+        ts = _build_mobility_session(
+            day, rr.RECOVERY_TEMPLATE_MAX_SEC // 60, adjusted=planned is not None
+        )
+        return ts.model_copy(
+            update={
+                "target_hr_zone": rr.RECOVERY_TEMPLATE_ZONE,
+                "rationale": rr.RECOVERY_TEMPLATE_NOTE,
+                "upload_allowed": False,
+            }
+        )
 
     if d is CoachDecision.DOWNGRADE:
         if planned is None:

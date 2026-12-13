@@ -60,6 +60,7 @@ class DataStateInput:
     sleep_hours: float | None = None
     tsb: float | None = None
     monotony_7d: float | None = None
+    training_streak_days: int = 0
     hrv_low_upper: float | None = None
     hrv_baseline_std: float | None = None
     hrv_baseline_mature: bool = True

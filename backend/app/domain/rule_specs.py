@@ -118,7 +118,11 @@ def _p1_sleep_hours_reason(inp: Any, th: dict) -> str:
 
 
 def _p1_rhr_critical(inp: Any, state: DataState, th: dict) -> bool:
-    if inp.rhr_today is None or inp.rhr_baseline is None:
+    if (
+        inp.rhr_today is None
+        or inp.rhr_baseline is None
+        or not getattr(inp, "rhr_baseline_mature", True)
+    ):
         return False
     delta = inp.rhr_today - inp.rhr_baseline
     if delta >= th["rhr_single_delta"]:
@@ -153,6 +157,24 @@ def _p1_readiness(inp: Any, state: DataState, th: dict) -> bool:
 def _p1_readiness_reason(inp: Any, th: dict) -> str:
     score, _, _ = compute_readiness_score(inp)
     return f"综合准备度评分过低（{score} < {th['rest_threshold']}）：强制休息"
+
+
+def _p1_monotony_streak(inp: Any, state: DataState, th: dict) -> bool:
+    mono = getattr(inp, "monotony_7d", None)
+    streak = int(getattr(inp, "training_streak_days", 0) or 0)
+    if mono is None:
+        return False
+    return (
+        mono >= th["monotony_rest"] and streak >= th["streak_guard_days"]
+    ) or (mono >= th["monotony_high"] and streak >= th["streak_high_days"])
+
+
+def _p1_monotony_streak_reason(inp: Any, th: dict) -> str:
+    streak = int(getattr(inp, "training_streak_days", 0) or 0)
+    return (
+        f"连续训练 {streak} 天且周负荷单一性过高"
+        f"（Monotony={inp.monotony_7d:.2f}）：主动插休恢复，防止交感亢奋失眠"
+    )
 
 
 def _p2_load(inp: Any, state: DataState, th: dict) -> bool:
@@ -245,6 +267,7 @@ def _p2_rhr(inp: Any, state: DataState, th: dict) -> bool:
     return (
         inp.rhr_today is not None
         and inp.rhr_baseline is not None
+        and getattr(inp, "rhr_baseline_mature", True)
         and inp.rhr_today >= inp.rhr_baseline + th["elevated_bpm"]
     )
 
@@ -449,9 +472,7 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             reason=_p1_pain_reason,
         ),
         "P1-READINESS": RuleSpec(
-            rule_id="P1-READINESS",
-            priority="P1",
-            title="综合准备度评分过低（<45）",
+            rule_id="P1-READINESS", priority="P1", title="综合准备度评分过低（<45）",
             basis=Basis.INFERRED,
             basis_note="候选值：仅在可用恢复维度 >= 2 项且 Readiness < 45 时闭环触发 P1。",
             indicators=("sleep_score", "hrv_status", "rhr_today", "body_battery_morning"),
@@ -459,18 +480,36 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
                 f"dims >= {cfg.READINESS_MIN_DIMS} 且 "
                 f"readiness < {cfg.READINESS_REST_THRESHOLD}"
             ),
-            exceptions="可用维度 < 2 不判定",
-            action="休息：输出 P1 零负荷恢复模板",
-            ai_authority=AIAuthority.NONE,
-            version=v,
+            exceptions="可用维度 < 2 不判定", action="休息：输出 P1 零负荷恢复模板",
+            ai_authority=AIAuthority.NONE, version=v,
             thresholds={
                 "rest_threshold": cfg.READINESS_REST_THRESHOLD,
                 "min_dims": cfg.READINESS_MIN_DIMS,
             },
-            hard_block_generate=True,
-            hard_block_upload=True,
-            condition=_p1_readiness,
-            reason=_p1_readiness_reason,
+            hard_block_generate=True, hard_block_upload=True,
+            condition=_p1_readiness, reason=_p1_readiness_reason,
+        ),
+        "P1-MONOTONY-STREAK": RuleSpec(
+            rule_id="P1-MONOTONY-STREAK", priority="P1", title="连续训练 + 周负荷单一性过高插休",
+            basis=Basis.SPORT_SCIENCE,
+            basis_note="高单一性叠加连续训练易致交感亢奋与失眠，强制主动插休恢复。",
+            indicators=("monotony_7d", "training_streak_days"),
+            trigger=(
+                f"(monotony_7d >= {cfg.MONOTONY_REST_THRESHOLD} "
+                f"且 streak >= {cfg.STREAK_REST_GUARD_DAYS}) "
+                f"或 (monotony_7d >= {cfg.MONOTONY_HIGH_THRESHOLD} 且 streak >= 2)"
+            ),
+            exceptions="monotony_7d 缺失或连续训练天数不足不判定",
+            action="休息：主动插休，输出 P1 恢复模板",
+            ai_authority=AIAuthority.NONE, version=v,
+            thresholds={
+                "monotony_rest": cfg.MONOTONY_REST_THRESHOLD,
+                "streak_guard_days": cfg.STREAK_REST_GUARD_DAYS,
+                "monotony_high": cfg.MONOTONY_HIGH_THRESHOLD,
+                "streak_high_days": 2,
+            },
+            hard_block_generate=True, hard_block_upload=True,
+            condition=_p1_monotony_streak, reason=_p1_monotony_streak_reason,
         ),
         "P2-LOAD": RuleSpec(
             rule_id="P2-LOAD",
@@ -491,42 +530,29 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             reason=_p2_load_reason,
         ),
         "P2-TSB": RuleSpec(
-            rule_id="P2-TSB",
-            priority="P2",
-            title="累计疲劳较深（TSB < -20）",
+            rule_id="P2-TSB", priority="P2", title="累计疲劳较深（TSB < -20）",
             basis=Basis.SPORT_SCIENCE,
             basis_note="双因素模型体能-疲劳差低于 -20.0，主动减载防止非功能性过度疲劳。",
-            indicators=("tsb",),
-            trigger=f"tsb < {cfg.TSB_FATIGUE_THRESHOLD}",
-            exceptions="缺失不判定",
-            action="降级：容量减半，可生成但不上传",
-            ai_authority=AIAuthority.NONE,
-            version=v,
+            indicators=("tsb",), trigger=f"tsb < {cfg.TSB_FATIGUE_THRESHOLD}",
+            exceptions="缺失不判定", action="降级：容量减半，可生成但不上传",
+            ai_authority=AIAuthority.NONE, version=v,
             thresholds={"tsb_threshold": cfg.TSB_FATIGUE_THRESHOLD},
-            hard_block_upload=True,
-            adjust_volume=True,
-            condition=_p2_tsb,
-            reason=_p2_tsb_reason,
+            hard_block_upload=True, adjust_volume=True,
+            condition=_p2_tsb, reason=_p2_tsb_reason,
         ),
         "P2-MONOTONY": RuleSpec(
-            rule_id="P2-MONOTONY",
-            priority="P2",
-            title="周负荷单一性过高（Monotony >= 2.0）",
+            rule_id="P2-MONOTONY", priority="P2", title="周负荷单一性过高（Monotony >= 2.0）",
             basis=Basis.SPORT_SCIENCE,
             basis_note=(
-                "Foster 7 日负荷单一性达到或超过 2.0，提示缺乏高低波浪调节与恢复日，需主动减荷。"
+                "Foster 7 日负荷单一性达到或超过 2.0，"
+                "提示缺乏高低波浪调节与恢复日，需主动减荷。"
             ),
-            indicators=("monotony_7d",),
-            trigger=f"monotony_7d >= {cfg.MONOTONY_HIGH_THRESHOLD}",
-            exceptions="缺失不判定",
-            action="降级：容量减半，可生成但不上传",
-            ai_authority=AIAuthority.NONE,
-            version=v,
+            indicators=("monotony_7d",), trigger=f"monotony_7d >= {cfg.MONOTONY_HIGH_THRESHOLD}",
+            exceptions="缺失不判定", action="降级：容量减半，可生成但不上传",
+            ai_authority=AIAuthority.NONE, version=v,
             thresholds={"monotony_threshold": cfg.MONOTONY_HIGH_THRESHOLD},
-            hard_block_upload=True,
-            adjust_volume=True,
-            condition=_p2_monotony,
-            reason=_p2_monotony_reason,
+            hard_block_upload=True, adjust_volume=True,
+            condition=_p2_monotony, reason=_p2_monotony_reason,
         ),
         "P2-HRV": RuleSpec(
             rule_id="P2-HRV",
@@ -558,22 +584,16 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             reason=_p2_hrv_reason,
         ),
         "P2-SLEEP": RuleSpec(
-            rule_id="P2-SLEEP",
-            priority="P2",
-            title="睡眠得分或时长偏低 → 强度减量",
+            rule_id="P2-SLEEP", priority="P2", title="睡眠得分或时长偏低 → 强度减量",
             basis=Basis.DEVICE,
             basis_note="Garmin 睡眠得分低于 60 或睡眠时长 < 6.0h，阈值为候选值。",
             indicators=("sleep_score", "sleep_hours"),
             trigger=f"sleep_score < {cfg.SLEEP_SCORE_LOW} 或 sleep_hours < {cfg.SLEEP_HOURS_LOW}",
-            exceptions="缺失不判定",
-            action="降级：强度减量，可生成但不上传",
-            ai_authority=AIAuthority.NONE,
-            version=v,
+            exceptions="缺失不判定", action="降级：强度减量，可生成但不上传",
+            ai_authority=AIAuthority.NONE, version=v,
             thresholds={"sleep_low": cfg.SLEEP_SCORE_LOW, "sleep_hours_low": cfg.SLEEP_HOURS_LOW},
-            hard_block_upload=True,
-            adjust_intensity=True,
-            condition=_p2_sleep,
-            reason=_p2_sleep_reason,
+            hard_block_upload=True, adjust_intensity=True,
+            condition=_p2_sleep, reason=_p2_sleep_reason,
         ),
         "P2-RHR": RuleSpec(
             rule_id="P2-RHR",
@@ -668,17 +688,10 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
             },
         ),
         "P4": RuleSpec(
-            rule_id="P4",
-            priority="P4",
-            title="维持原计划",
-            basis=Basis.BUSINESS,
+            rule_id="P4", priority="P4", title="维持原计划", basis=Basis.BUSINESS,
             basis_note="兜底规则：无休息/降级/进阶命中时维持原计划。",
-            indicators=(),
-            trigger="以上规则均未命中",
-            exceptions="—",
-            action="维持：照原计划执行",
-            ai_authority=AIAuthority.NONE,
-            version=v,
-            thresholds={},
+            indicators=(), trigger="以上规则均未命中", exceptions="—",
+            action="维持：照原计划执行", ai_authority=AIAuthority.NONE,
+            version=v, thresholds={},
         ),
     }

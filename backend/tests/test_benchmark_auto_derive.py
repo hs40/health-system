@@ -129,11 +129,42 @@ def test_flexibility_auto_grade_and_schedule_avoids_night_shift(tmp_path):
         assert scheduled != today
         assert scheduled != today + dt.timedelta(days=1)
 
-        updated = latest_weekly_plan(sess, monday)
+        updated = latest_weekly_plan(sess, dt.date.fromisoformat(res["week_start"]))
         assert updated is not None
         matched = [d for d in updated.days if d.date == scheduled]
         assert matched and matched[0].session is not None
         assert "30min 乳酸阈值跑" in matched[0].session.name
+
+
+def test_schedule_benchmark_rolls_to_next_week_when_sunday_is_night_shift(tmp_path):
+    """周日为夜班时，自动顺延至下周并避开下周一夜班次日，落到下周二。"""
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    s = _settings(tmp_path)
+    sunday = dt.date(2026, 12, 13)
+    monday = sunday - dt.timedelta(days=sunday.weekday())
+
+    with Session(engine) as sess:
+        days = [
+            WeekPlanDay(
+                date=monday + dt.timedelta(days=i),
+                weekday=i,
+                is_night_shift=(monday + dt.timedelta(days=i) == sunday),
+            )
+            for i in range(7)
+        ]
+        save_weekly_plan(sess, WeeklyPlan(week_start=monday, days=days, status="draft", version=1))
+
+        res = schedule_benchmark_test_workout(
+            sess, s, test_key="lthr_30min_test", today=sunday
+        )
+        assert res["week_start"] == "2026-12-14"
+        assert res["scheduled_date"] == "2026-12-15"
+        next_plan = latest_weekly_plan(sess, dt.date(2026, 12, 14))
+        assert next_plan is not None
+        tue = next(d for d in next_plan.days if d.date == dt.date(2026, 12, 15))
+        assert tue.session is not None
+        assert "30min 乳酸阈值跑" in tue.session.name
 
 
 def test_benchmarks_api_returns_auto_derived_and_schedules(tmp_path, monkeypatch):

@@ -225,3 +225,51 @@ def test_daily_proposal_confirm_and_dingtalk_integration(tmp_path, monkeypatch):
         )
         assert "今日安排：原课" in plain_md
         assert get_daily_proposal(sess, D) is not None
+
+
+def test_confirm_rest_proposal_keeps_upload_blocked_and_skips_garmin(tmp_path, monkeypatch):
+    """P1 恢复日经前端确认时，必须保持 upload_allowed=False 且绝不上传佳明。"""
+    s = _settings(tmp_path)
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+
+    class _ForbidGarmin:
+        def __init__(self, _s):
+            pass
+
+        def upload_workout(self, _payload):
+            raise AssertionError("P1 恢复日严禁上传 Garmin")
+
+        def update_workout(self, _wid, _payload):
+            raise AssertionError("P1 恢复日严禁更新 Garmin")
+
+    monkeypatch.setattr("app.services.plan_upload.GarminAdapter", _ForbidGarmin)
+
+    with Session(engine) as sess:
+        _seed_weekly_and_baseline(sess, good_recovery=False)
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=D,
+                resting_heart_rate=64,
+                hrv_last_night_avg=35.0,
+                hrv_status="LOW",
+                sleep_duration_sec=int(3.5 * 3600),
+                sleep_score=30,
+                body_battery_morning=15,
+            ),
+        )
+        prop = generate_daily_proposal(sess, D, s, use_llm=False)
+        assert prop.decision == "REST"
+        assert prop.proposed_session is not None
+        assert prop.proposed_session.sport == Sport.MOBILITY
+        assert prop.proposed_session.upload_allowed is False
+
+        res = confirm_daily_proposal(
+            sess, prop.id, s, action="confirm_proposed", sync_garmin=True
+        )
+        assert res.proposal.status == "confirmed"
+        assert res.proposal.garmin_workout_id is None
+        assert res.garmin_upload is None
+        assert res.session is not None
+        assert res.session.upload_allowed is False

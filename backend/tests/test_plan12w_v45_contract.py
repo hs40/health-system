@@ -309,7 +309,7 @@ def test_confirm_unlock_and_daily_propagation_lifecycle(tmp_path):
                         date=today,
                         priority=PriorityLevel.MAINTAIN,
                         data_state=DataState.FULL,
-                        rule_version="1.2.0",
+                        rule_version="1.3.0",
                         decided_at=dt.datetime.now(),
                     ),
                 ).model_dump(mode="json"),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 
 from app.domain import rule_registry as rr
-from app.domain.coach_rules import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
+from app.domain.daily_adjustment import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
 from app.domain.risk import RiskInput, evaluate
 from app.domain.sleep import NIGHT_SHIFT_DEADLINE_HOUR, SLEEP_NONE, should_defer
 from app.schemas.enums import PriorityLevel
@@ -34,12 +34,58 @@ def _healthy_risk(**kw) -> RiskInput:
     return RiskInput(**base)
 
 
-def test_rule_version_is_v1_2_0_across_risk_and_coach():
-    assert rr.RISK_RULE_VERSION == "1.2.0"
-    assert rr.RULE_VERSION == "1.2.0"
+def test_rule_version_is_v1_3_0_across_risk_and_coach():
+    assert rr.RISK_RULE_VERSION == "1.3.0"
+    assert rr.RULE_VERSION == "1.3.0"
     res = evaluate(_healthy_risk())
-    assert res.rule_version == "1.2.0"
+    assert res.rule_version == "1.3.0"
     assert res.priority is PriorityLevel.PROGRESS
+
+
+def test_p1_monotony_streak_and_p2_hrv_parity_between_risk_and_coach():
+    """验证 P1-MONOTONY-STREAK 与 P2-HRV 在 risk.evaluate 与 daily_adjustment 中 100% 同口径。"""
+    risk_mono = evaluate(
+        _healthy_risk(monotony_7d=2.1, training_streak_days=2)
+    )
+    coach_mono = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            acwr=1.0,
+            hrv_status="BALANCED",
+            sleep_score=80,
+            body_battery_morning=80,
+            monotony_7d=2.1,
+            training_streak_days=2,
+        )
+    )
+    assert risk_mono.priority is PriorityLevel.REST
+    assert "P1-MONOTONY-STREAK" in risk_mono.triggered_rules
+    assert coach_mono.decision is CoachDecision.REST
+
+    risk_hrv = evaluate(
+        _healthy_risk(
+            hrv_status="UNBALANCED",
+            hrv_last_night_avg=58.0,
+            hrv_baseline=60.0,
+            hrv_baseline_std=5.0,
+            hrv_baseline_mature=True,
+        )
+    )
+    coach_hrv = evaluate_daily_adjustment(
+        CoachRuleInput(
+            on_date=D,
+            acwr=1.0,
+            hrv_status="UNBALANCED",
+            hrv_last_night_avg=58.0,
+            hrv_baseline_mean=60.0,
+            hrv_baseline_std=5.0,
+            hrv_baseline_mature=True,
+            sleep_score=80,
+            body_battery_morning=80,
+        )
+    )
+    assert risk_hrv.priority is PriorityLevel.REDUCE
+    assert coach_hrv.decision is CoachDecision.DOWNGRADE
 
 
 def test_readiness_below_45_with_at_least_2_dims_forces_p1_rest():

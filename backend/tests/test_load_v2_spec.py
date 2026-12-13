@@ -10,7 +10,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.config import Settings
 from app.db.models import AcwrRow, TrainingLoadRow
-from app.domain.coach_rules import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
+from app.domain.daily_adjustment import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
 from app.domain.load import acwr as acwr_mod
 from app.domain.load import hr as hr_mod
 from app.domain.load import standardize as std_mod

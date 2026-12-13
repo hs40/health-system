@@ -59,20 +59,6 @@ def analyze_daily_endpoint(
     return analyze_daily(session, day or dt.date.today(), get_settings())
 
 
-@router.post("/daily/plan")
-def build_today_plan_endpoint(
-    day: date | None = Query(default=None, alias="date"),
-    session: Session = Depends(get_session),
-) -> dict:
-    """生成当天训练处方；高风险/硬拦截时不生成（REQ-RISK-003）。"""
-    from app.services.coach_service import build_today_plan
-
-    ts = build_today_plan(session, day or dt.date.today(), get_settings())
-    if ts is None:
-        return {"generated": False, "reason": "高风险/数据不足或模型判定不宜训练"}
-    return {"generated": True, "session": ts.model_dump(mode="json")}
-
-
 @router.get("/weekly", response_model=WeeklyReport)
 def get_weekly(
     week_start: date | None = Query(default=None),

@@ -1,6 +1,7 @@
 """统一准备度评分引擎（Readiness 0–100，纯计算、无 IO）。
 
-由 ``priority.py``、``risk.py`` 与 ``coach_rules.py`` 共用，彻底消除此前仅展示不参与决策的断层。
+由 ``priority.py``、``risk.py`` 与 ``daily_adjustment.py`` 共用，
+彻底消除此前仅展示不参与决策的断层。
 仅在可用生理恢复维度 ``available_dims >= 2`` 时参与 P1（<45）/ P2（45–64）硬触发，防止单缺项误杀。
 """
 

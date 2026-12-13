@@ -12,13 +12,13 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import Settings
 from app.db.models import EnvironmentDailyRow, TrainingSessionRow, WeeklyPlanRow
-from app.domain.coach_rules import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
+from app.domain.daily_adjustment import CoachDecision, CoachRuleInput, evaluate_daily_adjustment
 from app.domain.lifestyle import evaluate_weekly_weight_alerts, parse_lifestyle_raw
 from app.main import app
 from app.schemas.api import SystemConfigUpdateRequest, WeeklyPlan
 from app.schemas.domain import StandardDaily, TrainingSession, WeekPlanDay
 from app.schemas.enums import SessionStatus, Sport
-from app.services.coach_service import _upsert_session
+from app.services.daily_coach_service import _upsert_session_row as _upsert_session
 from app.services.daily_coach_service import generate_daily_proposal
 from app.services.reports.daily_report import generate_daily
 from app.services.reports.period_report import generate_weekly

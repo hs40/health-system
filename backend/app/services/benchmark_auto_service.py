@@ -328,8 +328,9 @@ def schedule_benchmark_test_workout(
     *,
     test_key: str,
     target_date: dt.date | None = None,
+    today: dt.date | None = None,
 ) -> dict[str, Any]:
-    """将缺失基准对应的标准测试训练课安排进本周计划草稿（避开夜班次日）。"""
+    """将缺失基准对应的标准测试训练课安排进本周计划草稿（避开夜班次日；本周无安全日则顺延下周）。"""
     from app.services.benchmark_service import list_benchmarks
     from app.services.plan_service import latest_weekly_plan, save_weekly_plan
 
@@ -343,7 +344,8 @@ def schedule_benchmark_test_workout(
     else:
         spec = candidates[test_key]
 
-    anchor = target_date or dt.date.today()
+    today_ref = today or dt.date.today()
+    anchor = target_date or today_ref
     week_start = anchor - dt.timedelta(days=anchor.weekday())
     plan = latest_weekly_plan(session, week_start)
     if plan is None:
@@ -363,11 +365,10 @@ def schedule_benchmark_test_workout(
         if chosen_idx is None:
             raise AppError(ErrorCode.VALIDATION, f"目标日期 {target_date} 不在当周内")
     else:
-        today = dt.date.today()
         safe_rest: list[int] = []
         safe_any: list[int] = []
         for idx, d in enumerate(plan.days):
-            if d.date < today:
+            if d.date < today_ref:
                 continue
             prev_day = d.date - dt.timedelta(days=1)
             if d.is_night_shift or prev_day in night_dates:
@@ -380,7 +381,37 @@ def schedule_benchmark_test_workout(
         elif safe_any:
             chosen_idx = safe_any[-1]
         else:
-            chosen_idx = len(plan.days) - 1
+            # 本周剩余日期均不安全（如周日夜班）：自动顺延至下周首个避开夜班及夜班次日的空档
+            next_week_start = week_start + dt.timedelta(days=7)
+            next_plan = latest_weekly_plan(session, next_week_start)
+            if next_plan is None:
+                next_plan = WeeklyPlan(
+                    week_start=next_week_start,
+                    days=[
+                        WeekPlanDay(date=next_week_start + dt.timedelta(days=i), weekday=i)
+                        for i in range(7)
+                    ],
+                    status="draft",
+                    version=1,
+                )
+            all_nights = night_dates | {d.date for d in next_plan.days if d.is_night_shift}
+            next_safe_rest: list[int] = []
+            next_safe_any: list[int] = []
+            for idx, d in enumerate(next_plan.days):
+                prev_day = d.date - dt.timedelta(days=1)
+                if d.is_night_shift or prev_day in all_nights:
+                    continue
+                next_safe_any.append(idx)
+                if d.session is None:
+                    next_safe_rest.append(idx)
+            if next_safe_rest:
+                chosen_idx = next_safe_rest[0]
+            elif next_safe_any:
+                chosen_idx = next_safe_any[0]
+            else:
+                chosen_idx = len(next_plan.days) - 1
+            week_start = next_week_start
+            plan = next_plan
 
     day_obj = plan.days[chosen_idx]
     sport_map = {

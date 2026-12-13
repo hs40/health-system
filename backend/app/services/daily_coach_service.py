@@ -16,23 +16,21 @@ import datetime as dt
 import json
 import logging
 import uuid
-from typing import Any
 
 from sqlmodel import Session, select
 
 from app.adapters.llm import DEFAULT_SCOPE, LlmAdapter
 from app.config import Settings
-from app.db.models import DailyPlanProposalRow, DailyReportRow, TrainingSessionRow, WeeklyPlanRow
+from app.db.models import DailyPlanProposalRow, DailyReportRow, TrainingSessionRow
 from app.domain import rule_registry as rr
 from app.domain.adjustment import apply_adjustment_name
-from app.domain.coach_rules import (
+from app.domain.daily_adjustment import (
     CoachDecision,
     CoachRuleInput,
     CoachRuleVerdict,
     evaluate_daily_adjustment,
     validate_session_against_verdict,
 )
-from app.domain.dates import week_start as _week_start_of
 from app.domain.environment_rules import evaluate_environment
 from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.load.acwr import load_metrics_on
@@ -44,15 +42,18 @@ from app.errors import AppError
 from app.schemas.api import (
     DailyProposalConfirmResponse,
     DailyProposalResponse,
-    Plan12Week,
     UploadResult,
-    WeeklyPlan,
 )
 from app.schemas.domain import DailyReport, StrengthSet, TrainingSession
 from app.schemas.enums import AuditCategory, ErrorCode, SessionStatus, Sport
+from app.services.daily_plan_gate import (
+    evaluate_daily_plan_gate,
+    is_deload_week,
+    week_day_context,
+    yesterday_training_context,
+)
 from app.services.plan_upload import upload_session
 from app.services.reports.lifestyle_context import load_daily_lifestyle
-from app.storage import raw_store
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_llm_config, effective_training_profile
 from app.storage.derived_store import all_latest_baselines, load_range
@@ -112,136 +113,6 @@ def get_daily_proposal(session: Session, day: dt.date) -> DailyProposalResponse 
         .order_by(DailyPlanProposalRow.created_at.desc())  # type: ignore[attr-defined]
     ).first()
     return _proposal_to_response(row) if row is not None else None
-
-
-def _week_day_context(
-    session: Session, day: dt.date
-) -> tuple[TrainingSession | None, bool, bool, list[dict[str, Any]]]:
-    """返回 (今日原计划, 今日是否夜班, 昨日是否夜班, 近4天缺练关键课列表)。"""
-    ws_today = _week_start_of(day)
-    ws_prev = _week_start_of(day - dt.timedelta(days=4))
-    week_days_map: dict[dt.date, Any] = {}
-    for ws in sorted({ws_prev, ws_today}):
-        row = session.exec(
-            select(WeeklyPlanRow)
-            .where(
-                WeeklyPlanRow.week_start == ws,
-                WeeklyPlanRow.status == "confirmed",
-            )
-            .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
-        ).first()
-        if row is not None:
-            wp = WeeklyPlan(**row.payload)
-            for d in wp.days:
-                week_days_map[d.date] = d
-
-    today_entry = week_days_map.get(day)
-    yest_entry = week_days_map.get(day - dt.timedelta(days=1))
-    planned = today_entry.session if today_entry is not None else None
-    night_today = bool(today_entry.is_night_shift) if today_entry is not None else False
-    night_yest = bool(yest_entry.is_night_shift) if yest_entry is not None else False
-
-    missed: list[dict[str, Any]] = []
-    for k in range(1, 5):
-        past_d = day - dt.timedelta(days=k)
-        past_entry = week_days_map.get(past_d)
-        if past_entry is None or past_entry.session is None:
-            continue
-        rep_row = session.exec(
-            select(DailyReportRow).where(DailyReportRow.date == past_d + dt.timedelta(days=1))
-        ).first()
-        comp = (rep_row.payload or {}).get("yesterday_completion") if rep_row else None
-        if comp and comp.get("status") == "missed":
-            missed.append(
-                {
-                    "date": past_d.isoformat(),
-                    "name": past_entry.session.name,
-                    "sport": past_entry.session.sport.value,
-                    "duration_min": past_entry.session.duration_min,
-                    "target_hr_zone": past_entry.session.target_hr_zone,
-                }
-            )
-    return planned, night_today, night_yest, missed
-
-
-def _yesterday_training_context(
-    session: Session,
-    day: dt.date,
-    settings: Settings,
-    prof,
-) -> tuple[str | None, bool]:
-    """判定昨日实际运动类型（若无活动记录则回退昨日课表），以及昨日是否为高强度跑。"""
-    yest = day - dt.timedelta(days=1)
-    garmin_root = settings.raw_data_dir / "garmin"
-    acts = raw_store.read_raw_json(garmin_root, "activities", yest) or []
-    z3_bounds = next((z for z in hr_zones_for(prof) if z.name == "Z3"), None)
-    z3_low = z3_bounds.low_bpm if z3_bounds else 142
-
-    if isinstance(acts, list) and acts:
-        has_run = False
-        has_strength = False
-        high_run = False
-        for a in acts:
-            if not isinstance(a, dict):
-                continue
-            tk = str((a.get("activityType") or {}).get("typeKey") or "").lower()
-            name = str(a.get("activityName") or "")
-            avg_hr = a.get("averageHR")
-            if "strength" in tk:
-                has_strength = True
-            elif "run" in tk:
-                has_run = True
-                if (avg_hr is not None and float(avg_hr) >= z3_low) or any(
-                    kw in name for kw in ("间歇", "节奏", "阈值", "Z3", "Z4", "Z5", "strides")
-                ):
-                    high_run = True
-        if has_strength:
-            return Sport.STRENGTH.value, high_run
-        if has_run:
-            return Sport.RUNNING.value, high_run
-
-    # 回退昨日周计划或已确认的当日训练记录
-    yest_session = session.get(TrainingSessionRow, f"session-{yest.isoformat()}")
-    if yest_session is not None:
-        sp = yest_session.sport
-        z_str = str((yest_session.payload or {}).get("target_hr_zone") or "").upper()
-        high_run = sp == Sport.RUNNING.value and z_str in ("Z3", "Z4", "Z5")
-        return sp, high_run
-
-    ws_yest = _week_start_of(yest)
-    wp_row = session.exec(
-        select(WeeklyPlanRow)
-        .where(
-            WeeklyPlanRow.week_start == ws_yest,
-            WeeklyPlanRow.status == "confirmed",
-        )
-        .order_by(WeeklyPlanRow.version.desc())  # type: ignore[attr-defined]
-    ).first()
-    if wp_row is not None:
-        wp = WeeklyPlan(**wp_row.payload)
-        entry = next((d for d in wp.days if d.date == yest), None)
-        if entry is not None and entry.session is not None:
-            sp = entry.session.sport.value
-            z_str = str(entry.session.target_hr_zone or "").upper()
-            high_run = sp == Sport.RUNNING.value and (
-                z_str in ("Z3", "Z4", "Z5")
-                or any(isinstance(s, dict) and s.get("repeat") for s in entry.session.main)
-            )
-            return sp, high_run
-    return None, False
-def _is_deload_week(session: Session, day: dt.date) -> bool:
-    from app.db.models import Plan12WeekRow
-
-    row = session.exec(
-        select(Plan12WeekRow).order_by(  # type: ignore[attr-defined]
-            Plan12WeekRow.start_date.desc(), Plan12WeekRow.version.desc()
-        )
-    ).first()
-    if row is None:
-        return False
-    p12 = Plan12Week(**row.payload)
-    ws = _week_start_of(day)
-    return any(w.week_start == ws and w.phase == "deload" for w in p12.weeks)
 
 
 def _parse_strength(raw: object) -> list[StrengthSet] | None:
@@ -452,8 +323,8 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         weather_indoor = False
         weather_reason = None
 
-    planned, night_today, night_yest, missed = _week_day_context(session, day)
-    yest_sport, yest_high_run = _yesterday_training_context(session, day, settings, prof)
+    planned, night_today, night_yest, missed = week_day_context(session, day)
+    yest_sport, yest_high_run = yesterday_training_context(session, day, settings, prof)
     lifestyle = load_daily_lifestyle(session, day, settings, sd=sd)
     night_today = night_today or bool(lifestyle.get("night_shift_today"))
     night_yest = night_yest or bool(lifestyle.get("night_shift_prev"))
@@ -489,7 +360,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
         yesterday_high_intensity_run=yest_high_run,
         is_night_shift_today=night_today,
         is_night_shift_yesterday=night_yest,
-        is_deload_week=_is_deload_week(session, day),
+        is_deload_week=is_deload_week(session, day),
         weather_force_indoor=weather_indoor,
         weather_reason=weather_reason,
         missed_sessions=missed,
@@ -498,17 +369,49 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     )
 
 
-def generate_daily_proposal(
+def _generate_daily_proposal_core(
     session: Session,
     day: dt.date,
     settings: Settings,
     *,
     use_llm: bool = True,
-) -> DailyProposalResponse:
-    """生成并落库今日动态调课建议单（绝不静默上传佳明）。"""
+    require_report: bool = False,
+    require_confirmed_week: bool = False,
+    allow_blocked_none: bool = False,
+) -> DailyProposalResponse | None:
+    """每日计划唯一核心生成链路：统一门禁 → 规则判定/恢复日模板 → 落库与挂接日报。"""
+    gate = evaluate_daily_plan_gate(
+        session,
+        day,
+        settings,
+        require_report=require_report,
+        require_confirmed_week=require_confirmed_week,
+    )
+    if gate.blocked_reason is not None:
+        if allow_blocked_none:
+            return None
+        raise AppError(ErrorCode.VALIDATION, gate.blocked_reason)
+
     prof = effective_training_profile(session, settings)
     inp = _build_rule_input(session, day, settings)
     verdict = evaluate_daily_adjustment(inp, prof)
+
+    # 若日报风险评估已明确触发 P1 恢复日（如 C 态之外的 A/B 态 P1），强制对齐 REST 模板
+    if gate.force_recovery_day and verdict.decision is not CoachDecision.REST:
+        verdict = CoachRuleVerdict(
+            decision=CoachDecision.REST,
+            readiness_score=verdict.readiness_score,
+            readiness_grade=verdict.readiness_grade,
+            max_hr_zone="Z1",
+            max_duration_min=rr.RECOVERY_TEMPLATE_MAX_SEC // 60,
+            min_duration_min=rr.RECOVERY_TEMPLATE_MIN_SEC // 60,
+            allowed_sports=(Sport.MOBILITY.value,),
+            reasons=list(gate.risk.reasons or []) if gate.risk else verdict.reasons,
+            evidence=verdict.evidence,
+            night_shift_protected=verdict.night_shift_protected,
+            strength_forbidden=True,
+            strength_forbidden_reason="休息日禁止力量训练",
+        )
 
     proposed: TrainingSession | None = None
     rationale = ""
@@ -529,6 +432,9 @@ def generate_daily_proposal(
         else:
             proposed = transform_session_fallback(day, inp.planned_session, verdict, prof)
             rationale = build_fallback_rationale(verdict, inp.planned_session, proposed)
+
+    if proposed is not None and (gate.upload_blocked or verdict.decision is CoachDecision.REST):
+        proposed = proposed.model_copy(update={"upload_allowed": False})
 
     # 将同日未决的旧建议单标为 superseded
     old_pending = session.exec(
@@ -577,7 +483,45 @@ def generate_daily_proposal(
     else:
         _attach_report_today_plan(session, day, None)
 
+    if gate.force_recovery_day and proposed is not None and gate.risk is not None:
+        audit(
+            session,
+            AuditCategory.RISK,
+            ref=day.isoformat(),
+            detail={
+                "op": "recovery_plan",
+                "reason": "休息判定命中，输出 15–20min 轻度恢复日模板",
+                "priority": gate.risk.priority.value,
+                "data_state": gate.risk.data_state.value,
+                "rules": gate.risk.triggered_rules,
+                "session_id": proposed.id,
+                "upload_allowed": False,
+            },
+            audit_dir=settings.audit_dir,
+        )
+
     return _proposal_to_response(row)
+
+
+def generate_daily_proposal(
+    session: Session,
+    day: dt.date,
+    settings: Settings,
+    *,
+    use_llm: bool = True,
+) -> DailyProposalResponse:
+    """生成并落库今日动态调课建议单（绝不静默上传佳明）。"""
+    res = _generate_daily_proposal_core(
+        session,
+        day,
+        settings,
+        use_llm=use_llm,
+        require_report=False,
+        require_confirmed_week=False,
+        allow_blocked_none=False,
+    )
+    assert res is not None
+    return res
 
 
 def confirm_daily_proposal(
@@ -607,6 +551,7 @@ def confirm_daily_proposal(
         chosen = TrainingSession(**base_dict) if base_dict else None
         new_status = "confirmed"
 
+    is_rest = row.decision == CoachDecision.REST.value
     now = dt.datetime.now()
     upload_res: UploadResult | None = None
     if chosen is not None:
@@ -616,14 +561,14 @@ def confirm_daily_proposal(
                     "id": f"session-{row.date.isoformat()}",
                     "date": row.date,
                     "status": SessionStatus.CONFIRMED,
-                    "upload_allowed": True,
+                    "upload_allowed": not is_rest,
                 }
             )
         )
         _upsert_session_row(session, chosen)
         _attach_report_today_plan(session, row.date, chosen.id)
 
-        if sync_garmin:
+        if sync_garmin and not is_rest:
             upload_res = upload_session(
                 session,
                 chosen.id,

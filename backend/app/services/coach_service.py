@@ -16,20 +16,10 @@ from sqlmodel import Session, select
 
 from app.adapters.llm import DEFAULT_SCOPE, LlmAdapter
 from app.config import Settings
-from app.db.models import (
-    DailyPlanProposalRow,
-    DailyReportRow,
-    RiskAssessmentRow,
-    TrainingSessionRow,
-)
+from app.db.models import DailyReportRow, RiskAssessmentRow
 from app.domain import equipment
-from app.domain import rule_registry as rr
-from app.domain.dates import week_start as _week_start_of
 from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.plan_rules import valid_zone as _valid_zone
-from app.domain.plan_rules import zone_int
-from app.domain.quality import may_generate_plan
-from app.domain.risk import allows_recovery_day, blocks_generate, blocks_upload
 from app.errors import AppError
 from app.schemas.domain import DailyReport, RiskAssessment, StrengthSet, TrainingSession
 from app.schemas.enums import (
@@ -37,7 +27,6 @@ from app.schemas.enums import (
     DataState,
     ErrorCode,
     PriorityLevel,
-    SessionStatus,
     Sport,
 )
 from app.storage.audit_store import record as audit
@@ -235,234 +224,17 @@ def build_today_plan(
     *,
     model: str | None = None,
 ) -> TrainingSession | None:
-    """生成当天训练处方。
+    """薄兼容包装：统一委托 ``daily_coach_service`` 唯一每日计划生成引擎。"""
+    _ = model
+    from app.services.daily_coach_service import _generate_daily_proposal_core
 
-    - P1 → 返回 15–20min Z1 恢复日模板（``upload_allowed=False``）；
-    - 关键安全数据不足 → 返回 ``None``（不生成计划）；
-    - 其余（P2/P3/P4、C 态兜底）→ 走 LLM 生成。
-    """
-    row = session.exec(
-        select(DailyReportRow).where(DailyReportRow.date == day)
-    ).first()
-    if row is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"日报不存在，无法生成计划: {day}")
-    report = DailyReport(**row.payload)
-    risk = _resolve_risk(session, report)
-    priority = risk.priority.value if risk else "P4"
-    data_state = risk.data_state.value if risk else "C"
-    rules = risk.triggered_rules if risk else []
-
-    # —— 硬性边界：模型不得覆盖风险结论 ——
-    # Q26 / Q6：P1 → **不生成常规计划**，改出 15–20min Z1 恢复日模板（不调 LLM、不上传）。
-    # 注意顺序：必须先判 P1 恢复日，再判「拦截」—— P1 的拦截语义是「拦常规计划生成」，
-    # 而不是「什么都不产出」，否则恢复日模板这条分支永远走不到。
-    if risk is not None and allows_recovery_day(risk):
-        ts = _recovery_session(day)
-        _upsert_session(session, ts)
-        _attach_today_plan(session, day, ts.id)
-        _record_proposal_snapshot(
-            session,
-            day=day,
-            decision="REST",
-            proposed=ts,
-            rationale=ts.rationale or rr.RECOVERY_TEMPLATE_NOTE,
-            reasons=list(risk.reasons or []),
-        )
-        audit(
-            session,
-            AuditCategory.RISK,
-            ref=day.isoformat(),
-            detail={
-                "op": "recovery_plan",
-                "reason": "休息判定命中，输出 15–20min 轻度恢复日模板",
-                "priority": priority,
-                "data_state": data_state,
-                "rules": rules,
-                "session_id": ts.id,
-                "upload_allowed": False,
-            },
-            audit_dir=settings.audit_dir,
-        )
-        logger.info("休息判定命中：%s 生成恢复日计划（15–20min 轻度恢复、不上传）", day)
-        return ts
-
-    if risk is not None and blocks_generate(risk):
-        reason = f"休息判定（{data_state} 态判定），不生成当天计划"
-        audit(
-            session,
-            AuditCategory.RISK,
-            ref=day.isoformat(),
-            detail={
-                "op": "plan_blocked",
-                "reason": reason,
-                "priority": priority,
-                "data_state": data_state,
-                "rules": rules,
-                "quality_grade": report.quality.grade.value,
-                "quality_missing": report.quality.missing,
-            },
-            audit_dir=settings.audit_dir,
-        )
-        logger.warning("拦截：%s 不生成计划（%s）", day, reason)
-        return None
-
-    if not may_generate_plan(report.quality):
-        audit(
-            session,
-            AuditCategory.RISK,
-            ref=day.isoformat(),
-            detail={
-                "op": "plan_blocked",
-                "reason": "关键安全数据不足，不生成当天计划",
-                "quality_grade": report.quality.grade.value,
-                "quality_missing": report.quality.missing,
-            },
-            audit_dir=settings.audit_dir,
-        )
-        return None
-
-    # 全链路收口为纯确定性新排课引擎：严格仅从已确认（confirmed）周计划传导至每日训练计划
-    from app.services.daily_coach_service import generate_daily_proposal
-    from app.services.plan12w_service import latest_confirmed_weekly_plan
-
-    confirmed_week = latest_confirmed_weekly_plan(session, _week_start_of(day))
-    if confirmed_week is None:
-        audit(
-            session,
-            AuditCategory.PLAN_VERSION,
-            ref=day.isoformat(),
-            detail={
-                "op": "plan_awaiting_weekly_confirm",
-                "reason": "本周计划尚未保存为最终计划，暂不生成今日训练计划",
-            },
-            audit_dir=settings.audit_dir,
-        )
-        return None
-
-    prop = generate_daily_proposal(session, day, settings, use_llm=False)
-    ts = prop.proposed_session
-
-    if ts is not None and risk is not None and blocks_upload(risk):
-        ts = ts.model_copy(update={"upload_allowed": False})
-        _upsert_session(session, ts)
-    return ts
-
-
-def _recovery_session(day: dt.date) -> TrainingSession:
-    """P1 恢复日固定模板（Q6）：**不调 LLM**，保证强度可控且可复现。
-
-    15–20min Z1 主动恢复 + 拉伸，替代旧的 28min 恢复计划；
-    仅本地可见，**不得上传**（由 ``upload_session`` 守卫）。
-    时长常量取自 ``rule_registry``，不在此处硬编码。
-    """
-    total_sec = rr.RECOVERY_TEMPLATE_MAX_SEC
-    warmup_sec = 180
-    stretch_sec = 240
-    cooldown_sec = 120
-    cardio_sec = total_sec - warmup_sec - stretch_sec - cooldown_sec
-    return TrainingSession(
-        id=f"session-{day.isoformat()}",
-        date=day,
-        sport=Sport.INDOOR_CARDIO,
-        name=f"恢复日：{rr.RECOVERY_TEMPLATE_MIN_SEC // 60}–"
-        f"{rr.RECOVERY_TEMPLATE_MAX_SEC // 60}min 主动恢复",
-        target_hr_zone=rr.RECOVERY_TEMPLATE_ZONE,
-        warmup=[{"name": "关节活动（颈肩髋踝）", "duration_sec": warmup_sec}],
-        main=[
-            {
-                "name": "慢走或极低强度有氧",
-                "duration_sec": cardio_sec,
-                # hr_zone 契约是数字 1-5（见 plan_service 的 LLM prompt 与
-                # prescription.zoneNumber）；RECOVERY_TEMPLATE_ZONE 是 "Z1"，
-                # 只能用于 target_hr_zone。2026-11-09 曾因直接写该常量导致
-                # goal_progress 的 int() 崩溃、当天日报缺失。
-                "hr_zone": zone_int(rr.RECOVERY_TEMPLATE_ZONE),
-            },
-            {"name": "全身静态拉伸", "duration_sec": stretch_sec},
-        ],
-        cooldown=[{"name": "呼吸放松", "duration_sec": cooldown_sec}],
-        duration_min=total_sec // 60,
-        status=SessionStatus.DRAFT,
-        rationale=rr.RECOVERY_TEMPLATE_NOTE,
-        upload_allowed=False,
+    prop = _generate_daily_proposal_core(
+        session,
+        day,
+        settings,
+        use_llm=False,
+        require_report=True,
+        require_confirmed_week=True,
+        allow_blocked_none=True,
     )
-
-
-def _record_proposal_snapshot(
-    session: Session,
-    *,
-    day: dt.date,
-    decision: str,
-    proposed: TrainingSession,
-    rationale: str,
-    reasons: list[str],
-) -> None:
-    """为旧路径产出的课表同步登记待确认建议单，保证前端决策卡与一键确认可用。"""
-    import uuid
-
-    now = dt.datetime.now()
-    old_rows = session.exec(
-        select(DailyPlanProposalRow).where(
-            DailyPlanProposalRow.date == day,
-            DailyPlanProposalRow.status == "pending",
-        )
-    ).all()
-    for r in old_rows:
-        r.status = "superseded"
-        r.updated_at = now
-        session.add(r)
-    session.add(
-        DailyPlanProposalRow(
-            id=f"prop-{day.isoformat()}-{uuid.uuid4().hex[:8]}",
-            date=day,
-            kind="daily_adjustment",
-            decision=decision,
-            original_session=None,
-            proposed_session=proposed.model_dump(mode="json"),
-            evidence={"reasons": reasons},
-            coach_rationale=rationale,
-            source="llm" if decision != "REST" else "fallback_rule",
-            status="pending",
-            created_at=now,
-            updated_at=now,
-        )
-    )
-    session.commit()
-
-
-def _attach_today_plan(session: Session, day: dt.date, session_id: str) -> None:
-    """把当天生成/确认的训练处方 id 回写到当日日报（修复 today_plan_id 恒空）。"""
-    row = session.exec(select(DailyReportRow).where(DailyReportRow.date == day)).first()
-    if row is None:
-        return
-    report = DailyReport(**row.payload)
-    if report.today_plan_id == session_id:
-        return
-    report.today_plan_id = session_id
-    report.version += 1
-    row.payload = report.model_dump(mode="json")
-    row.version = report.version
-    session.add(row)
-    session.commit()
-
-
-def _upsert_session(session: Session, ts: TrainingSession) -> None:
-    existing = session.get(TrainingSessionRow, ts.id)
-    if existing is None:
-        session.add(
-            TrainingSessionRow(
-                id=ts.id,
-                date=ts.date,
-                sport=ts.sport.value,
-                name=ts.name,
-                payload=ts.model_dump(mode="json"),
-                status=ts.status.value,
-            )
-        )
-    else:
-        existing.sport = ts.sport.value
-        existing.name = ts.name
-        existing.payload = ts.model_dump(mode="json")
-        existing.status = ts.status.value
-        session.add(existing)
-    session.commit()
+    return prop.proposed_session if prop is not None else None

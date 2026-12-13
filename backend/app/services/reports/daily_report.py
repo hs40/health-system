@@ -133,6 +133,18 @@ def _risk_input(
                 acwr_stale = True
                 break
 
+    # —— 连续训练天数（供 P1-MONOTONY-STREAK 判定，与 daily_coach_service 同口径）——
+    loads_14 = {
+        r.date: float(r.combined or 0.0)
+        for r in load_range(session, day - dt.timedelta(days=14), day - dt.timedelta(days=1))
+    }
+    training_streak = 0
+    for k in range(1, 15):
+        if loads_14.get(day - dt.timedelta(days=k), 0.0) > 10.0:
+            training_streak += 1
+        else:
+            break
+
     return RiskInput(
         on_date=day,
         acwr_ratio=acwr_ratio,
@@ -152,6 +164,7 @@ def _risk_input(
         sleep_hours=round(sd.sleep_duration_sec / 3600.0, 2) if sd.sleep_duration_sec else None,
         tsb=acwr_snap.tsb_42d if acwr_snap is not None else None,
         monotony_7d=acwr_snap.monotony_7d if acwr_snap is not None else None,
+        training_streak_days=training_streak,
         hrv_baseline_std=hrv_b.std if hrv_b is not None else None,
         hrv_baseline_mature=bool(hrv_b and hrv_b.mature),
         rhr_baseline_mature=bool(rhr_b and rhr_b.mature),

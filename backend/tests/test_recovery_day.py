@@ -91,7 +91,7 @@ def test_recovery_day_builds_fixed_template_without_llm(session, monkeypatch):
     ts = build_today_plan(session, D, _settings())
 
     assert ts is not None
-    assert ts.sport == Sport.INDOOR_CARDIO
+    assert ts.sport == Sport.MOBILITY
     assert ts.upload_allowed is False
     # Q6：15–20min Z1（不再是旧的 28min）
     assert rr.RECOVERY_TEMPLATE_MIN_SEC // 60 <= ts.duration_min <= (

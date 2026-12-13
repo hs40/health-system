@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 
 from app.domain import rule_registry as rr
-from app.domain.coach_rules import (
+from app.domain.daily_adjustment import (
     DECISION_LABELS_ZH,
     CoachDecision,
     CoachRuleInput,
@@ -185,7 +185,7 @@ def test_coach_rules_thresholds_match_rule_registry():
     assert DECISION_LABELS_ZH[CoachDecision.DOWNGRADE] == "降级"
     assert DECISION_LABELS_ZH[CoachDecision.MAINTAIN] == "维持"
     assert DECISION_LABELS_ZH[CoachDecision.UPGRADE_MAKEUP] == "进阶"
-    assert rr.RULE_VERSION == "1.2.0"
+    assert rr.RULE_VERSION == "1.3.0"
 
 
 def test_night_shift_blocks_upgrade_and_downgrades_high_intensity():
