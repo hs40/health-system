@@ -1,0 +1,190 @@
+"""S2.1 SPST 生物力学与 VBT 速度监测纯计算引擎。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sse_specialized.strength.schemas import SPSTBiomechReport, SPSTBiomechRequest, VBTGoal
+
+
+@dataclass(frozen=True, slots=True)
+class ESDResult:
+    esd_pct: float
+    has_deficit: bool
+    recommendation: str
+
+
+def calc_esd(force_at_200ms_n: float, peak_force_n: float) -> ESDResult:
+    """爆发力赤字指数（ESD）：200ms 瞬时发力 / 峰值力 <= 50% 判定存在爆发力赤字。"""
+    if peak_force_n <= 0:
+        return ESDResult(0.0, False, "峰值肌力输入无效")
+    pct = round((force_at_200ms_n / peak_force_n) * 100.0, 2)
+    deficit = pct <= 50.0
+    rec = (
+        "ESD <= 50%：存在显著爆发力赤字，建议优先安排弹道式/奥林匹克爆发力与快速 RFD 训练。"
+        if deficit
+        else "ESD > 50%：启动发力速率良好，可均衡维持最大力量与高速转换训练。"
+    )
+    return ESDResult(esd_pct=pct, has_deficit=deficit, recommendation=rec)
+
+
+def calc_ies_and_gradients(
+    peak_force_n: float,
+    time_to_peak_ms: float,
+    force_0_50ms_n: float,
+    max_rfd_n_per_s: float,
+    body_mass_kg: float,
+) -> dict[str, float]:
+    """发力指数（IES = F_peak / t_peak / BM）、起动梯度 S 与加速梯度 A。"""
+    t_sec = max(0.01, time_to_peak_ms / 1000.0)
+    bm = max(30.0, body_mass_kg)
+    ies = (peak_force_n / t_sec) / bm
+    s_grad = force_0_50ms_n / 0.05 if force_0_50ms_n > 0 else max_rfd_n_per_s * 0.5
+    half_force = peak_force_n * 0.5
+    rem_t = max(0.02, t_sec - 0.05)
+    a_grad = max(0.0, (peak_force_n - half_force) / rem_t)
+    return {
+        "ies_n_per_s_per_kg": round(ies, 2),
+        "s_gradient_n_per_s": round(s_grad, 1),
+        "a_gradient_n_per_s": round(a_grad, 1),
+    }
+
+
+def calc_allometric_score(score: float, body_mass_kg: float, exponent: float = 2.0 / 3.0) -> float:
+    """异速生长标度（Allometric Scaling = S / BM^(2/3)）。"""
+    return round(score / (max(20.0, body_mass_kg) ** exponent), 3)
+
+
+def calc_hill_power_anchors(
+    f0_max_force_n: float,
+    v0_max_velocity_mps: float,
+) -> tuple[float, float, float]:
+    """Hill 力学-速度双曲线最适功率锚点（~0.33 * F0 与 ~0.33 * V0）。"""
+    f_opt = round(f0_max_force_n * 0.33, 2)
+    v_opt = round(v0_max_velocity_mps * 0.33, 3)
+    p_max = round(f_opt * v_opt, 2)
+    return f_opt, v_opt, p_max
+
+
+def evaluate_vbt_set_stop(
+    mean_concentric_vel_mps: float,
+    first_rep_vel_mps: float,
+    goal: VBTGoal = VBTGoal.POWER,
+) -> tuple[float, bool, str | None]:
+    """VBT 速度损失实时停组判据（>10% 停爆发/最大力量；>20% 停肌肥大；<0.30m/s 强制停）。"""
+    if first_rep_vel_mps <= 0:
+        return 0.0, False, None
+    loss_pct = max(0.0, (first_rep_vel_mps - mean_concentric_vel_mps) / first_rep_vel_mps * 100.0)
+    loss_pct_r = round(loss_pct, 2)
+    if mean_concentric_vel_mps < 0.30:
+        return loss_pct_r, True, "ABSOLUTE_VELOCITY_FLOOR_0_30"
+    if goal in (VBTGoal.POWER, VBTGoal.MAX_STRENGTH) and loss_pct > 10.0:
+        return loss_pct_r, True, "VELOCITY_LOSS_EXCEEDS_10_PCT"
+    if goal is VBTGoal.HYPERTROPHY and loss_pct > 20.0:
+        return loss_pct_r, True, "VELOCITY_LOSS_EXCEEDS_20_PCT"
+    return loss_pct_r, False, None
+
+
+def estimate_l3_disc_load(
+    torso_flexion_deg: float,
+    external_load_kg: float,
+    body_mass_kg: float,
+    *,
+    use_belt: bool = True,
+    valsalva_iap: bool = True,
+) -> tuple[float, float, bool, list[str]]:
+    """L3 椎间盘压缩/剪切力估算：>45° 屈曲松弛告警 + 无腰带/Valsalva 丧失 20% 减荷保护。"""
+    import math
+
+    alerts: list[str] = []
+    rad = math.radians(max(0.0, min(90.0, torso_flexion_deg)))
+    upper_mass_kg = body_mass_kg * 0.55
+    gravity = 9.81
+    # 力矩臂简化生物力学模型：伸肌拉压 + 外部负荷投影
+    sin_a = math.sin(rad)
+    cos_a = math.cos(rad)
+    moment_n_m = (upper_mass_kg * 0.25 + external_load_kg * 0.42) * gravity * max(0.1, sin_a)
+    erector_force = moment_n_m / 0.055  # 约 5.5cm 椎旁伸肌力臂
+    iap_active = bool(use_belt and valsalva_iap)
+    if iap_active:
+        erector_force *= 0.80  # 腹内压 + 腰带减少约 20% 伸肌峰值负载
+    else:
+        alerts.append("IAP_PROTECTION_LOST_20_PCT")
+    compression_n = erector_force + (upper_mass_kg + external_load_kg) * gravity * cos_a
+    shear_n = (upper_mass_kg + external_load_kg) * gravity * sin_a
+    if torso_flexion_deg > 45.0:
+        alerts.append("FLEXION_RELAXATION_ALERT")
+    return round(compression_n, 1), round(shear_n, 1), iap_active, alerts
+
+
+def audit_lower_limb_symmetry(left_val: float, right_val: float) -> tuple[float, list[str]]:
+    """双侧下肢对称性审计：>=15% 触发高损伤风险，>=10% 触发警戒。"""
+    peak = max(left_val, right_val)
+    if peak <= 0:
+        return 0.0, []
+    asym = round(abs(left_val - right_val) / peak * 100.0, 2)
+    alerts: list[str] = []
+    if asym >= 15.0:
+        alerts.append("ASYMMETRY_HIGH_RISK")
+    elif asym >= 10.0:
+        alerts.append("ASYMMETRY_WARNING")
+    return asym, alerts
+
+
+def evaluate_spst_vbt(req: SPSTBiomechRequest) -> SPSTBiomechReport:
+    """整合 SPST 生物力学与 VBT 综合评估。"""
+    esd = calc_esd(req.force_at_200ms_n, req.peak_force_n)
+    ies = calc_ies_and_gradients(
+        req.peak_force_n, req.time_to_peak_ms, req.force_0_50ms_n,
+        req.max_rfd_n_per_s, req.body_mass_kg,
+    )
+    allo = calc_allometric_score(req.peak_force_n, req.body_mass_kg)
+    f_opt = v_opt = p_max = None
+    if req.f0_max_force_n is not None and req.v0_max_velocity_mps is not None:
+        f_opt, v_opt, p_max = calc_hill_power_anchors(req.f0_max_force_n, req.v0_max_velocity_mps)
+
+    alerts: list[str] = []
+    if esd.has_deficit:
+        alerts.append("ESD_DEFICIT")
+
+    vbt_loss: float | None = None
+    vbt_stop = False
+    vbt_reason: str | None = None
+    if req.mean_concentric_vel_mps is not None and req.first_rep_vel_mps is not None:
+        vbt_loss, vbt_stop, vbt_reason = evaluate_vbt_set_stop(
+            req.mean_concentric_vel_mps, req.first_rep_vel_mps, req.vbt_goal
+        )
+        if vbt_stop and vbt_reason:
+            alerts.append(vbt_reason)
+
+    comp_n, shear_n, iap_ok, l3_alerts = estimate_l3_disc_load(
+        req.torso_flexion_deg, req.external_load_kg, req.body_mass_kg,
+        use_belt=req.use_belt, valsalva_iap=req.valsalva_iap,
+    )
+    alerts.extend(l3_alerts)
+
+    asym_pct: float | None = None
+    if req.left_limb_metric is not None and req.right_limb_metric is not None:
+        asym_pct, sym_alerts = audit_lower_limb_symmetry(
+            req.left_limb_metric, req.right_limb_metric
+        )
+        alerts.extend(sym_alerts)
+
+    return SPSTBiomechReport(
+        esd_pct=esd.esd_pct,
+        has_esd_deficit=esd.has_deficit,
+        esd_recommendation=esd.recommendation,
+        ies_n_per_s_per_kg=ies["ies_n_per_s_per_kg"],
+        allometric_peak_force=allo,
+        hill_optimal_force_n=f_opt,
+        hill_optimal_vel_mps=v_opt,
+        hill_max_power_w=p_max,
+        vbt_loss_pct=vbt_loss,
+        vbt_should_stop=vbt_stop,
+        vbt_stop_reason=vbt_reason,
+        l3_compression_n=comp_n,
+        l3_shear_n=shear_n,
+        iap_protection_active=iap_ok,
+        limb_asymmetry_pct=asym_pct,
+        alert_codes=alerts,
+    )

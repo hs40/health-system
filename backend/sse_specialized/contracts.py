@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 SPECIALIZED_SPEC_VERSION = "1.1.0"
+CORE_ENGINE_COMPAT = "3.1.0"
 
 
 class SpecializedEngineError(ValueError):
@@ -15,6 +16,24 @@ class SpecializedEngineError(ValueError):
 
 class CoreArbitrationGateError(SpecializedEngineError):
     """核心引擎 P0–P3 门禁阻断异常（禁止绕过核心仲裁直接下发高强专项课表）。"""
+
+
+class GuardrailViolationError(SpecializedEngineError):
+    """专项安全硬护栏阻断异常（可结构化映射至 HTTP 409/422）。"""
+
+    def __init__(
+        self,
+        guardrail_code: str,
+        message: str,
+        *,
+        severity: str = "HARD_BLOCK",
+        safe_fallback: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(f"{guardrail_code}: {message}")
+        self.guardrail_code = guardrail_code
+        self.severity = severity
+        self.message = message
+        self.safe_fallback = safe_fallback or {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +52,7 @@ class SpecializedContext:
 
 
 class SpecializedPluginProtocol(Protocol):
-    """专项模块（running / strength / hiit_cardio / mobility）统一只读协议。"""
+    """专项模块（running / strength / hiit / mobility）统一只读协议。"""
 
     module_name: str
 
@@ -43,8 +62,10 @@ class SpecializedPluginProtocol(Protocol):
 
 
 __all__ = [
+    "CORE_ENGINE_COMPAT",
     "SPECIALIZED_SPEC_VERSION",
     "CoreArbitrationGateError",
+    "GuardrailViolationError",
     "SpecializedContext",
     "SpecializedEngineError",
     "SpecializedPluginProtocol",

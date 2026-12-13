@@ -1,0 +1,128 @@
+"""S3.2 HIIT 12 变量与 Type 1-6 × 5 大武器决策树（含 CR-06 与飞行后 24h 护栏）。"""
+
+from __future__ import annotations
+
+from sse_specialized.contracts import GuardrailViolationError
+from sse_specialized.hiit.ergometer_adapters import (
+    home_no_equipment_hiit,
+    pool_css_session_adapter,
+    power_bike_session_adapter,
+    rower_taper_workout,
+    skierg_session_adapter,
+    treadmill_session_adapter,
+)
+from sse_specialized.hiit.schemas import (
+    HIITModality,
+    HIITPrescriptionRequest,
+    HIITSessionPrescription,
+    HIITType,
+    HIITWeapon,
+)
+
+
+def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescription:
+    """综合生理画像、CR-06 力量保护、长途飞行窗口与 6 大场景适配器生成 HIIT 处方。"""
+    warnings: list[str] = []
+    modality: HIITModality = req.modality
+    hiit_type = req.hiit_type
+    weapon = HIITWeapon(str(req.weapon))
+
+    # 跨界策略：居家无有氧器械覆盖
+    if req.home_no_cardio_machines and modality in (
+        "treadmill", "power_bike", "rower", "swimming", "skierg"
+    ):
+        modality = "home_no_equipment"
+        warnings.append("命中宿主策略：居家无有氧器械，已切换至居家无器械 HIIT 适配器。")
+
+    # 长途飞行后 < 24h：禁止 Type 4 / Type 5 高 CNS 与极限无氧负荷
+    if (
+        req.hours_since_long_flight is not None
+        and req.hours_since_long_flight < 24.0
+        and hiit_type in (HIITType.TYPE_4_AEROBIC_AN_NM, HIITType.TYPE_5_ANAEROBIC_NM)
+    ):
+        raise GuardrailViolationError(
+                "HIIT-FLIGHT-24H",
+                (
+                    f"长途飞行后仅 {req.hours_since_long_flight:.1f}h (<24h)，"
+                    "禁用高 CNS Type 4/5 极限负荷。"
+                ),
+                safe_fallback={"hiit_type": "Type_1", "intensity_pct_mas": 95.0},
+            )
+
+    # CR-06：24h 内有下肢大重量力量课 -> 强制转无冲击离地器械 + Type 1 / Type 3
+    if req.has_strength_in_next_24h:
+        if modality in ("running", "treadmill"):
+            modality = "home_no_equipment" if req.home_no_cardio_machines else "power_bike"
+            warnings.append("CR-06 保护：次日有力量训练，跑步冲击切换为无冲击/低冲击模态。")
+        if hiit_type in (HIITType.TYPE_4_AEROBIC_AN_NM, HIITType.TYPE_5_ANAEROBIC_NM):
+            hiit_type = HIITType.TYPE_1_AEROBIC
+            warnings.append("CR-06 保护：下调 HIIT 类型至 Type 1 纯有氧代谢避免神经肌肉干扰。")
+        if weapon in (HIITWeapon.SIT, HIITWeapon.RST):
+            weapon = HIITWeapon.SHORT_HIIT
+            warnings.append("CR-06 保护：次日力量前 24h 将全力 SIT/RST 切换为可控 SHORT_HIIT。")
+
+    # 赛前减量期（划船机/通用）
+    if req.days_to_race is not None and req.days_to_race <= 14 and weapon is HIITWeapon.LONG_HIIT:
+        if modality == "rower":
+            rower_taper_workout(
+                req.days_to_race,
+                req.profile.cp_w or 260.0,
+                requested_weapon="LONG_HIIT",
+            )
+        raise GuardrailViolationError(
+            "HIIT-TAPER-NO-LONG",
+            f"赛前 D-{req.days_to_race} 减量期禁用 LONG_HIIT，请改用 SHORT_HIIT 或 Primer 引子。",
+            safe_fallback={"weapon": "SHORT_HIIT"},
+        )
+
+    total_work_sec = req.work_sec * req.reps_per_set * req.sets_count
+    total_work_min = round(total_work_sec / 60.0, 2)
+    vo2_ratio = 0.55 if req.work_sec >= 90 else 0.42
+    target_vo2_min = round(total_work_min * vo2_ratio, 2)
+    hr_allowed = req.work_sec >= 90 and req.intensity_pct_mas <= 100.0
+
+    # 组装器械细节
+    mas = req.profile.mas_mps or 4.0
+    map_w = req.profile.map_w or 280.0
+    if modality == "home_no_equipment":
+        erg = home_no_equipment_hiit(
+            work_sec=req.work_sec,
+            relief_sec=req.relief_sec,
+            rounds=req.reps_per_set * req.sets_count,
+            low_impact_mode=req.has_strength_in_next_24h,
+        )
+    elif modality == "power_bike":
+        erg = power_bike_session_adapter(map_w, req.work_sec, req.intensity_pct_mas)
+    elif modality == "rower":
+        erg = rower_taper_workout(
+            req.days_to_race if req.days_to_race is not None else 30,
+            req.profile.cp_w or 260.0,
+        )
+    elif modality == "swimming":
+        erg = pool_css_session_adapter(req.profile.css_sec_per_100m or 105.0, req.reps_per_set)
+    elif modality == "skierg":
+        erg = skierg_session_adapter(req.profile.cp_w or 220.0, req.work_sec)
+    else:
+        erg = treadmill_session_adapter(mas, req.work_sec, req.intensity_pct_mas)
+
+    return HIITSessionPrescription(
+        modality=modality,
+        hiit_type=hiit_type,
+        weapon=weapon,
+        work_sec=req.work_sec,
+        work_intensity_note=f"{req.intensity_pct_mas:.0f}% MAS/MAP（禁止 <90s 用心率控强）",
+        intensity_pct_mas=req.intensity_pct_mas,
+        relief_sec=req.relief_sec,
+        relief_intensity_note=(
+            "主动慢走/慢踩（~55-65% MAS）" if req.relief_sec <= 60 else "主动慢跑恢复"
+        ),
+        relief_trigger_mode=req.relief_trigger_mode,
+        sets_count=req.sets_count,
+        reps_per_set=req.reps_per_set,
+        between_set_rest_sec=req.between_set_rest_sec,
+        total_work_min=total_work_min,
+        target_time_at_vo2max_min=target_vo2_min,
+        hr_anchor_allowed=hr_allowed,
+        warnings=warnings,
+        ergometer_details=erg,
+    )

@@ -12,7 +12,8 @@ from typing import Any
 @lru_cache(maxsize=16)
 def load_catalog(name: str) -> dict[str, Any]:
     """按文件名读取 ``sse_specialized/catalogs/`` 静态只读 JSON 词库。"""
-    text = files("sse_specialized").joinpath("catalogs", name).read_text(encoding="utf-8")
+    fname = name if name.endswith(".json") else f"{name}.json"
+    text = files("sse_specialized").joinpath("catalogs", fname).read_text(encoding="utf-8")
     data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError(f"专项词库 {name} 根节点必须是 JSON 对象")
