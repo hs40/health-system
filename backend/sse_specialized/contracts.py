@@ -27,13 +27,16 @@ class GuardrailViolationError(SpecializedEngineError):
         message: str,
         *,
         severity: str = "HARD_BLOCK",
-        safe_fallback: dict[str, Any] | None = None,
+        safe_fallback: dict[str, Any] | str | None = None,
     ) -> None:
         super().__init__(f"{guardrail_code}: {message}")
         self.guardrail_code = guardrail_code
         self.severity = severity
         self.message = message
-        self.safe_fallback = safe_fallback or {}
+        if isinstance(safe_fallback, str):
+            self.safe_fallback: dict[str, Any] = {"recommendation": safe_fallback}
+        else:
+            self.safe_fallback = safe_fallback or {}
 
 
 @dataclass(frozen=True, slots=True)
