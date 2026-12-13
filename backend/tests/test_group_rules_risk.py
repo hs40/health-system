@@ -385,9 +385,9 @@ class TestRuleThresholdOverlay:
 
 def test_unified_rules_v4_parity_and_guardrails() -> None:
     ev = rk_mod.evaluate
-    assert (rr.RISK_RULE_VERSION, rr.RULE_VERSION) == ("2.0.0", "2.0.0")
+    assert (rr.RISK_RULE_VERSION, rr.RULE_VERSION) == ("2.1.0", "2.1.0")
     r0 = ev(_v4())
-    assert r0.rule_version == "2.0.0" and r0.priority is P
+    assert r0.rule_version == "2.1.0" and r0.priority is P
     r_mono = ev(_v4(monotony_7d=2.1, training_streak_days=2))
     c_mono = _coach(
         acwr=1.0, sleep_score=80, body_battery_morning=80, monotony_7d=2.1, training_streak_days=2

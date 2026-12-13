@@ -85,6 +85,12 @@ export default function DailyPage() {
   const recovery = (data?.recovery ?? {}) as Record<string, unknown>
   const sleep = (data?.sleep ?? {}) as Record<string, unknown>
   const spo2Low = numOrNull(sleep['lowest_spo2'])
+  const lnRmssd = numOrNull(recovery['ln_rmssd'])
+  const lnRmssdRr = numOrNull(recovery['ln_rmssd_rr_ratio'])
+  const paraSat = Boolean(recovery['parasympathetic_saturation'])
+  const aerAcwr28 = numOrNull(recovery['aerobic_acwr_28d']) ?? numOrNull(reportDay?.aerobic_acwr_28d)
+  const strAcwr28 = numOrNull(recovery['strength_acwr_28d']) ?? numOrNull(reportDay?.strength_acwr_28d)
+  const inActEnv = (recovery['in_activity_env'] ?? null) as Record<string, unknown> | null
   const isBusy = runSync.isPending || runAnalyze.isPending || runGenerate.isPending || pushDing.isPending
 
   return (
@@ -135,9 +141,13 @@ export default function DailyPage() {
               <Section id="sec-training" title="前一日运动训练回顾" hint="训练内容、分类型负荷与 ACWR（点击图上任意点看当日明细）">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Metric
-                    label="ACWR"
+                    label="有氧 / 力量 ACWR (7:28)"
                     value={acwrValue != null ? acwrValue.toFixed(2) : '—'}
-                    hint={acwrValue != null ? (acwrState ? (ACWR_STATE_LABEL[acwrState] ?? acwrState) : '实时值') : (data.acwr?.note ?? '不可计算')}
+                    hint={[
+                      aerAcwr28 != null ? `有氧 ${aerAcwr28.toFixed(2)}` : null,
+                      strAcwr28 != null ? `力量 ${strAcwr28.toFixed(2)}` : null,
+                      acwrValue != null && !aerAcwr28 ? (acwrState ? (ACWR_STATE_LABEL[acwrState] ?? acwrState) : '实时值') : null,
+                    ].filter(Boolean).join(' · ') || (data.acwr?.note ?? '不可计算')}
                     tone={acwrValue != null && acwrValue >= 1.5 ? 'risk' : acwrValue != null && acwrValue >= 1.3 ? 'warn' : 'default'}
                     size="sm"
                   />
@@ -145,6 +155,15 @@ export default function DailyPage() {
                   <Metric label="可计算活动" value={prevDay ? Object.keys(prevDay.by_sport ?? {}).length : '—'} unit="类" hint={prevDay?.not_computable?.length ? `${prevDay.not_computable.length} 项不可计算` : '无缺失'} size="sm" />
                   <Metric label="睡眠时长" value={hhmm(sleep['duration_sec'])} hint="前一夜" size="sm" />
                 </div>
+                {inActEnv && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-[var(--hs-r-sm)] border px-3 py-1.5 text-[var(--hs-fs-micro)]" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-2)' }}>
+                    <span className="font-semibold">训练中实测环境（FIT/Garmin）：</span>
+                    {numOrNull(inActEnv['altitude_m']) != null && <span>海拔 {Math.round(Number(inActEnv['altitude_m']))} m</span>}
+                    {numOrNull(inActEnv['temp_c']) != null && <span>气温 {Number(inActEnv['temp_c']).toFixed(1)} °C</span>}
+                    {numOrNull(inActEnv['humidity_pct']) != null && <span>湿度 {Math.round(Number(inActEnv['humidity_pct']))}%</span>}
+                    {numOrNull(inActEnv['wbgt_c']) != null && <span>估算 WBGT {Number(inActEnv['wbgt_c']).toFixed(1)} °C</span>}
+                  </div>
+                )}
                 <LoadAcwrChart days={loadDays} onPointClick={onLoadPoint} />
                 <DailyTrainingTable report={data} />
                 {data.acwr?.note && <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p2)' }}>{data.acwr.note}</p>}
@@ -162,9 +181,11 @@ export default function DailyPage() {
               </Section>
 
               <Section id="sec-recovery" title="恢复指标（近 21 天）" hint="静息心率（bpm）/ HRV 夜均（ms）/ 晨起身体电量（%）联动对照">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                   <Metric label="静息心率" value={numOrNull(recovery['resting_heart_rate']) ?? '—'} unit="bpm" size="sm" />
                   <Metric label="HRV 夜均" value={numOrNull(recovery['hrv_last_night_avg']) ?? '—'} unit="ms" size="sm" />
+                  <Metric label="ln rMSSD" value={lnRmssd != null ? lnRmssd.toFixed(2) : '—'} hint={paraSat ? '识别副交感饱和（非假红旗）' : '自然对数基线'} tone={paraSat ? 'good' : 'default'} size="sm" />
+                  <Metric label="ln rMSSD/R-R" value={lnRmssdRr != null ? lnRmssdRr.toFixed(2) : '—'} hint="HRV-心率比值双轨" size="sm" />
                   <Metric label="晨起电量" value={numOrNull(recovery['body_battery_morning']) ?? '—'} size="sm" />
                   <Metric label="睡眠评分" value={numOrNull(recovery['sleep_score']) ?? '—'} size="sm" />
                 </div>

@@ -47,11 +47,13 @@ from app.services.plan_context import (
 from app.services.plan_context import upsert_session_row as _upsert_session_row
 from app.services.plan_upload import upload_session
 from app.services.reports.lifestyle_context import load_daily_lifestyle
+from app.services.sse_bridge import HostBridgeDecision, evaluate_day_for_host
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_llm_config, effective_training_profile
 from app.storage.derived_store import all_latest_baselines, load_range
 from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
+from sse.schemas import DataTier, SportModality
 
 logger = logging.getLogger("hs.services.daily_coach")
 _SPORTS = {s.value: s for s in Sport}
@@ -260,6 +262,68 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     )
 
 
+def _merge_sse_bridge_verdict(
+    verdict: CoachRuleVerdict, inp: CoachRuleInput, bridge: HostBridgeDecision,
+) -> CoachRuleVerdict:
+    if bridge.arbitration.highest_priority == "P0":
+        raise RuntimeError("每日调课服务严禁透出 P0 裁决")
+
+    allowed = list(verdict.allowed_sports)
+    strength_forbidden = verdict.strength_forbidden or bridge.strength_forbidden
+    if strength_forbidden and Sport.STRENGTH.value in allowed:
+        allowed = [s for s in allowed if s != Sport.STRENGTH.value]
+        if not allowed:
+            allowed = [Sport.MOBILITY.value]
+
+    decision = verdict.decision
+    has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+    if has_wearable and bridge.arbitration.highest_priority == "P1":
+        decision = CoachDecision.REST
+    elif (
+        bridge.force_indoor
+        and inp.planned_session is not None
+        and inp.planned_session.sport is Sport.RUNNING
+        and decision is CoachDecision.MAINTAIN
+    ):
+        decision = CoachDecision.WEATHER_SWAP
+        allowed = [Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value]
+
+    max_dur = verdict.max_duration_min
+    if bridge.max_duration_min is not None:
+        max_dur = min(max_dur, bridge.max_duration_min) if max_dur else bridge.max_duration_min
+
+    reasons = list(verdict.reasons)
+    for note in [*bridge.arbitration.arbitration_notes, *bridge.policy_notes]:
+        if note not in reasons:
+            reasons.append(note)
+
+    ev = dict(verdict.evidence)
+    ev["sse"] = {
+        "highest_priority": bridge.arbitration.highest_priority,
+        "readiness_score": bridge.readiness.score,
+        "readiness_zone": bridge.readiness.zone.value,
+        "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
+        "aerobic_acwr_28d": bridge.aerobic_acwr,
+        "strength_acwr_28d": bridge.strength_acwr,
+        "policy_notes": list(bridge.policy_notes),
+    }
+    return CoachRuleVerdict(
+        decision=decision,
+        readiness_score=verdict.readiness_score,
+        readiness_grade=verdict.readiness_grade,
+        max_hr_zone=verdict.max_hr_zone,
+        max_duration_min=max_dur,
+        min_duration_min=verdict.min_duration_min,
+        allowed_sports=tuple(allowed),
+        reasons=reasons,
+        evidence=ev,
+        night_shift_protected=verdict.night_shift_protected,
+        strength_forbidden=strength_forbidden,
+        strength_forbidden_reason=verdict.strength_forbidden_reason,
+        makeup_candidate=verdict.makeup_candidate,
+    )
+
+
 def _generate_daily_proposal_core(
     session: Session, day: dt.date, settings: Settings, *,
     use_llm: bool = True, require_report: bool = False,
@@ -278,6 +342,18 @@ def _generate_daily_proposal_core(
     prof = effective_training_profile(session, settings)
     inp = _build_rule_input(session, day, settings)
     verdict = evaluate_daily_adjustment(inp, prof)
+    planned_mod = (
+        SportModality.STRENGTH
+        if (inp.planned_session and inp.planned_session.sport is Sport.STRENGTH)
+        else SportModality.RUNNING
+    )
+    bridge = evaluate_day_for_host(
+        session, day, settings,
+        is_night_shift_today=inp.is_night_shift_today,
+        is_night_shift_yesterday=inp.is_night_shift_yesterday,
+        planned_modality=planned_mod,
+    )
+    verdict = _merge_sse_bridge_verdict(verdict, inp, bridge)
     if gate.force_recovery_day and verdict.decision is not CoachDecision.REST:
         verdict = CoachRuleVerdict(
             decision=CoachDecision.REST, readiness_score=verdict.readiness_score,

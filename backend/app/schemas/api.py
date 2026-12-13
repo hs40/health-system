@@ -68,6 +68,8 @@ class Plan12WeekItem(BaseModel):
     week_start: date
     week_end: date
     phase: str
+    sse_phase: str = ""
+    loading_wave: str = "step_3_1"
     focus: str
     season: str = ""
     season_focus: str = ""
@@ -80,6 +82,8 @@ class Plan12WeekItem(BaseModel):
     mobility_sessions: int = 0
     key_workout: str = ""
     adaptation_note: str = ""
+    cr_advisories: list[str] = Field(default_factory=list)
+    weekly_pattern_sets: dict[str, float] = Field(default_factory=dict)
 
 
 class Plan12Week(BaseModel):

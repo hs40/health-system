@@ -35,10 +35,12 @@ from app.services.reports.daily_load import latest_weight, loads_and_acwr
 from app.services.reports.goal_progress import load_goal_progress
 from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.services.reports.report_store import _persist
+from app.services.sse_bridge import HostBridgeDecision, evaluate_day_for_host
 from app.storage import raw_store
 from app.storage.derived_store import load_acwr, load_range, upsert_baselines
 from app.storage.standard_store import get_standard, load_standard_range
 from app.storage.task_state import blocking_recompute_task
+from sse.schemas import DataTier, SportModality
 
 _BASELINE_HISTORY_START = dt.date(1970, 1, 1)
 _VERIFY_NOTE = {
@@ -304,6 +306,60 @@ def _build_disclosures(
     return limitations, advisory
 
 
+def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[str]) -> None:
+    """将 sse_bridge 客观仲裁结果合并进日报 RiskAssessment（绝不透出 P0）。"""
+    sse_prio = bridge.arbitration.highest_priority
+    if sse_prio == "P0":
+        raise RuntimeError("日报管线严禁透出 P0 裁决")
+
+    risk.evidence["sse"] = {
+        "highest_priority": sse_prio,
+        "readiness_score": bridge.readiness.score,
+        "readiness_zone": bridge.readiness.zone.value,
+        "data_tier": bridge.readiness.data_tier.value,
+        "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
+        "ln_rmssd": bridge.ln_rmssd,
+        "ln_rmssd_rr_ratio": bridge.ln_rmssd_rr_ratio,
+        "ln_rmssd_rr_ratio_baseline_mean": bridge.ln_rmssd_rr_ratio_baseline_mean,
+        "aerobic_acwr_28d": bridge.aerobic_acwr,
+        "strength_acwr_28d": bridge.strength_acwr,
+        "in_activity_env": bridge.in_activity_env,
+        "arbitration_notes": list(bridge.arbitration.arbitration_notes),
+        "policy_notes": list(bridge.policy_notes),
+        "blocked_modalities": list(bridge.arbitration.blocked_modalities),
+        "volume_multiplier": bridge.arbitration.volume_multiplier,
+        "force_indoor": bridge.force_indoor,
+        "strength_forbidden": bridge.strength_forbidden,
+    }
+
+    has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+    dual_high_acwr = any(
+        v is not None and v >= 1.50 for v in (bridge.aerobic_acwr, bridge.strength_acwr)
+    )
+    if has_wearable and sse_prio == "P1" and risk.priority is not PriorityLevel.REST:
+        risk.priority = PriorityLevel.REST
+        if "SSE-P1" not in risk.triggered_rules:
+            risk.triggered_rules.append("SSE-P1")
+        risk.reasons.extend(bridge.arbitration.arbitration_notes)
+    elif (
+        has_wearable
+        and sse_prio == "P2"
+        and (dual_high_acwr or bridge.readiness.score < 65.0)
+        and risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
+    ):
+        risk.priority = PriorityLevel.REDUCE
+        risk.volume_halved = bridge.arbitration.volume_multiplier <= 0.70
+        risk.intensity_reduced = True
+        if "SSE-P2" not in risk.triggered_rules:
+            risk.triggered_rules.append("SSE-P2")
+        risk.reasons.extend(bridge.arbitration.arbitration_notes)
+
+    if bridge.readiness.parasympathetic_saturation:
+        msg = "SSE 双轨 HRV 识别为副交感神经饱和（Parasympathetic Saturation），避免假红旗误判"
+        if msg not in advisory:
+            advisory.append(msg)
+
+
 def generate_daily(
     session: Session, day: dt.date, settings: Settings, *,
     during_recompute: bool = False, reuse_persisted_load: bool = False,
@@ -356,9 +412,22 @@ def generate_daily(
     r_inp.is_night_shift_yesterday = bool(lifestyle.get("night_shift_prev"))
     risk = evaluate(r_inp)
 
+    planned_mod = SportModality.RUNNING
+    if week_days:
+        today_wp = next((d for d in week_days if d.date == day), None)
+        if today_wp and today_wp.session and today_wp.session.sport.value == "strength":
+            planned_mod = SportModality.STRENGTH
+    bridge = evaluate_day_for_host(
+        session, day, settings, sd=sd, baselines=baselines, acwr_snap=acwr_snap,
+        is_night_shift_today=r_inp.is_night_shift_today,
+        is_night_shift_yesterday=r_inp.is_night_shift_yesterday,
+        planned_modality=planned_mod,
+    )
+
     limitations, advisory = _build_disclosures(
         quality, baselines, acwr_snap, load, risk, conflict_note, sync_errors, lifestyle
     )
+    _apply_sse_bridge_to_risk(risk, bridge, advisory)
     yest_comp = _yesterday_completion(session, day, settings)
     yest_train = _yesterday_training(session, settings, day, completion=yest_comp)
     hrv_b = baselines.get("hrv_last_night_avg")
@@ -375,6 +444,12 @@ def generate_daily(
         recovery={
             "resting_heart_rate": sd.resting_heart_rate,
             "hrv_last_night_avg": sd.hrv_last_night_avg,
+            "ln_rmssd": bridge.ln_rmssd,
+            "ln_rmssd_rr_ratio": bridge.ln_rmssd_rr_ratio,
+            "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
+            "aerobic_acwr_28d": bridge.aerobic_acwr,
+            "strength_acwr_28d": bridge.strength_acwr,
+            "in_activity_env": bridge.in_activity_env,
             "body_battery_morning": sd.body_battery_morning,
             "body_battery_wake": sd.body_battery_wake, "sleep_score": sd.sleep_score,
         },

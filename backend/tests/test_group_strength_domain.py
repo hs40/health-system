@@ -644,7 +644,8 @@ def test_sport_verification_and_algo_versions(test_settings, monkeypatch) -> Non
     i_st, i_n = sports.verification_for("hiit")
     assert u_st == VS_UNREGISTERED and i_st == VS_INSUFFICIENT and u_n != i_n
     v = algo_versions()
-    assert set(v) == {"load", "acwr", "quality", "aggregation"} and v["load"] == LOAD_VERSION
+    assert set(v) == {"load", "acwr", "risk", "quality", "aggregation"}
+    assert v["load"] == LOAD_VERSION
     assert all(isinstance(x, str) and x and x != "legacy" for x in v.values())
 
     def _seed30(sess: Session) -> None:

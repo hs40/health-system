@@ -52,6 +52,11 @@ export function DailyHeadlineSection({ report, headline, weekPlanDay, weekPlanSt
         ? { title: String(report.today_plan_id), sub: '完整处方见「12 周计划」页；此处展示当日计划编号。', subColor: 'var(--hs-ink-4)' }
         : null
 
+  const sseEvidence = ((report.risk?.evidence as Record<string, unknown> | undefined)?.['sse'] ?? null) as Record<string, unknown> | null
+  const sseNotes = Array.isArray(sseEvidence?.['arbitration_notes']) ? (sseEvidence?.['arbitration_notes'] as string[]) : []
+  const policyNotes = Array.isArray(sseEvidence?.['policy_notes']) ? (sseEvidence?.['policy_notes'] as string[]) : []
+  const ssePrio = typeof sseEvidence?.['highest_priority'] === 'string' ? String(sseEvidence?.['highest_priority']) : null
+
   return (
     <Section>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -70,6 +75,14 @@ export function DailyHeadlineSection({ report, headline, weekPlanDay, weekPlanSt
               </li>
             ))}
           </ul>
+          {(sseNotes.length > 0 || policyNotes.length > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>
+              {ssePrio && <Chip tone={ssePrio === 'P1' ? 'p1' : ssePrio === 'P2' ? 'p2' : ssePrio === 'P3' ? 'p3' : 'p4'}>SSE {ssePrio}</Chip>}
+              {[...sseNotes, ...policyNotes].slice(0, 3).map((n, i) => (
+                <span key={i} className="rounded border px-1.5 py-0.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)' }}>{n}</span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex flex-col items-start gap-2">
           <RiskBadge priority={report.risk?.priority} />

@@ -12,9 +12,18 @@ import datetime as dt
 import json
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
+from sqlmodel import Session, select
+
+from app.config import Settings
+from app.db.models import AthleteProfileRow
+from app.storage.config_store import effective_training_profile
+from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
+from app.storage.environment_store import get_environment
+from app.storage.standard_store import get_standard, load_standard_range
 from sse.arbitration import ArbitrationContext, arbitrate
-from sse.baseline import compute_ln_rmssd
+from sse.baseline import compute_ln_rmssd, compute_ln_rmssd_rr_ratio
 from sse.environment import evaluate_environment
 from sse.readiness import ReadinessContext, assess_readiness
 from sse.schemas import (
@@ -74,6 +83,10 @@ class HostBridgeDecision:
     force_indoor: bool
     strength_forbidden: bool
     max_duration_min: int | None
+    ln_rmssd: float | None = None
+    ln_rmssd_rr_ratio: float | None = None
+    ln_rmssd_rr_ratio_baseline_mean: float | None = None
+    in_activity_env: dict[str, Any] | None = None
     policy_notes: list[str] = field(default_factory=list)
 
 
@@ -88,9 +101,11 @@ def evaluate_host_arbitration(
     hrv_rmssd_ms: float | None = None,
     ln_rmssd_baseline_mean: float | None = None,
     ln_rmssd_baseline_std: float | None = None,
+    ln_rmssd_rr_ratio_baseline_mean: float | None = None,
     rhr_bpm: float | None = None,
     rhr_baseline_mean: float | None = None,
     rhr_baseline_std: float | None = None,
+    rhr_is_14d_low: bool = False,
     sleep_hours: float | None = None,
     sleep_score: float | None = None,
     body_battery_morning: float | None = None,
@@ -100,6 +115,7 @@ def evaluate_host_arbitration(
     resistance_cv_pct: float | None = None,
     weekly_pattern_sets: dict[str, float] | None = None,
     env_input: EnvironmentInput | None = None,
+    in_activity_env: dict[str, Any] | None = None,
     is_night_shift_today: bool = False,
     is_night_shift_yesterday: bool = False,
     planned_time_hhmm: str | None = None,
@@ -122,6 +138,7 @@ def evaluate_host_arbitration(
     )
 
     ln_val = compute_ln_rmssd(hrv_rmssd_ms)
+    ln_rr_val = compute_ln_rmssd_rr_ratio(hrv_rmssd_ms, rhr_bpm)
     # 仅填充客观生理维度：不传入 wellness / is_ill / acute_pain / nerve_red_flag
     telemetry = DailyTelemetry(
         telemetry_date=as_of_date,
@@ -142,8 +159,10 @@ def evaluate_host_arbitration(
         ln_rmssd_baseline_std=ln_rmssd_baseline_std,
         rhr_baseline_mean=rhr_baseline_mean,
         rhr_baseline_std=rhr_baseline_std,
+        rhr_is_14d_low=rhr_is_14d_low,
         acwr_ratio=eff_acwr,
         monotony_7d=monotony_7d,
+        altitude_m=float(env_input.altitude_m) if env_input else 0.0,
     )
     readiness = assess_readiness(telemetry, rd_ctx)
     env_adj = evaluate_environment(env_input or EnvironmentInput())
@@ -208,12 +227,170 @@ def evaluate_host_arbitration(
         force_indoor=force_indoor,
         strength_forbidden=strength_forbidden,
         max_duration_min=max_dur,
+        ln_rmssd=round(ln_val, 4) if ln_val is not None else None,
+        ln_rmssd_rr_ratio=round(ln_rr_val, 4) if ln_rr_val is not None else None,
+        ln_rmssd_rr_ratio_baseline_mean=ln_rmssd_rr_ratio_baseline_mean,
+        in_activity_env=in_activity_env,
         policy_notes=policy_notes,
+    )
+
+
+def _extract_in_activity_env(session: Session, day: dt.date) -> dict[str, Any] | None:
+    """读取前一日或当日训练中 FIT/Garmin 实测气象与海拔（绝不编造）。"""
+    rows = load_range(session, day - dt.timedelta(days=1), day)
+    for r in reversed(rows):
+        if any(
+            v is not None
+            for v in (
+                r.activity_temp_c,
+                r.activity_altitude_m,
+                r.activity_wbgt_c,
+                r.activity_humidity_pct,
+                r.activity_wind_mps,
+            )
+        ):
+            return {
+                "date": r.date.isoformat(),
+                "temp_c": r.activity_temp_c,
+                "humidity_pct": r.activity_humidity_pct,
+                "wind_mps": r.activity_wind_mps,
+                "altitude_m": r.activity_altitude_m,
+                "wbgt_c": r.activity_wbgt_c,
+                "temp_source": r.activity_temp_source,
+            }
+    return None
+
+
+def _weekly_pattern_sets(session: Session, day: dt.date) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for row in load_range(session, day - dt.timedelta(days=6), day):
+        for pat, sets in (row.strength_pattern_sets or {}).items():
+            out[pat] = out.get(pat, 0.0) + float(sets or 0.0)
+    return out
+
+
+def evaluate_day_for_host(
+    session: Session,
+    day: dt.date,
+    settings: Settings,
+    *,
+    sd: Any | None = None,
+    baselines: dict[str, Any] | None = None,
+    acwr_snap: Any | None = None,
+    env_input: EnvironmentInput | None = None,
+    is_night_shift_today: bool = False,
+    is_night_shift_yesterday: bool = False,
+    planned_time_hhmm: str | None = None,
+    planned_modality: SportModality = SportModality.RUNNING,
+) -> HostBridgeDecision:
+    """直接从宿主数据库装配客观指标调用 ``sse_bridge``（Phase 2 线上主路径）。"""
+    prof = effective_training_profile(session, settings)
+    row_prof = session.exec(select(AthleteProfileRow)).first()
+    policy = PersonalPolicyOverlay.from_json(
+        row_prof.personal_policy_json if row_prof is not None else None
+    )
+    sd_eff = sd if sd is not None else get_standard(session, day)
+    bs = baselines if baselines is not None else all_latest_baselines(session)
+    snap = acwr_snap if acwr_snap is not None else load_acwr(session, day)
+    for k in range(1, 4):
+        if snap is not None:
+            break
+        snap = load_acwr(session, day - dt.timedelta(days=k))
+
+    ln_b = bs.get("ln_rmssd")
+    ln_rr_b = bs.get("ln_rmssd_rr_ratio")
+    rhr_b = bs.get("resting_heart_rate")
+
+    recent_rhr = [
+        float(d.resting_heart_rate)
+        for d in load_standard_range(
+            session, day - dt.timedelta(days=14), day - dt.timedelta(days=1)
+        )
+        if d.resting_heart_rate is not None
+    ]
+    rhr_val = float(sd_eff.resting_heart_rate) if (sd_eff and sd_eff.resting_heart_rate) else None
+    rhr_14d_low = bool(
+        rhr_val is not None and len(recent_rhr) >= 7 and rhr_val <= min(recent_rhr)
+    )
+
+    in_act_env = _extract_in_activity_env(session, day)
+    eff_env = env_input
+    if eff_env is None:
+        forecast = get_environment(session, day)
+        alt_m = float((in_act_env or {}).get("altitude_m") or 0.0)
+        if forecast is not None and forecast.available:
+            eff_env = EnvironmentInput(
+                ambient_temp_c=forecast.temp_c,
+                humidity_pct=forecast.humidity,
+                altitude_m=alt_m,
+            )
+        elif in_act_env is not None:
+            eff_env = EnvironmentInput(
+                ambient_temp_c=in_act_env.get("temp_c"),
+                humidity_pct=in_act_env.get("humidity_pct"),
+                wind_mps=in_act_env.get("wind_mps"),
+                wbgt_c=in_act_env.get("wbgt_c"),
+                altitude_m=alt_m,
+            )
+
+    aer_acwr = (
+        snap.aerobic_acwr_28d if (snap and snap.aerobic_acwr_28d is not None)
+        else (snap.acwr_42d if snap else None)
+    )
+    str_acwr = snap.strength_acwr_28d if snap else None
+    monotony = (
+        snap.aerobic_monotony_7d if (snap and snap.aerobic_monotony_7d is not None)
+        else (snap.monotony_7d if snap else None)
+    )
+    sleep_h = (
+        round(sd_eff.sleep_duration_sec / 3600.0, 2)
+        if (sd_eff and sd_eff.sleep_duration_sec) else None
+    )
+
+    return evaluate_host_arbitration(
+        as_of_date=day,
+        age=int(prof.age or 40),
+        body_mass_kg=float((sd_eff.weight_kg if sd_eff else None) or 70.0),
+        hr_max_bpm=int(prof.max_hr or 180),
+        hr_rest_bpm=int(prof.rest_hr or 52),
+        lthr_bpm=int(prof.lthr_bpm) if prof.lthr_bpm else None,
+        hrv_rmssd_ms=(
+            float(sd_eff.hrv_last_night_avg)
+            if (sd_eff and sd_eff.hrv_last_night_avg) else None
+        ),
+        ln_rmssd_baseline_mean=ln_b.mean if (ln_b and ln_b.mature) else None,
+        ln_rmssd_baseline_std=ln_b.std if (ln_b and ln_b.mature) else None,
+        ln_rmssd_rr_ratio_baseline_mean=ln_rr_b.mean if (ln_rr_b and ln_rr_b.mature) else None,
+        rhr_bpm=rhr_val,
+        rhr_baseline_mean=rhr_b.mean if (rhr_b and rhr_b.mature) else None,
+        rhr_baseline_std=rhr_b.std if (rhr_b and rhr_b.mature) else None,
+        rhr_is_14d_low=rhr_14d_low,
+        sleep_hours=sleep_h,
+        sleep_score=(
+            float(sd_eff.sleep_score)
+            if (sd_eff and sd_eff.sleep_score is not None) else None
+        ),
+        body_battery_morning=(
+            float(sd_eff.body_battery_morning)
+            if (sd_eff and sd_eff.body_battery_morning is not None) else None
+        ),
+        aerobic_acwr=aer_acwr,
+        strength_acwr=str_acwr,
+        monotony_7d=monotony,
+        weekly_pattern_sets=_weekly_pattern_sets(session, day),
+        env_input=eff_env,
+        in_activity_env=in_act_env,
+        is_night_shift_today=is_night_shift_today,
+        is_night_shift_yesterday=is_night_shift_yesterday,
+        planned_time_hhmm=planned_time_hhmm,
+        planned_modality=planned_modality,
+        policy=policy,
     )
 
 
 __all__ = [
     "HostBridgeDecision",
     "PersonalPolicyOverlay",
+    "evaluate_day_for_host",
     "evaluate_host_arbitration",
 ]

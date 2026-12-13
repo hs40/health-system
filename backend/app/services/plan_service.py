@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app.config import Settings
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.prescription import complete_steps as _complete_steps
+from app.domain.rule_registry import RISK_RULE_VERSION
 from app.errors import AppError
 from app.schemas.api import (
     PlanConflict,
@@ -54,6 +55,9 @@ def attach_plan_meta(session: Session, plan: WeeklyPlan) -> WeeklyPlan:
         plan.status == "confirmed"
         or latest_confirmed_weekly_plan(session, plan.week_start) is not None
     )
+    strat = dict(plan.strategy or {})
+    strat["sse_rule_version"] = RISK_RULE_VERSION
+    plan.strategy = strat
     return plan
 
 

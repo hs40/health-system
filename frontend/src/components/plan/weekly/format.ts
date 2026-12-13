@@ -44,9 +44,14 @@ export function formatPrescriptionStep(st: Record<string, unknown>, zoneAsName =
   const parts: string[] = []
   const nameStr = String(st['name'] ?? '')
   if (st['name']) parts.push(nameStr)
-  if (st['duration_sec']) parts.push(`${Math.round(Number(st['duration_sec']) / 60)} min`)
+  if (st['duration_sec']) {
+    const sec = Number(st['duration_sec'])
+    parts.push(sec < 90 ? `${Math.round(sec)}s` : `${Math.round(sec / 60)} min`)
+  }
   if (st['distance_m']) parts.push(`${st['distance_m']} m`)
-  if (st['hr_low'] && st['hr_high'] && (zoneAsName || !nameStr.includes('bpm'))) {
+  if (st['pct_mas']) {
+    parts.push(`${Math.round(Number(st['pct_mas']))}% MAS · 无心率强控`)
+  } else if (st['hr_low'] && st['hr_high'] && (zoneAsName || !nameStr.includes('bpm'))) {
     parts.push(`${st['hr_low']}–${st['hr_high']} bpm`)
   } else if (st['hr_zone'] && (zoneAsName || !nameStr.includes(`Z${st['hr_zone']}`))) {
     parts.push(zoneAsName ? zoneLabel(st['hr_zone'] as number) : `Z${st['hr_zone']}`)

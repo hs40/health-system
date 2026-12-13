@@ -365,7 +365,16 @@ export default function Plan12wPage() {
                             W{w.week_index}{isCurrent && <span className="ml-1.5 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-accent-ink)' }}>本周</span>}
                           </td>
                           <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-3)' }}>{w.week_start.slice(5)} ~ {w.week_end.slice(5)}</td>
-                          <td className="py-2.5 pr-3 whitespace-nowrap"><Chip tone={phaseTone}>{phaseLabel}</Chip></td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Chip tone={phaseTone}>{phaseLabel}</Chip>
+                              {w.sse_phase && (
+                                <span className="text-[11px]" style={{ color: 'var(--hs-ink-4)' }}>
+                                  {w.sse_phase.replace('PREPARATORY_', '').replace('_COMPETITIVE', '')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="py-2.5 pr-3" style={{ color: 'var(--hs-ink-2)' }}>{w.focus}</td>
                           <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--hs-fs-micro)] tabular-nums" style={{ color: 'var(--hs-ink-2)' }}>跑{w.running_sessions} · 力{w.strength_sessions} · 伸{w.mobility_sessions}</td>
                           <td className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap tabular-nums" style={{ color: 'var(--hs-ink)' }}>{w.target_load_factor.toFixed(2)}×</td>
@@ -382,6 +391,16 @@ export default function Plan12wPage() {
                                   </div>
                                 ))}
                               </div>
+                              {(Boolean(w.cr_advisories?.length) || (w.weekly_pattern_sets && Object.keys(w.weekly_pattern_sets).length > 0)) && (
+                                <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-[var(--hs-r-sm)] border px-3 py-1.5 text-[var(--hs-fs-micro)]" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface-2)', color: 'var(--hs-ink-3)' }}>
+                                  {w.weekly_pattern_sets && Object.keys(w.weekly_pattern_sets).length > 0 && (
+                                    <span>8 模式分布：{Object.entries(w.weekly_pattern_sets).map(([k, v]) => `${k}=${v}`).join(' / ')}</span>
+                                  )}
+                                  {(w.cr_advisories ?? []).map((adv, ai) => (
+                                    <span key={ai} className="rounded border px-1.5 py-0.5" style={{ borderColor: 'var(--hs-border)', background: 'var(--hs-surface)' }}>{adv}</span>
+                                  ))}
+                                </div>
+                              )}
                               <WeekDays weekStart={w.week_start} weekMeta={w} schedule={schedule} />
                             </td>
                           </tr>
