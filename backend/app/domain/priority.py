@@ -42,7 +42,6 @@ class DataStateInput:
     is_night_shift_yesterday: bool = False
     alcohol_prev: bool = False
     spo2_lowest: int | None = None
-    pain_warning_flag: bool = False
 
 
 def judge_data_state(inp: DataStateInput) -> tuple[DataState, list[str]]:

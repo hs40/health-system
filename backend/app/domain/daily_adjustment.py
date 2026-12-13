@@ -38,14 +38,14 @@ _STATE_ATTRS = (
     "on_date", "hrv_status", "hrv_last_night_avg", "sleep_score", "body_battery_morning",
     "sleep_hours", "tsb", "monotony_7d", "training_streak_days", "hrv_low_upper",
     "hrv_baseline_std", "hrv_baseline_mature", "rhr_baseline_mature", "is_night_shift_today",
-    "is_night_shift_yesterday", "alcohol_prev", "spo2_lowest", "pain_warning_flag",
+    "is_night_shift_yesterday", "alcohol_prev", "spo2_lowest",
 )
 _EVIDENCE_ATTRS = (
     "sleep_hours", "sleep_score", "hrv_last_night_avg", "hrv_status", "hrv_low_upper",
     "resting_heart_rate", "body_battery_morning", "acwr", "atl", "ctl", "tsb", "monotony_7d",
     "rest_days_streak", "training_streak_days", "is_night_shift_today", "is_night_shift_yesterday",
     "weather_force_indoor", "yesterday_sport", "yesterday_high_intensity_run", "alcohol_prev",
-    "spo2_lowest", "pain_warning_flag",
+    "spo2_lowest",
 )
 
 
@@ -85,7 +85,6 @@ class CoachRuleInput:
     missed_sessions: list[dict[str, Any]] = field(default_factory=list)
     alcohol_prev: bool = False
     spo2_lowest: int | None = None
-    pain_warning_flag: bool = False
 
     def to_state_input(self) -> DataStateInput:
         return DataStateInput(

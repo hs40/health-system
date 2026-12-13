@@ -77,6 +77,24 @@ OPTIONAL_DATASETS: frozenset[str] = frozenset({
     "rhr_daily", "steps_data", "floors", "intensity_minutes", "calories_daily", "all_day_events",
 })
 
+_OUTDOOR_GPS_TYPES: frozenset[str] = frozenset({
+    "running", "trail_running", "track_running", "cycling", "road_biking",
+    "gravel_cycling", "mountain_biking", "hiking", "walking", "open_water_swimming",
+})
+
+
+def is_outdoor_gps_activity(activity: dict[str, Any]) -> bool:
+    """判断一条 Garmin 活动是否为室外 GPS 活动（仅这类活动才具备云端气象站天气）。"""
+    if not isinstance(activity, dict) or activity.get("activityId") is None:
+        return False
+    if activity.get("startLatitude") is not None and activity.get("startLongitude") is not None:
+        return True
+    if bool(activity.get("hasPolyline")):
+        return True
+    tkey = str((activity.get("activityType") or {}).get("typeKey") or "").lower()
+    return tkey in _OUTDOOR_GPS_TYPES and activity.get("indoor") is not True
+
+
 # 最近 N 天允许被云端覆盖（旧版留痕 _superseded/），更早历史冻结
 RAW_REFRESH_WINDOW_DAYS = 5
 
@@ -319,6 +337,8 @@ class GarminAdapter:
                 except AppError as e:
                     result.errors[ds] = f"{type(e).__name__}: {e}"
                     continue
+                if isinstance(payload, list):
+                    self._sync_outdoor_activity_weather(g, payload)
 
             if refresh_mode:
                 state, old = self.refresh_raw(ds, day, payload, window_days=window_days)
@@ -378,6 +398,38 @@ class GarminAdapter:
         """下载单日健康快照 ZIP（含逐分钟 ``*_WELLNESS.fit``）。"""
         data = self.client().download_health_snapshot(day.isoformat())
         return bytes(data) if isinstance(data, (bytes, bytearray)) and data else None
+
+    def _activity_weather_path(self, activity_id: str | int) -> Path:
+        return self.raw_root / "activity_weather" / f"{activity_id}.json"
+
+    def sync_activity_weather(
+        self, activity_id: str | int, *, force: bool = False, client_obj: Any | None = None
+    ) -> bool:
+        """拉取单条活动官方天气并归档至 ``raw/garmin/activity_weather/{id}.json``。"""
+        aid = str(activity_id).strip()
+        if not aid:
+            return False
+        path = self._activity_weather_path(aid)
+        if path.exists() and not force:
+            return False
+        g = client_obj if client_obj is not None else self.client()
+        payload = g.get_activity_weather(aid)
+        if not isinstance(payload, dict) or not payload:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        return True
+
+    def _sync_outdoor_activity_weather(self, g: Any, activities: list[Any]) -> None:
+        """对当日室外 GPS 活动尽力拉取官方天气，失败只记录 warning，不阻断日同步。"""
+        for act in activities:
+            if not is_outdoor_gps_activity(act):
+                continue
+            aid = str(act["activityId"])
+            try:
+                self.sync_activity_weather(aid, client_obj=g)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Garmin 活动天气拉取跳过 (activity_id=%s): %s", aid, e)
 
     def refresh_health_snapshot(
         self,

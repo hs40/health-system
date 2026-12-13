@@ -404,11 +404,6 @@ def test_unified_rules_v4_parity_and_guardrails() -> None:
     assert r_low.priority is R and "P1-READINESS" in r_low.triggered_rules
     assert "P1-READINESS" not in ev(rk_mod.RiskInput(
         on_date=D_V4, body_battery_morning=41)).triggered_rules
-    r_pain = ev(_v4(pain_warning_flag=True))
-    c_pain = _coach(
-        sleep_hours=8.0, sleep_score=88, body_battery_morning=88, pain_warning_flag=True)
-    assert r_pain.priority is R and "P1-PAIN" in r_pain.triggered_rules
-    assert c_pain.decision is CoachDecision.REST and c_pain.strength_forbidden
     assert ev(_v4(alcohol_prev=True)).priority is not P
     c_alc = _coach(
         sleep_hours=8.0, sleep_score=88, body_battery_morning=88, acwr=0.80, rest_days_streak=2,

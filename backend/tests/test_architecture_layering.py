@@ -280,3 +280,64 @@ class TestApiAndServiceBoundaries:
         assert "recompute_service" not in src, (
             "daily_report.py 不得反向导入 recompute_service（应复用 storage.task_state）"
         )
+
+
+class TestSsePurity:
+    """独立运动科学引擎 ``sse/`` 与 ``sse_specialized/`` 零宿主依赖与零 IO 守卫。
+
+    禁止导入 ``app.*``、数据库/网络/文件系统/日志/系统模块，以及调用 ``open/eval/exec/__import__``。
+    """
+
+    FORBIDDEN_MODULES = (
+        "app",
+        "os",
+        "sys",
+        "pathlib",
+        "io",
+        "sqlite3",
+        "sqlalchemy",
+        "sqlmodel",
+        "httpx",
+        "urllib",
+        "requests",
+        "socket",
+        "subprocess",
+        "shutil",
+        "gzip",
+        "tempfile",
+        "logging",
+    )
+    FORBIDDEN_CALLS = ("open", "exec", "eval", "__import__")
+
+    def test_sse_packages_exist(self):
+        assert (BACKEND / "sse" / "__init__.py").is_file()
+        assert (BACKEND / "sse_specialized" / "__init__.py").is_file()
+
+    def test_sse_and_specialized_have_zero_app_imports_and_zero_io(self):
+        offenders: list[str] = []
+        for pkg in ("sse", "sse_specialized"):
+            pkg_root = BACKEND / pkg
+            for path in sorted(pkg_root.rglob("*.py")):
+                rel = path.relative_to(BACKEND).as_posix()
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    mods: list[str] = []
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        mods.append(node.module)
+                    elif isinstance(node, ast.Import):
+                        mods.extend(alias.name for alias in node.names)
+                    for mod in mods:
+                        if any(mod == p or mod.startswith(p + ".") for p in self.FORBIDDEN_MODULES):
+                            offenders.append(f"{rel}:{node.lineno} 禁止导入 {mod}")
+                    if isinstance(node, ast.Call):
+                        fn = node.func
+                        if isinstance(fn, ast.Name) and fn.id in self.FORBIDDEN_CALLS:
+                            offenders.append(f"{rel}:{node.lineno} 禁止调用 {fn.id}()")
+                        elif (
+                            isinstance(fn, ast.Attribute)
+                            and fn.attr in ("read_text", "write_text", "read_bytes", "write_bytes")
+                        ):
+                            offenders.append(f"{rel}:{node.lineno} 禁止调用 .{fn.attr}()")
+        assert offenders == [], (
+            "sse / sse_specialized 违反独立纯计算原则：\n  " + "\n  ".join(offenders)
+        )

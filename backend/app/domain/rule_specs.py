@@ -264,12 +264,6 @@ def build_rules_dict(cfg: Any) -> dict[str, RuleSpec]:
              "rhr_single_delta": c.RHR_REST_SINGLE_DELTA_BPM}, _p1_rhr_critical,
             lambda i, _: (f"静息心率显著飙升（+{i.rhr_today - i.rhr_baseline:.1f} bpm）："
                           "副交感恢复严重受阻，强制休息"), exc="RHR 或基线缺失不判定"),
-        _mk("P1-PAIN", "P1", "痛症或全身发热红线",
-            "依据 [Rountree] 颈部以下症状及局部关节/韧带锐痛红线。",
-            ("pain_warning_flag",), "pain_warning_flag == True", {},
-            lambda i, _, __: bool(getattr(i, "pain_warning_flag", False)),
-            "痛症/发热红线预警触发：停止常规训练，进入零负荷恢复模板",
-            exc="默认 False", act="休息：禁止训练，立即休整排查"),
         _mk("P1-READINESS", "P1", "综合准备度评分过低（<45）",
             "候选值：仅在可用恢复维度 >= 2 项且 Readiness < 45 时闭环触发 P1。",
             rd_inds, f"dims >= {c.READINESS_MIN_DIMS} 且 readiness < {c.READINESS_REST_THRESHOLD}",

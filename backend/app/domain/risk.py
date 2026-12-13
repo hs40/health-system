@@ -23,7 +23,7 @@ _STATE_SHARED_FIELDS = (
     "body_battery_morning", "hrv_balanced_streak", "sleep_hours", "tsb", "monotony_7d",
     "training_streak_days", "hrv_low_upper", "hrv_baseline_std", "hrv_baseline_mature",
     "rhr_baseline_mature", "is_night_shift_today", "is_night_shift_yesterday",
-    "alcohol_prev", "spo2_lowest", "pain_warning_flag",
+    "alcohol_prev", "spo2_lowest",
 )
 _EVIDENCE_FIELDS = (
     "acwr_ratio", "acwr_stale", "monotony_7d", "hrv_status", "hrv_last_night_avg",
@@ -62,7 +62,6 @@ class RiskInput:
     is_night_shift_yesterday: bool = False
     alcohol_prev: bool = False
     spo2_lowest: int | None = None
-    pain_warning_flag: bool = False
 
     def to_state_input(self) -> DataStateInput:
         return DataStateInput(
