@@ -1,0 +1,67 @@
+"""宿主桥接层 (sse_bridge) 集成测试：验证 P0 隔离、男性纯客观、个人策略叠加与双轨风控。"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from app.db import models as db_models
+from app.services.sse_bridge import PersonalPolicyOverlay, evaluate_host_arbitration
+from sse.schemas import EnvironmentInput, PrimaryGoal, Sex, SportModality
+
+
+def test_bridge_fixes_male_objective_and_never_exposes_p0() -> None:
+    d = dt.date(2026, 12, 10)
+    res = evaluate_host_arbitration(
+        as_of_date=d,
+        hrv_rmssd_ms=55.0,
+        ln_rmssd_baseline_mean=4.0,
+        ln_rmssd_baseline_std=0.2,
+        rhr_bpm=52.0,
+        rhr_baseline_mean=51.0,
+        rhr_baseline_std=2.5,
+        sleep_hours=7.5,
+        sleep_score=85.0,
+        body_battery_morning=82.0,
+        aerobic_acwr=1.05,
+        strength_acwr=1.10,
+        primary_goal=PrimaryGoal.BODY_COMP_HEALTH,
+    )
+    assert res.arbitration.highest_priority != "P0"
+    assert res.arbitration.highest_priority in ("P1", "P2", "P3", "P4")
+    assert res.readiness.data_tier.value in ("T1", "T2")
+
+
+def test_bridge_personal_policy_overlay_and_no_subjective_tables() -> None:
+    # 宿主数据库不存在主观打卡表或女性/经期字段
+    table_names = set(db_models.SQLModel.metadata.tables.keys())
+    assert "subjective_checkin" not in table_names
+    for tbl in db_models.SQLModel.metadata.tables.values():
+        cols = set(tbl.columns.keys())
+        assert "menstrual_phase" not in cols
+        assert "acute_pain_score_0_10" not in cols
+
+    d = dt.date(2026, 12, 11)
+    pol = PersonalPolicyOverlay.from_json(
+        '{"night_shift_day0_max_min": 45, "strength_cutoff_time": "19:30", '
+        '"home_no_cardio_machines": true, "outdoor_min_temp_c": 5.0}'
+    )
+    res = evaluate_host_arbitration(
+        as_of_date=d,
+        sleep_hours=7.0,
+        sleep_score=80.0,
+        body_battery_morning=75.0,
+        aerobic_acwr=1.60,
+        strength_acwr=1.05,
+        env_input=EnvironmentInput(ambient_temp_c=3.0),
+        is_night_shift_today=True,
+        planned_time_hhmm="20:00",
+        planned_modality=SportModality.RUNNING,
+        policy=pol,
+    )
+    assert res.arbitration.highest_priority == "P2"
+    assert res.force_indoor is True
+    assert res.strength_forbidden is True
+    assert res.max_duration_min == 45
+    assert any("5.0°C" in n for n in res.policy_notes)
+    assert any("19:30" in n for n in res.policy_notes)
+    assert Sex.MALE.value == "male"

@@ -28,7 +28,7 @@ __all__ = [
     "rules_for_priority",
 ]
 
-RISK_RULE_VERSION = "1.3.0"  # 改动风控阈值/规则必须递增
+RISK_RULE_VERSION = "2.0.0"  # 改动风控阈值/规则必须递增
 RULE_VERSION = RISK_RULE_VERSION
 
 ACWR_HIGH, ACWR_ELEVATED, ACWR_PROGRESS_LOW, ACWR_PROGRESS_HIGH = 1.5, 1.3, 0.8, 1.1

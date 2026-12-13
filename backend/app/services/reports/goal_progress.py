@@ -32,7 +32,9 @@ GOAL_SPEC: dict[str, dict[str, Any]] = {
     },
     "maxStrength": {
         "label": "最大力量", "unit": "kg", "direction": "up",
-        "hint": "实测复合动作 e1RM（r_eff <= 10）；无满足条件组次时取实测力量 IWVL",
+        "hint": (
+            "实测复合动作 e1RM（r_eff <= 10）；无满足条件组次时取实测力量总吨位 Volume Load (kg)"
+        ),
     },
 }
 _FLEX_TOKENS = ("yoga", "mobility", "flexibility", "stretch", "pilates")
@@ -110,15 +112,15 @@ def _measure_window(
         if (sets_sum := sum(_effective_sets_total(r) for r in loads)) > 0:
             return _measured(round(sets_sum, 1), "sets", "up", "effective_hard_sets")
     elif key == "maxStrength":
-        if preferred_metric != "strength_iwvl" and e1rms:
+        if preferred_metric != "strength_volume_load" and e1rms:
             return _measured(round(max(float(e.e1rm_kg) for e in e1rms), 2), "kg", "up", "e1rm_kg")
-        iwvls = [
-            float(v)
+        vols = [
+            float(r.strength_volume_load_kg)
             for r in loads
-            if (v := getattr(r, "iwvl_load", None)) is not None and v > 0
+            if r.strength_volume_load_kg is not None and r.strength_volume_load_kg > 0
         ]
-        if iwvls:
-            return _measured(round(sum(iwvls), 1), "IWVL", "up", "strength_iwvl")
+        if vols:
+            return _measured(round(sum(vols), 1), "kg", "up", "strength_volume_load")
     return _INSUFFICIENT
 
 

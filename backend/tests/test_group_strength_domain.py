@@ -254,7 +254,7 @@ def test_strength_assessment_equipment_and_e1rm_load() -> None:
     assert _tot("SQUAT/WEIGHTED_SQUAT", 4.0) == 49.5 and _tot("SQUAT/GOBLET_SQUAT", 8.0) == 53.5
     assert exercises.effective_e1rm_load(
         {"mode": "machine", "e1rm_weight_multiplier": 2.0}, 4.0, 65.0) == (8.0, False, 0.0)
-    sq_v, sq_d = exercises.compute_iwvl(
+    sq_v, sq_d = exercises.compute_volume_load(
         [{"category": "SQUAT", "subCategory": "SQUAT", "volume": 0, "reps": 48, "sets": 4}], 70.0)
     assert sq_v > 0 and sq_d["counted_sets"] == 4
     assert exercises.entry("PUSH_UP/INCLINE_PUSH_UP")["tier"] == "counted"
@@ -263,7 +263,7 @@ def test_strength_assessment_equipment_and_e1rm_load() -> None:
     assert exercises.entry("TRICEPS_EXTENSION/RECLINING_TRICEPS_PRESS")["mode"] == "machine"
     assert exercises.entry("CARDIO/CARDIO_CORE_CRAWL")["tier"] == "excluded"
     assert exercises.entry("SQUAT/OVERHEAD_SQUAT")["tier"] == "excluded"
-    iv, idet = exercises.compute_iwvl([{
+    iv, idet = exercises.compute_volume_load([{
             "category": "BENCH_PRESS", "subCategory": "DUMBBELL_FLOOR_PRESS", "volume": 80000.0,
             "reps": 10, "sets": 1}], 65.0)
     assert iv > 0 and idet["tonnage"] == 80.0
@@ -451,11 +451,13 @@ def test_baseline_engine_windows_policies_and_thresholds() -> None:
     br = from_dailies(dailies, "resting_heart_rate", D)
     assert br and br.mature
     assert set(compute_all(dailies, D)) == {
-        "hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec"}
+        "hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec",
+        "ln_rmssd", "ln_rmssd_rr_ratio"}
     with pytest.raises(ValueError):
         window_values([], "unknown_metric", D)
     assert set(METRIC_POLICIES) == {
-        "hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec"}
+        "hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec",
+        "ln_rmssd", "ln_rmssd_rr_ratio"}
     for m in METRIC_POLICIES:
         assert policy_for(m).window_days == 28 and policy_for(m).full_history is False
     assert window_values([StandardDaily(date=D - dt.timedelta(days=200), resting_heart_rate=40),

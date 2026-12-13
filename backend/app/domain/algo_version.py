@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-# 负荷 2.0.0（有氧逐秒 TRIMP -> HRSS + 力量 IWVL v3），ACWR 2.0.0（42d/7d EWMA 单轨）
-LOAD_VERSION = "2.0.0"
-ACWR_VERSION = "2.0.0"
+# 负荷 3.0.0（双轨：有氧 TRIMP/HRSS/rTSS + 力量 Volume Load/8模式），ACWR 3.0.0（7:28 + 42:7）
+LOAD_VERSION = "3.0.0"
+ACWR_VERSION = "3.0.0"
 QUALITY_VERSION = "1.0.0"
 AGGREGATION_VERSION = "1.0.0"
 

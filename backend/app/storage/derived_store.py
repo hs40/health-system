@@ -26,6 +26,9 @@ def upsert_baseline(session: Session, b: Baseline) -> None:
             "p10": b.p10,
             "p90": b.p90,
             "mature": b.mature,
+            "swc_02": b.swc_02,
+            "swc_05": b.swc_05,
+            "cv_pct": b.cv_pct,
             "computed_at": b.computed_at,
         },
     )
@@ -55,13 +58,22 @@ def latest_baseline(session: Session, metric: str) -> Baseline | None:
             p10=row.p10,
             p90=row.p90,
             mature=row.mature,
+            swc_02=row.swc_02,
+            swc_05=row.swc_05,
+            cv_pct=row.cv_pct,
             computed_at=row.computed_at,
         ),
     )
 
 
 def all_latest_baselines(session: Session) -> dict[str, Baseline]:
-    metrics = ("hrv_last_night_avg", "resting_heart_rate", "sleep_duration_sec")
+    metrics = (
+        "hrv_last_night_avg",
+        "resting_heart_rate",
+        "sleep_duration_sec",
+        "ln_rmssd",
+        "ln_rmssd_rr_ratio",
+    )
     return {m: b for m in metrics if (b := latest_baseline(session, m)) is not None}
 
 
@@ -80,6 +92,23 @@ def upsert_load(session: Session, load: TrainingLoad) -> None:
             "method": load.method,
             "load_model_version": load.load_model_version,
             "hrss_load": load.hrss_load,
+            "aerobic_trimp": load.aerobic_trimp,
+            "aerobic_hrss": load.aerobic_hrss,
+            "aerobic_rtss": load.aerobic_rtss,
+            "strength_volume_load_kg": load.strength_volume_load_kg,
+            "strength_effective_sets": load.strength_effective_sets,
+            "strength_pattern_sets_json": (
+                json.dumps(load.strength_pattern_sets, ensure_ascii=False, sort_keys=True)
+                if load.strength_pattern_sets
+                else None
+            ),
+            "combined_calibrated_load": load.combined_calibrated_load,
+            "activity_temp_c": load.activity_temp_c,
+            "activity_humidity_pct": load.activity_humidity_pct,
+            "activity_wind_mps": load.activity_wind_mps,
+            "activity_altitude_m": load.activity_altitude_m,
+            "activity_wbgt_c": load.activity_wbgt_c,
+            "activity_temp_source": load.activity_temp_source,
             "effective_hard_sets_json": (
                 json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
                 if load.effective_hard_sets
@@ -105,6 +134,15 @@ def upsert_acwr(session: Session, snap: AcwrSnapshot) -> None:
             "weekly_strain": snap.weekly_strain,
             "acwr_uncertain": snap.acwr_uncertain,
             "acwr_version": ACWR_VERSION,
+            "aerobic_acwr_28d": snap.aerobic_acwr_28d,
+            "aerobic_acwr_zone": snap.aerobic_acwr_zone,
+            "aerobic_monotony_7d": snap.aerobic_monotony_7d,
+            "aerobic_cv_pct": snap.aerobic_cv_pct,
+            "strength_acwr_28d": snap.strength_acwr_28d,
+            "strength_acwr_zone": snap.strength_acwr_zone,
+            "strength_volume_7d_kg": snap.strength_volume_7d_kg,
+            "strength_volume_28d_ewma": snap.strength_volume_28d_ewma,
+            "combined_acwr_28d": snap.combined_acwr_28d,
         },
     )
 
@@ -124,6 +162,15 @@ def load_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
         weekly_strain=row.weekly_strain,
         acwr_uncertain=row.acwr_uncertain,
         sufficient=not row.acwr_uncertain,
+        aerobic_acwr_28d=row.aerobic_acwr_28d,
+        aerobic_acwr_zone=row.aerobic_acwr_zone,
+        aerobic_monotony_7d=row.aerobic_monotony_7d,
+        aerobic_cv_pct=row.aerobic_cv_pct,
+        strength_acwr_28d=row.strength_acwr_28d,
+        strength_acwr_zone=row.strength_acwr_zone,
+        strength_volume_7d_kg=row.strength_volume_7d_kg,
+        strength_volume_28d_ewma=row.strength_volume_28d_ewma,
+        combined_acwr_28d=row.combined_acwr_28d,
     )
 
 
@@ -152,8 +199,19 @@ def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingL
             unverified_sports=(r.by_sport or {}).get("unverified_sports", {}),
             load_model_version=r.load_model_version,
             hrss_load=r.hrss_load,
-            iwvl_load=None,
-            estimated_srpe=None,
+            aerobic_trimp=r.aerobic_trimp,
+            aerobic_hrss=r.aerobic_hrss,
+            aerobic_rtss=r.aerobic_rtss,
+            strength_volume_load_kg=r.strength_volume_load_kg,
+            strength_effective_sets=r.strength_effective_sets,
+            strength_pattern_sets=_parse_hard_sets(r.strength_pattern_sets_json),
+            combined_calibrated_load=r.combined_calibrated_load,
+            activity_temp_c=r.activity_temp_c,
+            activity_humidity_pct=r.activity_humidity_pct,
+            activity_wind_mps=r.activity_wind_mps,
+            activity_altitude_m=r.activity_altitude_m,
+            activity_wbgt_c=r.activity_wbgt_c,
+            activity_temp_source=r.activity_temp_source,
             effective_hard_sets=_parse_hard_sets(r.effective_hard_sets_json),
             aerobic_efficiency=r.aerobic_efficiency,
             decoupling_pct=r.decoupling_pct,

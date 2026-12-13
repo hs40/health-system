@@ -85,6 +85,9 @@ class Baseline(BaseModel):
     p10: float
     p90: float
     mature: bool
+    swc_02: float | None = None
+    swc_05: float | None = None
+    cv_pct: float | None = None
     computed_at: datetime
     threshold_low: float | None = None
     threshold_high: float | None = None
@@ -99,8 +102,19 @@ class TrainingLoad(BaseModel):
     unverified_sports: dict[str, str] = Field(default_factory=dict)
     load_model_version: str | None = None
     hrss_load: float | None = None
-    iwvl_load: float | None = None
-    estimated_srpe: float | None = None
+    aerobic_trimp: float | None = None
+    aerobic_hrss: float | None = None
+    aerobic_rtss: float | None = None
+    strength_volume_load_kg: float | None = None
+    strength_effective_sets: float | None = None
+    strength_pattern_sets: dict[str, float] = Field(default_factory=dict)
+    combined_calibrated_load: float | None = None
+    activity_temp_c: float | None = None
+    activity_humidity_pct: float | None = None
+    activity_wind_mps: float | None = None
+    activity_altitude_m: float | None = None
+    activity_wbgt_c: float | None = None
+    activity_temp_source: str | None = None
     effective_hard_sets: dict[str, float] = Field(default_factory=dict)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -117,6 +131,15 @@ class AcwrSnapshot(BaseModel):
     acwr_uncertain: bool = False
     sufficient: bool = True
     note: str = ""
+    aerobic_acwr_28d: float | None = None
+    aerobic_acwr_zone: str | None = None
+    aerobic_monotony_7d: float | None = None
+    aerobic_cv_pct: float | None = None
+    strength_acwr_28d: float | None = None
+    strength_acwr_zone: str | None = None
+    strength_volume_7d_kg: float | None = None
+    strength_volume_28d_ewma: float | None = None
+    combined_acwr_28d: float | None = None
 
     @property
     def acute(self) -> float:

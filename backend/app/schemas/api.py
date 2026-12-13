@@ -226,7 +226,25 @@ class LoadSeriesDay(BaseModel):
     weekly_strain: float | None = None
     acwr_uncertain: bool = False
     hrss_load: float | None = None
-    iwvl_load: float | None = None
+    aerobic_trimp: float | None = None
+    aerobic_hrss: float | None = None
+    aerobic_rtss: float | None = None
+    strength_volume_load_kg: float | None = None
+    strength_effective_sets: float | None = None
+    strength_pattern_sets: dict[str, float] = Field(default_factory=dict)
+    combined_calibrated_load: float | None = None
+    aerobic_acwr_28d: float | None = None
+    aerobic_acwr_zone: str | None = None
+    aerobic_cv_pct: float | None = None
+    strength_acwr_28d: float | None = None
+    strength_acwr_zone: str | None = None
+    strength_volume_7d_kg: float | None = None
+    strength_volume_28d_ewma: float | None = None
+    combined_acwr_28d: float | None = None
+    activity_temp_c: float | None = None
+    activity_altitude_m: float | None = None
+    activity_wbgt_c: float | None = None
+    activity_temp_source: str | None = None
     aerobic_efficiency: float | None = None
     not_computable: list[NotComputableItem] = Field(default_factory=list)
     unverified_sports: dict[str, str] = Field(default_factory=dict)
@@ -238,6 +256,8 @@ class LoadSeriesResponse(BaseModel):
     days: list[LoadSeriesDay] = Field(default_factory=list)
     hr_params: HrParamsView
     reference_loads: dict[str, float] = Field(default_factory=dict)
+    vl_to_hrss_k: float | None = None
+    vl_ref_kg: float | None = None
     algo_versions: dict[str, str] = Field(default_factory=dict)
 
 

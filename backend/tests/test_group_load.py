@@ -1,4 +1,4 @@
-"""负荷模型、分段 TRIMP、HRSS/IWVL、EWMA ACWR 与 load-series 回归测试。"""
+"""负荷模型、分段 TRIMP、HRSS / Volume Load 双轨、7:28 EWMA ACWR 与 load-series 回归测试。"""
 
 from __future__ import annotations
 
@@ -169,8 +169,12 @@ def test_standardize_aggregation_tiers_and_verification() -> None:
     assert d2.by_sport["running"] == pytest.approx(d2.total, rel=1e-6)
     multi = load_mod.compute_day(
         [_run("1", 40, 150), _sact("2", [_ex("SQUAT")])], D, body_weight_kg=70.0)
-    assert set(multi.by_sport) == {"running", "strength_training"}
+    assert multi.by_sport["running"] > 0 and (multi.strength_volume_load_kg or 0) > 0
     assert multi.total == pytest.approx(sum(multi.by_sport.values()), rel=1e-6)
+    multi_cal = load_mod.compute_day(
+        [_run("1", 40, 150), _sact("2", [_ex("SQUAT")])], D,
+        body_weight_kg=70.0, vl_to_hrss_k=0.005)
+    assert set(multi_cal.by_sport) == {"running", "strength_training"}
     ign_acts = [_act("w", "walking", 3600, 100), _act("m", "meditation", 1800, 70)]
     ign = load_mod.compute_day(ign_acts, D, body_weight_kg=70.0)
     assert ign.total == 0.0 and len(ign.not_computable) == 2
@@ -195,7 +199,8 @@ def test_standardize_aggregation_tiers_and_verification() -> None:
 
 @pytest.mark.parametrize(("ratio", "zone"),
     [(0.79, "undertraining"), (0.80, "sweet_spot"), (1.30, "sweet_spot"),
-        (1.31, "elevated"), (1.50, "elevated"), (1.51, "danger"), (None, "not_available")])
+        (1.31, "caution"), (1.49, "caution"), (1.50, "yellow_flag"),
+        (1.99, "yellow_flag"), (2.00, "red_flag"), (None, "not_available")])
 def test_acwr_zone_boundaries(ratio: float | None, zone: str) -> None:
     v = 1.0 if ratio is not None else 0.0
     assert AcwrState(D, v, v, ratio).zone == zone
@@ -221,20 +226,22 @@ def test_ewma_acwr_and_ctl_floor() -> None:
     day1 = acwr_mod.acwr_series({st: 20.0, nxt: 40.0}, st, nxt)[nxt]
     assert day1.chronic_ewma == pytest.approx((2 / 43) * 40 + (41 / 43) * 20, abs=1e-6)
     assert day1.acute_ewma == pytest.approx(0.25 * 40 + 0.75 * 20, abs=1e-6)
+    assert day1.chronic_28d_ewma == pytest.approx((2 / 29) * 40 + (27 / 29) * 20, abs=1e-6)
     low = acwr_mod.acwr_series({st: 4.0}, st, st)[st]
     assert low.ratio == 4.0 / acwr_mod.CTL_FLOOR and low.acwr_uncertain is True
 
 
-def test_v2_v4_load_spec_hrss_iwvl_foster_and_legacy_cleanup() -> None:
+def test_v3_load_spec_dual_track_hrss_vl_foster_and_legacy_cleanup() -> None:
     assert not (APP_DIR / "adapters" / "tredict.py").exists()
     assert not (APP_DIR / "storage" / "tredict_store.py").exists()
     m_txt = (APP_DIR / "db" / "models.py").read_text(encoding="utf-8")
     assert all(t not in m_txt for t in ("TredictActivityRow", "TredictGeneratedRow", "ctl_28d"))
     a_txt = (APP_DIR / "domain" / "load" / "acwr.py").read_text(encoding="utf-8")
-    assert "CHRONIC_DAYS = 28" not in a_txt and acwr_mod.CHRONIC_CTL_DAYS == 42
+    assert "CHRONIC_ACWR_DAYS = 28" in a_txt and acwr_mod.CHRONIC_CTL_DAYS == 42
     s_txt = (APP_DIR / "domain" / "load" / "standardize.py").read_text(encoding="utf-8")
-    assert "60_000.0" not in s_txt and "130.0" not in s_txt
-    assert std_mod.DEFAULT_REFERENCE == 100.0 and load_mod.METHOD_MIXED == "mixed_hrss_iwvl_v3"
+    assert "60_000.0" not in s_txt and "22556.8" not in s_txt
+    assert std_mod.DEFAULT_REFERENCE == 100.0
+    assert load_mod.METHOD_DUAL_TRACK == "dual_track_hrss_vl_v3"
     r_lt = run_mod.compute(_act("lt", "running", 3600, 162), max_hr=180, rest_hr=52, lthr_bpm=162)
     assert r_lt.value == 100.0
     for lthr_arg, hr_val in [(162, 162), (None, hr_mod.cold_start_lthr(180, 52))]:
@@ -258,22 +265,24 @@ def test_v2_v4_load_spec_hrss_iwvl_foster_and_legacy_cleanup() -> None:
     e_row = {"ROW/DUMBBELL_ROW": 118.0}
     h_row = [_ex("ROW", "DUMBBELL_ROW", 5, 25, 2_500_000, maxWeight=100_000, rir=0)]
     l_row = [_ex("ROW", "DUMBBELL_ROW", 5, 50, 2_500_000, maxWeight=50_000, rir=5)]
-    ih, _ = exercises.compute_iwvl(h_row, 70.0, e1rm_map=e_row)
-    il, _ = exercises.compute_iwvl(l_row, 70.0, e1rm_map=e_row)
-    sh = std_mod.standardize(RawLoad("h", "strength_training", ih, "iwvl", "f")).score
-    sl = std_mod.standardize(RawLoad("l", "strength_training", il, "iwvl", "f")).score
-    assert sh > 2.0 * sl
-    rpe_e, t_eq, srpe_e = std_mod.estimate_strength_srpe(0.75, 24, 50.0)
-    assert 6.5 <= rpe_e <= 7.5 and t_eq == 40.0 and abs(srpe_e - t_eq * rpe_e) <= 0.1
+    vh, dh = exercises.compute_volume_load(h_row, 70.0, e1rm_map=e_row)
+    vl, _ = exercises.compute_volume_load(l_row, 70.0, e1rm_map=e_row)
+    assert vh == pytest.approx(2500.0) and vl == pytest.approx(2500.0)
+    assert dh["pattern_sets"].get("horizontal_pull") == 5.0
+    # 未标定时保留独立吨位轨（score=0），标定后按 vl_to_hrss_k 映射
+    s_uncal = std_mod.standardize(RawLoad("h", "strength_training", vh, "kg", "f"))
+    assert s_uncal.computed is True and s_uncal.score == 0.0
+    s_cal = std_mod.standardize(
+        RawLoad("h", "strength_training", vh, "kg", "f"), vl_to_hrss_k=0.01
+    )
+    assert s_cal.score == pytest.approx(25.0)
     e_bp = {"BENCH_PRESS/DUMBBELL_FLOOR_PRESS": 35.3}
     hs = [_ex("BENCH_PRESS", "DUMBBELL_FLOOR_PRESS", 3, 10, 300_000, 120_000, rir=1.0)]
-    ls = [_ex("BENCH_PRESS", "DUMBBELL_FLOOR_PRESS", 3, 20, 300_000, 120_000, rir=4.0)]
-    h2, dh2 = exercises.compute_iwvl(hs, 70.0, e1rm_map=e_bp)
-    l2, dl2 = exercises.compute_iwvl(ls, 70.0, e1rm_map=e_bp)
-    assert dh2["tonnage"] == dl2["tonnage"] == 300.0 and h2 > l2 and dh2["effective_hard_sets"]
+    h2, dh2 = exercises.compute_volume_load(hs, 70.0, e1rm_map=e_bp)
+    assert dh2["tonnage"] == 300.0 and h2 == 300.0 and dh2["effective_hard_sets"]
     d_str = load_mod.compute_day(
         [_sact("sh", hs)], dt.date(2026, 12, 6), body_weight_kg=70.0, e1rm_map=e_bp)
-    assert d_str.total > 0
+    assert (d_str.strength_volume_load_kg or 0.0) == 300.0
     wavy, _ = acwr_mod.foster_monotony_strain([60, 45, 0, 70, 0, 45, 55])
     flat, strain = acwr_mod.foster_monotony_strain([40.0] * 7)
     assert wavy <= 1.55 and flat >= 2.0 and strain >= 560.0
@@ -331,7 +340,7 @@ def test_load_series_and_daily_report_wiring(db_session: Session, test_settings,
     hr = out["hr_params"]
     assert (hr["max_hr"], hr["rest_hr"], hr["method"], len(hr["zones"])) == (180, 52, "karvonen", 5)
     assert out["reference_loads"]["(default)"] == 100.0
-    assert out["reference_loads"]["strength_training"] == 22556.8
+    assert "strength_training" not in out["reference_loads"]
     with mem_session() as s:
         emp = _series(s, start=D, end=D + dt.timedelta(days=1))
         assert all(d["acwr"] is None and d["acwr_state"] == "not_available" for d in emp["days"])
@@ -396,7 +405,7 @@ def test_load_series_and_daily_report_wiring(db_session: Session, test_settings,
         for i in range(31):
             rep = report_service.generate_daily(s, start + dt.timedelta(days=i), test_settings)
         # 恒定负荷下 42d EWMA 冷启动期慢性未完全收敛，ratio 落在甜蜜点附近
-        assert rep and rep.load and rep.load.method == "mixed_hrss_iwvl_v3"
+        assert rep and rep.load and rep.load.method == "dual_track_hrss_vl_v3"
         assert rep.load.combined > 0
         assert rep.acwr and rep.acwr.ratio and 0.9 <= rep.acwr.ratio <= 1.3
     with mem_session() as s:

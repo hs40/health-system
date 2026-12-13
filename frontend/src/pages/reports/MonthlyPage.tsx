@@ -188,7 +188,7 @@ export default function MonthlyPage() {
             </Appendix>
             <Appendix title="数据限制">
               <p>· 睡眠无分期；月内缺数据的天不参与均值，也不按 0 填充。</p>
-              <p>· 最大力量优先取复合动作修正 e1RM（r_eff ≤ 10），无满足条件组次时回退力量 IWVL。</p>
+              <p>· 最大力量优先取复合动作修正 e1RM（r_eff ≤ 10），无满足条件组次时回退力量总吨位 Volume Load (kg)。</p>
               <p>· 体重与静息心率为实测，部分维度在无实测值时标注数据不足或以训练侧指标代理。</p>
             </Appendix>
           </div>

@@ -1,11 +1,10 @@
-"""个人基线引擎（纯计算、无 IO）：统一 28 天滚动窗口 ``(as_of - 28, as_of]``，无前视偏差。"""
+"""个人基线引擎（纯计算、无 IO）：统一 28 天滚动窗口 ``(as_of - 28, as_of]``，委托 sse.baseline。"""
 
 from __future__ import annotations
 
 import datetime as dt
+import math
 from dataclasses import dataclass
-
-import numpy as np
 
 from app.domain.rule_registry import (
     BASELINE_MIN_SAMPLES,
@@ -13,8 +12,9 @@ from app.domain.rule_registry import (
     BASELINE_WINDOW_DAYS,
 )
 from app.schemas.domain import Baseline, StandardDaily
+from sse import baseline as sse_baseline
 
-BASELINE_VERSION = 2
+BASELINE_VERSION = 3
 DEFAULT_WINDOW_DAYS = BASELINE_WINDOW_DAYS
 FULL_HISTORY_WINDOW_DAYS = 0  # 历史兼容哨兵：0 表示截至 as_of 的全部历史
 MIN_SAMPLES = BASELINE_MIN_SAMPLES
@@ -23,6 +23,8 @@ SUPPORTED_METRICS: dict[str, str] = {
     "hrv_last_night_avg": "hrv_last_night_avg",
     "resting_heart_rate": "resting_heart_rate",
     "sleep_duration_sec": "sleep_duration_sec",
+    "ln_rmssd": "ln_rmssd",
+    "ln_rmssd_rr_ratio": "ln_rmssd_rr_ratio",
 }
 
 
@@ -40,6 +42,8 @@ _THRESHOLD_KINDS: dict[str, str] = {
     "hrv_last_night_avg": "meanMinusSigma",
     "resting_heart_rate": "meanPlusSigma",
     "sleep_duration_sec": "meanMinusSigma",
+    "ln_rmssd": "meanMinusSigma",
+    "ln_rmssd_rr_ratio": "meanMinusSigma",
 }
 METRIC_POLICIES: dict[str, MetricPolicy] = {
     metric: MetricPolicy(window_days=DEFAULT_WINDOW_DAYS, threshold=kind)
@@ -61,23 +65,42 @@ def compute(
     version: int = BASELINE_VERSION,
     now: dt.datetime | None = None,
 ) -> Baseline | None:
-    """由一组数值计算基线；无有效样本返回 ``None``。"""
+    """由一组数值计算基线（含 SWC 0.2/0.5 与 CV%）；无有效样本返回 ``None``。"""
     clean = [float(v) for v in values if v is not None]
     if not clean:
         return None
     wd = policy_for(metric).window_days if window_days is None else window_days
-    arr = np.asarray(clean, dtype=float)
+    st = sse_baseline.compute_rolling_baseline(metric, clean, min_samples=MIN_SAMPLES)
+    if st is None:
+        return None
     return Baseline(
         metric=metric,
         version=version,
         window_days=wd,
-        mean=float(np.mean(arr)),
-        std=float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0,
-        p10=float(np.percentile(arr, 10)),
-        p90=float(np.percentile(arr, 90)),
-        mature=arr.size >= MIN_SAMPLES,
+        mean=st.mean,
+        std=st.std,
+        p10=st.p10,
+        p90=st.p90,
+        mature=st.mature,
+        swc_02=st.swc_02,
+        swc_05=st.swc_05,
+        cv_pct=st.cv_pct,
         computed_at=now or dt.datetime.now(),
     )
+
+
+def _extract_metric_value(d: StandardDaily, metric: str) -> float | None:
+    if metric == "ln_rmssd":
+        return (
+            math.log(float(d.hrv_last_night_avg))
+            if d.hrv_last_night_avg is not None and d.hrv_last_night_avg > 0
+            else None
+        )
+    if metric == "ln_rmssd_rr_ratio":
+        return sse_baseline.compute_ln_rmssd_rr_ratio(d.hrv_last_night_avg, d.resting_heart_rate)
+    attr = SUPPORTED_METRICS[metric]
+    v = getattr(d, attr)
+    return float(v) if v is not None else None
 
 
 def window_values(
@@ -87,8 +110,7 @@ def window_values(
     window_days: int | None = None,
 ) -> list[float]:
     """取窗口内有效值（升序，严格无前视：``start < d.date <= as_of``）。"""
-    attr = SUPPORTED_METRICS.get(metric)
-    if attr is None:
+    if metric not in SUPPORTED_METRICS:
         raise ValueError(f"不支持的基线指标：{metric}")
     wd = policy_for(metric).window_days if window_days is None else window_days
     start = None if wd == FULL_HISTORY_WINDOW_DAYS else as_of - dt.timedelta(days=wd)
@@ -98,8 +120,8 @@ def window_values(
             break
         if start is not None and not (start < d.date):
             continue
-        if (v := getattr(d, attr)) is not None:
-            out.append(float(v))
+        if (val := _extract_metric_value(d, metric)) is not None:
+            out.append(val)
     return out
 
 

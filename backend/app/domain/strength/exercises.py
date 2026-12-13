@@ -1,10 +1,9 @@
-"""力量训练动作清单与强度加权容量负荷（IWVL v3 + 17 肌群有效硬组数）。
+"""力量训练动作清单与 Volume Load（总吨位、17 肌群有效硬组数与 Contreras 8 模式计数）。
 
 - 清单定义 ``tier`` (counted/excluded/pending)、``mode`` (machine/bodyweight/isometric/none)
   及逐动作 ``bw_factor`` / ``iso_factor`` / e1RM 负重换算参数；未登记动作默认 ``pending``。
 - 单位：Garmin ``maxWeight`` (g) 与 ``volume`` (g·reps) 均 ÷1000 转为 kg；
-  等长动作按 3 秒 ≈ 1 次机械功当量换算。
-- 公式：``IWVL = Σ (tonnage × (0.50 + 1.25 × RI²) × ω_RIR)``。
+  等长动作按 3 秒 ≈ 1 次机械功当量换算；单侧动作保留双倍换算。
 """
 
 from __future__ import annotations
@@ -15,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from app.domain.strength import muscles as muscle_mod
+from sse.load.strength import compute_volume_load as sse_compute_volume_load
+from sse.schemas import StrengthSetInput
 
 DATA_DIR = Path(__file__).parent
 EXERCISES_PATH = DATA_DIR / "exercises.json"
@@ -26,7 +27,7 @@ MODE_MACHINE, MODE_BODYWEIGHT, MODE_ISOMETRIC, MODE_NONE = (
 DEFAULT_TIER, DEFAULT_MODE = TIER_PENDING, MODE_NONE
 
 ISOMETRIC_SEC_PER_REP = 3.0
-FORMULA, UNIT = "strength_iwvl_v3", "iwvl"
+FORMULA, UNIT = "strength_volume_load_v3", "kg"
 LEGACY_FORMULA, LEGACY_UNIT = "strength_volume_v2", "kg_reps"
 
 _NSCA_REPS_PCT_1RM: tuple[tuple[int, float], ...] = (
@@ -41,6 +42,32 @@ _CLASSIFY_FIELDS = (
     "tier", "mode", "bw_factor", "iso_factor",
     "e1rm_weight_multiplier", "e1rm_include_bw", "e1rm_bw_factor",
 )
+_CATEGORY_TO_PATTERN_8: dict[str, str] = {
+    "BENCH_PRESS": "horizontal_push",
+    "PUSH_UP": "horizontal_push",
+    "FLY": "horizontal_push",
+    "DIP": "horizontal_push",
+    "ROW": "horizontal_pull",
+    "SHOULDER_PRESS": "vertical_push",
+    "LATERAL_RAISE": "vertical_push",
+    "PULL_UP": "vertical_pull",
+    "LAT_PULLDOWN": "vertical_pull",
+    "SUSPENSION": "horizontal_pull",
+    "SQUAT": "knee_dominant",
+    "LUNGE": "knee_dominant",
+    "LEG_PRESS": "knee_dominant",
+    "DEADLIFT": "hip_dominant",
+    "HIP_RAISE": "hip_dominant",
+    "GOOD_MORNING": "hip_dominant",
+    "LEG_CURL": "hip_dominant",
+    "PLANK": "core_linear",
+    "CRUNCH": "core_linear",
+    "SIT_UP": "core_linear",
+    "CORE": "core_linear",
+    "CARRY": "core_lateral_rotary",
+    "CHOP": "core_lateral_rotary",
+    "ROTATION": "core_lateral_rotary",
+}
 
 
 def _infer_ri_from_reps(reps_per_set: float) -> float:
@@ -49,20 +76,17 @@ def _infer_ri_from_reps(reps_per_set: float) -> float:
     return next((pct for r_max, pct in _NSCA_REPS_PCT_1RM if reps_per_set <= r_max), 0.50)
 
 
-def _omega_rir(rir: float | None) -> float:
-    if rir is None:
-        return 1.00
-    r = float(rir)
-    if r <= 0.0:
-        return 1.20
-    if r <= 1.0:
-        return 1.10
-    return 1.00 if r <= 3.0 else 0.80
-
-
 def _key_of(category: str | None, sub_category: str | None) -> str:
     cat, sub = str(category or "").strip(), str(sub_category or "").strip()
     return f"{cat}/{sub}" if sub else f"{cat}/"
+
+
+def _pattern_8_for(category: str | None, sub_category: str | None) -> str | None:
+    cat = str(category or "").strip().upper()
+    sub = str(sub_category or "").strip().upper()
+    if "SIDE" in sub or "RUSSIAN_TWIST" in sub or "WOODCHOP" in sub or "ROTATION" in sub:
+        return "core_lateral_rotary"
+    return _CATEGORY_TO_PATTERN_8.get(cat)
 
 
 def is_compound_key(key: str, item: dict[str, Any] | None = None) -> bool:
@@ -167,19 +191,20 @@ def unknown_keys(sets: list[dict]) -> list[dict]:
     return sorted(agg.values(), key=lambda x: -x["sets"])
 
 
-def compute_iwvl(
+def compute_volume_load(
     sets: list[dict],
     body_weight_kg: float | None,
     *,
     e1rm_map: dict[str, float] | None = None,
 ) -> tuple[float, dict[str, Any]]:
-    """计算强度加权容量负荷（``strength_iwvl_v3``）与 17 肌群有效硬组数。"""
+    """计算力量训练 Volume Load（kg）、17 肌群有效硬组数与 Contreras 8 模式计数。"""
     body = float(body_weight_kg or 0.0)
-    iwvl_total = tonnage_total = ri_weighted_reps = total_eff_reps = 0.0
+    sse_inputs: list[StrengthSetInput] = []
     by_mode: dict[str, float] = {}
     excluded: dict[str, int] = {}
     not_computable: list[str] = []
     hard_sets: dict[str, float] = {}
+    ri_weighted_reps = total_eff_reps = 0.0
     counted_sets = excluded_sets = 0
 
     for item in classify(list(sets)):
@@ -195,9 +220,25 @@ def compute_iwvl(
             continue
 
         bw_f = float(item.get("bw_factor") or 0.0)
+        unilateral = float(item.get("e1rm_weight_multiplier") or 1.0) > 1.0
+        pattern_8 = _pattern_8_for(item.get("category"), item.get("subCategory"))
+
         if mode == MODE_MACHINE and volume_g > 0 and reps > 0:
             tonnage = volume_g / 1000.0
-            w_eff, eff_reps = tonnage / float(reps), float(reps)
+            w_eff = tonnage / float(reps)
+            eff_reps = float(reps)
+            reps_per_set = max(1, round(eff_reps / max(1, sets_n)))
+            s_in = StrengthSetInput(
+                exercise_id=key,
+                sets=sets_n,
+                reps=reps_per_set,
+                load_kg=w_eff,
+                unilateral=False,  # Garmin volume 已含双侧或实测总吨位
+                rir=item.get("rir"),
+                movement_pattern_8=pattern_8,
+            )
+            # 保留精确 Garmin total reps 计算
+            exact_tonnage = tonnage
         elif (mode == MODE_BODYWEIGHT or (mode == MODE_MACHINE and bw_f > 0)) and reps > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算自重负荷）")
@@ -205,53 +246,79 @@ def compute_iwvl(
             added_g = float(item.get("maxWeight") or 0.0)
             w_eff = body * bw_f + (added_g / 1000.0 if added_g > 0 else 0.0)
             eff_reps = float(reps)
-            tonnage = w_eff * eff_reps
+            reps_per_set = max(1, round(eff_reps / max(1, sets_n)))
+            s_in = StrengthSetInput(
+                exercise_id=key,
+                sets=sets_n,
+                reps=reps_per_set,
+                load_kg=added_g / 1000.0 if added_g > 0 else 0.0,
+                is_bodyweight=True,
+                bodyweight_factor=bw_f,
+                unilateral=unilateral,
+                rir=item.get("rir"),
+                movement_pattern_8=pattern_8,
+            )
+            exact_tonnage = w_eff * eff_reps * (2.0 if unilateral else 1.0)
         elif mode == MODE_ISOMETRIC and secs > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算等长负荷）")
                 continue
-            w_eff = body * float(item.get("iso_factor") or 0.0)
+            iso_f = float(item.get("iso_factor") or 0.0)
+            w_eff = body * iso_f
             eff_reps = secs / ISOMETRIC_SEC_PER_REP
-            tonnage = w_eff * eff_reps
+            reps_per_set = max(1, round(eff_reps / max(1, sets_n)))
+            s_in = StrengthSetInput(
+                exercise_id=key,
+                sets=sets_n,
+                reps=reps_per_set,
+                load_kg=0.0,
+                duration_sec=secs / max(1, sets_n),
+                is_bodyweight=True,
+                bodyweight_factor=iso_f,
+                rir=item.get("rir"),
+                movement_pattern_8=pattern_8,
+            )
+            exact_tonnage = w_eff * eff_reps
         else:
             excluded[key] = excluded.get(key, 0) + sets_n
             excluded_sets += sets_n
             continue
 
-        reps_per_set = eff_reps / max(1, sets_n)
         known_e1rm = (e1rm_map or {}).get(key)
         ri = (
             max(0.25, min(1.05, w_eff / float(known_e1rm)))
             if known_e1rm and known_e1rm > 0
-            else _infer_ri_from_reps(reps_per_set)
+            else _infer_ri_from_reps(eff_reps / max(1, sets_n))
         )
-        rir_raw = item.get("rir")
-        iwvl = (
-            tonnage
-            * (0.50 + 1.25 * (ri**2))
-            * _omega_rir(float(rir_raw) if rir_raw is not None else None)
-        )
+        s_in = s_in.model_copy(update={"ri": ri})
+        sse_inputs.append(s_in)
 
         counted_sets += sets_n
-        tonnage_total += tonnage
-        iwvl_total += iwvl
         ri_weighted_reps += ri * eff_reps
         total_eff_reps += eff_reps
-        by_mode[mode] = by_mode.get(mode, 0.0) + iwvl
+        by_mode[mode] = by_mode.get(mode, 0.0) + exact_tonnage
 
-        if sets_n > 0 and (ri >= 0.60 or reps_per_set >= 12.0):
+        if sets_n > 0 and (ri >= 0.60 or (eff_reps / max(1, sets_n)) >= 12.0):
             hit = muscle_mod.lookup(key)
             for grp, factor in ((hit.primary, 1.0), (hit.secondary, 0.5)):
                 for m in grp:
                     hard_sets[m.code] = round(hard_sets.get(m.code, 0.0) + factor * sets_n, 1)
 
+    sse_summary = sse_compute_volume_load(
+        sse_inputs,
+        body_mass_kg=body if body > 0 else None,
+        isometric_sec_per_rep=ISOMETRIC_SEC_PER_REP,
+    )
+    tonnage_total = sum(by_mode.values()) if by_mode else sse_summary.volume_load_kg
     detail: dict[str, Any] = {
         "formula": FORMULA,
         "unit": UNIT,
-        "iwvl": round(iwvl_total, 1),
+        "volume_load_kg": round(tonnage_total, 1),
         "tonnage": round(tonnage_total, 1),
         "avg_ri": round(ri_weighted_reps / total_eff_reps, 3) if total_eff_reps > 0 else None,
         "effective_hard_sets": dict(sorted(hard_sets.items())),
+        "effective_sets_total": sse_summary.effective_sets,
+        "pattern_sets": sse_summary.pattern_sets,
         "by_mode": {k: round(v, 1) for k, v in by_mode.items()},
         "counted_sets": counted_sets,
         "excluded_sets": excluded_sets,
@@ -261,4 +328,4 @@ def compute_iwvl(
     }
     if not_computable:
         detail["not_computable"] = not_computable
-    return round(iwvl_total, 1), detail
+    return round(tonnage_total, 1), detail

@@ -147,8 +147,8 @@ def compute_ewma_acwr_7_28(
             uncertain = active < min_active_days
         out[d] = EwmaAcwr728Point(
             date=d,
-            acute_ewma_7d=round(ac, 3),
-            chronic_ewma_28d=round(ch, 3),
+            acute_ewma_7d=ac,
+            chronic_ewma_28d=ch,
             ratio=ratio,
             zone=classify_acwr_zone_5(ratio),
             monotony_7d=foster.monotony,
@@ -188,8 +188,8 @@ def compute_ctl_atl_tsb_42_7(
         tsb = (prev_ctl - prev_atl) if (prev_ctl is not None and prev_atl is not None) else 0.0
         out[d] = CtlAtlTsbPoint(
             date=d,
-            ctl_42d=round(c_val, 2),
-            atl_7d=round(a_val, 2),
+            ctl_42d=c_val,
+            atl_7d=a_val,
             tsb_42d=round(tsb, 2),
         )
         prev_ctl, prev_atl = c_val, a_val

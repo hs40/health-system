@@ -922,7 +922,7 @@ def test_daily_completion_goal_progress_and_hr_params(test_settings, monkeypatch
             s,
             TrainingLoad(
                 date=d20, by_sport={"strength_training": 25.0}, combined=25.0,
-                method="mixed_hrss_iwvl_v3", iwvl_load=15000.0,
+                method="dual_track_hrss_vl_v3", strength_volume_load_kg=15000.0,
                 effective_hard_sets={"CHEST": 4.0, "LATS": 4.0}))
         s.commit()
         endur = generate_daily(
@@ -958,7 +958,7 @@ def test_benchmarks_v4_auto_derive_modality_isolation_and_api(tmp_path: Path, mo
                 sess,
                 TrainingLoad(
                     date=day, by_sport={"running": 50.0, "strength_training": 20.0}, combined=70.0,
-                    method="mixed_hrss_iwvl_v3", hrss_load=50.0, iwvl_load=12000.0,
+                    method="dual_track_hrss_vl_v3", hrss_load=50.0, strength_volume_load_kg=12000.0,
                     effective_hard_sets={"CHEST": 3.0, "QUADS": 3.0},
                     aerobic_efficiency=1.25 if i < 7 else 1.20))
         sess.add(TrainingSessionRow(
@@ -974,7 +974,7 @@ def test_benchmarks_v4_auto_derive_modality_isolation_and_api(tmp_path: Path, mo
         assert gp["cardio"]["value"] == pytest.approx(1.25, rel=1e-3)
         assert gp["fatLossMuscle"]["value"] == pytest.approx(71.0, rel=1e-3)
         assert gp["muscleEndurance"]["value"] == pytest.approx(42.0, rel=1e-3)
-        assert gp["maxStrength"]["metric"] == "strength_iwvl"
+        assert gp["maxStrength"]["metric"] == "strength_volume_load"
         assert gp["maxStrength"]["value"] == pytest.approx(84000.0, rel=1e-3)
     recs = [{
         "t": t, "heart_rate": 140 if t < 1500 else 148, "speed": 3.0, "cadence": 88,

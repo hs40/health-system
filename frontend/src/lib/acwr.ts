@@ -1,10 +1,5 @@
 /**
- * ACWR 参考区间（需求 9.3）与图表语义色。
- *
- * 视觉规则（2026-10-24）：负荷用单色阶，ACWR 用唯一强调色；
- * 四个区间只做**极淡背景分区**，最佳区 0.8–1.3 略强并带描边。
- * 标签在图内按区间**垂直居中**（此前 markArea 名称渲染在上边界，
- * 导致「最佳区」压在 1.3 线上、看起来在标注「加量慎行」）。
+ * ACWR 参考区间（SSE v3.1.0 五档风控）与图表语义色。
  */
 
 export interface AcwrZone {
@@ -26,7 +21,7 @@ export interface AcwrZone {
 export const ACWR_ZONES: AcwrZone[] = [
   {
     key: 'undertraining',
-    label: '训练不足 <0.8',
+    label: '训练不足 <0.80',
     short: '训练不足',
     from: 0,
     to: 0.8,
@@ -35,7 +30,7 @@ export const ACWR_ZONES: AcwrZone[] = [
   },
   {
     key: 'sweet_spot',
-    label: '最佳区 0.8–1.3',
+    label: '最佳区 0.80–1.30',
     short: '最佳区',
     from: 0.8,
     to: 1.3,
@@ -44,21 +39,30 @@ export const ACWR_ZONES: AcwrZone[] = [
     emphasize: true,
   },
   {
-    key: 'elevated',
-    label: '加量慎行 1.3–1.5',
-    short: '加量慎行',
+    key: 'caution',
+    label: '注意区 1.31–1.49',
+    short: '注意区',
     from: 1.3,
     to: 1.5,
-    fill: 'rgba(234,88,12,0.07)',
+    fill: 'rgba(234,179,8,0.08)',
+    fg: '#CA8A04',
+  },
+  {
+    key: 'yellow_flag',
+    label: '黄旗预警 1.50–1.99',
+    short: '黄旗预警',
+    from: 1.5,
+    to: 2.0,
+    fill: 'rgba(234,88,12,0.08)',
     fg: '#EA580C',
   },
   {
-    key: 'danger',
-    label: '高风险 >1.5',
-    short: '高风险',
-    from: 1.5,
+    key: 'red_flag',
+    label: '红旗拦截 ≥2.00',
+    short: '红旗拦截',
+    from: 2.0,
     to: 2.4,
-    fill: 'rgba(220,38,38,0.07)',
+    fill: 'rgba(220,38,38,0.09)',
     fg: '#DC2626',
   },
 ]
@@ -67,5 +71,7 @@ export function acwrZone(state?: string | null): AcwrZone | undefined {
   return ACWR_ZONES.find((z) => z.key === state)
 }
 
-/** ACWR 折线/圆点：炭黑粗线压场（多巴胺方案 B） */
+/** 有氧/综合 ACWR 折线：炭黑粗线压场 */
 export const ACWR_LINE_COLOR = '#111827'
+/** 力量轨 ACWR 折线：紫罗兰虚线 */
+export const STRENGTH_ACWR_LINE_COLOR = '#7C3AED'

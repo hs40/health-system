@@ -1,9 +1,11 @@
-"""训练负荷域类型定义：原始负荷与标准化分值严格分层。"""
+"""训练负荷域类型定义：双轨原始负荷、标准化分值、日负荷与 7:28 ACWR / 42:7 CTL-ATL-TSB。"""
 
 from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field
+
+from sse.acwr import classify_acwr_zone_5
 
 TIER_COUNTED = "counted"
 TIER_RECORD_ONLY = "record_only"
@@ -16,13 +18,13 @@ VS_UNREGISTERED = "unregistered"
 
 @dataclass(frozen=True, slots=True)
 class RawLoad:
-    """单次活动原始负荷（量纲随类型不同，不跨类型相加）。"""
+    """单次活动原始负荷（量纲随类型不同：``hrss`` 或 ``kg``）。"""
 
     activity_id: str
     sport: str
     value: float
-    unit: str            # "hrss" | "iwvl"
-    formula: str         # "running_trimp_sec_v2" | "strength_iwvl_v3"
+    unit: str            # "hrss" | "kg"
+    formula: str         # "running_trimp_sec_v3" | "strength_volume_load_v3"
     inputs: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -38,7 +40,7 @@ class RawLoad:
 
 @dataclass(frozen=True, slots=True)
 class StandardScore:
-    """单次活动标准化分值（参考负荷比值法，内部保留精度）。"""
+    """单次活动标准化分值（参考负荷比值法或个体标定换算）。"""
 
     activity_id: str
     sport: str
@@ -75,17 +77,28 @@ class StandardScore:
 
 @dataclass(frozen=True, slots=True)
 class DailyLoad:
-    """某日负荷汇总：类型日累计 + 每日总负荷 + 双模态明细。"""
+    """某日双轨负荷汇总：有氧 TRIMP/HRSS/rTSS + 力量 Volume Load/硬组数/8模式 + 实测环境。"""
 
     date: dt.date
     by_sport: dict[str, float]
     total: float
     contributions: tuple[StandardScore, ...] = ()
     not_computable: tuple[StandardScore, ...] = ()
-    load_model_version: str = "2.0.0"
+    load_model_version: str = "3.0.0"
     hrss_load: float | None = None
-    iwvl_load: float | None = None
-    estimated_srpe: float | None = None
+    aerobic_trimp: float | None = None
+    aerobic_hrss: float | None = None
+    aerobic_rtss: float | None = None
+    strength_volume_load_kg: float | None = None
+    strength_effective_sets: float | None = None
+    strength_pattern_sets: dict[str, float] = field(default_factory=dict)
+    combined_calibrated_load: float | None = None
+    activity_temp_c: float | None = None
+    activity_humidity_pct: float | None = None
+    activity_wind_mps: float | None = None
+    activity_altitude_m: float | None = None
+    activity_wbgt_c: float | None = None
+    activity_temp_source: str | None = None
     effective_hard_sets: dict[str, float] = field(default_factory=dict)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -108,7 +121,19 @@ class DailyLoad:
             "unverified_sports": self.unverified_sports,
             "load_model_version": self.load_model_version,
             "hrss_load": self.hrss_load,
-            "iwvl_load": self.iwvl_load,
+            "aerobic_trimp": self.aerobic_trimp,
+            "aerobic_hrss": self.aerobic_hrss,
+            "aerobic_rtss": self.aerobic_rtss,
+            "strength_volume_load_kg": self.strength_volume_load_kg,
+            "strength_effective_sets": self.strength_effective_sets,
+            "strength_pattern_sets": self.strength_pattern_sets,
+            "combined_calibrated_load": self.combined_calibrated_load,
+            "activity_temp_c": self.activity_temp_c,
+            "activity_humidity_pct": self.activity_humidity_pct,
+            "activity_wind_mps": self.activity_wind_mps,
+            "activity_altitude_m": self.activity_altitude_m,
+            "activity_wbgt_c": self.activity_wbgt_c,
+            "activity_temp_source": self.activity_temp_source,
             "effective_hard_sets": self.effective_hard_sets,
             "aerobic_efficiency": self.aerobic_efficiency,
             "decoupling_pct": self.decoupling_pct,
@@ -117,7 +142,7 @@ class DailyLoad:
 
 @dataclass(frozen=True, slots=True)
 class AcwrState:
-    """单轨 42d/7d EWMA ACWR 与 Foster 单一性状态。"""
+    """7:28 EWMA ACWR（5 档）与 42:7 CTL-ATL-TSB 状态。"""
 
     date: dt.date
     acute_ewma: float
@@ -126,19 +151,15 @@ class AcwrState:
     tsb_42d: float = 0.0
     monotony_7d: float | None = None
     weekly_strain: float | None = None
+    cv_pct: float | None = None
     acwr_uncertain: bool = False
     sufficient: bool = True
     note: str = ""
+    chronic_28d_ewma: float = 0.0
 
     @property
     def zone(self) -> str:
-        if self.ratio is None:
-            return "not_available"
-        if self.ratio < 0.8:
-            return "undertraining"
-        if self.ratio <= 1.3:
-            return "sweet_spot"
-        return "elevated" if self.ratio <= 1.5 else "danger"
+        return classify_acwr_zone_5(self.ratio).value
 
     def to_dict(self) -> dict:
         r = None if self.ratio is None else round(self.ratio, 3)
@@ -154,6 +175,7 @@ class AcwrState:
             "acwr_42d": r,
             "monotony_7d": self.monotony_7d,
             "weekly_strain": self.weekly_strain,
+            "cv_pct": self.cv_pct,
             "acwr_uncertain": self.acwr_uncertain,
             "zone": self.zone,
             "sufficient": self.sufficient,
