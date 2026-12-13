@@ -80,8 +80,6 @@ def upsert_load(session: Session, load: TrainingLoad) -> None:
             "method": load.method,
             "load_model_version": load.load_model_version,
             "hrss_load": load.hrss_load,
-            "iwvl_load": load.iwvl_load,
-            "estimated_srpe": load.estimated_srpe,
             "effective_hard_sets_json": (
                 json.dumps(load.effective_hard_sets, ensure_ascii=False, sort_keys=True)
                 if load.effective_hard_sets
@@ -154,8 +152,8 @@ def load_range(session: Session, start: dt.date, end: dt.date) -> list[TrainingL
             unverified_sports=(r.by_sport or {}).get("unverified_sports", {}),
             load_model_version=r.load_model_version,
             hrss_load=r.hrss_load,
-            iwvl_load=r.iwvl_load,
-            estimated_srpe=r.estimated_srpe,
+            iwvl_load=None,
+            estimated_srpe=None,
             effective_hard_sets=_parse_hard_sets(r.effective_hard_sets_json),
             aerobic_efficiency=r.aerobic_efficiency,
             decoupling_pct=r.decoupling_pct,

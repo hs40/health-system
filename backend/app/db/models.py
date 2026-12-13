@@ -76,6 +76,9 @@ class BaselineRow(SQLModel, table=True):
     p10: float
     p90: float
     mature: bool
+    swc_02: float | None = None
+    swc_05: float | None = None
+    cv_pct: float | None = None
     computed_at: dt.datetime = _dt_now()
 
 
@@ -90,8 +93,19 @@ class TrainingLoadRow(SQLModel, table=True):
     method: str = ""
     load_model_version: str | None = None
     hrss_load: float | None = None
-    iwvl_load: float | None = None
-    estimated_srpe: float | None = None
+    aerobic_trimp: float | None = None
+    aerobic_hrss: float | None = None
+    aerobic_rtss: float | None = None
+    strength_volume_load_kg: float | None = None
+    strength_effective_sets: float | None = None
+    strength_pattern_sets_json: str | None = Field(default=None, sa_type=Text)
+    combined_calibrated_load: float | None = None
+    activity_temp_c: float | None = None
+    activity_humidity_pct: float | None = None
+    activity_wind_mps: float | None = None
+    activity_altitude_m: float | None = None
+    activity_wbgt_c: float | None = None
+    activity_temp_source: str | None = None
     effective_hard_sets_json: str | None = Field(default=None, sa_type=Text)
     aerobic_efficiency: float | None = None
     decoupling_pct: float | None = None
@@ -111,6 +125,15 @@ class AcwrRow(SQLModel, table=True):
     weekly_strain: float | None = None
     acwr_uncertain: bool = False
     acwr_version: str | None = None
+    aerobic_acwr_28d: float | None = None
+    aerobic_acwr_zone: str | None = None
+    aerobic_monotony_7d: float | None = None
+    aerobic_cv_pct: float | None = None
+    strength_acwr_28d: float | None = None
+    strength_acwr_zone: str | None = None
+    strength_volume_7d_kg: float | None = None
+    strength_volume_28d_ewma: float | None = None
+    combined_acwr_28d: float | None = None
 
 
 class RiskAssessmentRow(SQLModel, table=True):
@@ -407,6 +430,23 @@ class AthleteProfileRow(SQLModel, table=True):
     lt_pace_sec_per_km: float | None = None
     vo2max_field: float | None = None
     profile_calibrated_at: dt.datetime | None = _dt_opt()
+    birth_date: dt.date | None = None
+    height_cm: float | None = None
+    vdot: float | None = None
+    mas_mps: float | None = None
+    map_w: float | None = None
+    mss_mps: float | None = None
+    ift_30_15_v: float | None = None
+    cs_mps: float | None = None
+    d_prime_m: float | None = None
+    cp_w: float | None = None
+    w_prime_j: float | None = None
+    css_sec_per_100m: float | None = None
+    vl_to_hrss_k: float | None = None
+    vl_ref_kg: float | None = None
+    vl_calibrated_at: dt.datetime | None = _dt_opt()
+    vl_calibration_meta_json: str | None = Field(default=None, sa_type=Text)
+    personal_policy_json: str | None = Field(default=None, sa_type=Text)
 
 
 class DailyPlanProposalRow(SQLModel, table=True):

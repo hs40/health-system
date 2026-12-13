@@ -93,7 +93,9 @@ def get_objective_fitness_snapshot(
 
     summary["load_v3"] = {
         "recent_hrss_sum": round(sum(float(r.hrss_load or 0.0) for r in recent_loads), 1),
-        "recent_iwvl_sum": round(sum(float(r.iwvl_load or 0.0) for r in recent_loads), 1),
+        "recent_iwvl_sum": round(
+            sum(float(getattr(r, "iwvl_load", None) or 0.0) for r in recent_loads), 1
+        ),
         "running_ef_avg": ef_avg, "e1rm_latest": e1rm_latest,
         "benchmarks_latest": benchmarks_latest, "muscle_weekly_sets_8w": muscle_weekly_sets,
         "season": policy.season, "season_weights": dict(policy.goal_weights),

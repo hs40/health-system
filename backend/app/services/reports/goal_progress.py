@@ -112,7 +112,11 @@ def _measure_window(
     elif key == "maxStrength":
         if preferred_metric != "strength_iwvl" and e1rms:
             return _measured(round(max(float(e.e1rm_kg) for e in e1rms), 2), "kg", "up", "e1rm_kg")
-        iwvls = [float(r.iwvl_load) for r in loads if r.iwvl_load is not None and r.iwvl_load > 0]
+        iwvls = [
+            float(v)
+            for r in loads
+            if (v := getattr(r, "iwvl_load", None)) is not None and v > 0
+        ]
         if iwvls:
             return _measured(round(sum(iwvls), 1), "IWVL", "up", "strength_iwvl")
     return _INSUFFICIENT
