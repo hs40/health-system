@@ -69,7 +69,8 @@ _PHASE_META = {
     ),
     "peak": (
         "心肺峰值 + 单侧/最大力量降次升强 + 柔韧与指数减量准备",
-        "VO2max 间歇（系数 {lf:.2f}）+ 高张力单侧/单杠 ×{str_n}（150-180s 组休，19:30 前完课）",
+        "VO2max 间歇（系数 {lf:.2f}）+ 高张力单侧/单杠 ×{str_n}"
+        "（150-180s 组休，建议 19:30 前完成）",
     ),
     "deload": (
         "3:1 减量恢复、深度柔韧拉伸与 W4/8/12 基准评估",
@@ -372,7 +373,7 @@ def _day_note(d: dt.date, ts: TrainingSession | None, is_n: bool, pn: set[dt.dat
     if ts is not None and ts.sport is Sport.STRENGTH:
         rests = [st.rest_sec for st in (ts.strength or []) if st.rest_sec > 0]
         r_txt = f"{min(rests)}–{max(rests)}s" if rests else "60–120s"
-        return f"力量日：工作日须 19:30 前完课，本课动作组休 {r_txt}"
+        return f"力量日：建议尽量安排在 19:30 前完成以利睡眠，本课动作组休 {r_txt}"
     return build_rest_day_flexibility_note() if ts is None else None
 
 

@@ -34,10 +34,43 @@ class KnowledgeSnippet:
     match_mode: str
 
 
-def _to_snippet(row: tuple, match_mode: str, max_chars: int = 360) -> KnowledgeSnippet:
+def _to_snippet(
+    row: tuple,
+    match_mode: str,
+    *,
+    terms: Sequence[str] = (),
+    max_chars: int = 360,
+) -> KnowledgeSnippet:
     cid, title, sec, tags_str, codes_str, content = row
     text = str(content or "").strip()
-    excerpt = f"{text[:max_chars]}..." if len(text) > max_chars else text
+    if len(text) <= max_chars:
+        excerpt = text
+    else:
+        hit_pos = -1
+        if terms:
+            lower_text = text.lower()
+            uniq_terms: list[str] = []
+            seen_t: set[str] = set()
+            cleaned = (str(x).strip() for x in terms if str(x).strip())
+            for t in sorted(cleaned, key=len, reverse=True):
+                tl = t.lower()
+                if tl not in seen_t:
+                    seen_t.add(tl)
+                    uniq_terms.append(tl)
+            for tl in uniq_terms:
+                idx = lower_text.find(tl)
+                if idx != -1:
+                    hit_pos = idx
+                    break
+        if hit_pos >= 0:
+            start = max(0, hit_pos - max_chars // 3)
+            end = min(len(text), start + max_chars)
+            start = max(0, end - max_chars)
+            prefix = "..." if start > 0 else ""
+            suffix = "..." if end < len(text) else ""
+            excerpt = f"{prefix}{text[start:end]}{suffix}"
+        else:
+            excerpt = f"{text[:max_chars]}..."
     return KnowledgeSnippet(
         chunk_id=int(cid),
         title=str(title),
@@ -146,12 +179,17 @@ def search_knowledge(
     results: list[KnowledgeSnippet] = []
     seen_ids: set[int] = set()
 
-    def _add_rows(rows: list[tuple], mode: str) -> bool:
+    def _add_rows(
+        rows: list[tuple],
+        mode: str,
+        *,
+        terms: Sequence[str] = (),
+    ) -> bool:
         for r in rows:
             cid = int(r[0])
             if cid not in seen_ids:
                 seen_ids.add(cid)
-                results.append(_to_snippet(r, mode))
+                results.append(_to_snippet(r, mode, terms=terms))
                 if len(results) >= cap:
                     return True
         return False
@@ -173,18 +211,20 @@ def search_knowledge(
                 "WHERE (' ' || codes || ' ') LIKE ? LIMIT ?",
                 (f"% {clean_c} %", cap),
             ).fetchall()
-            if _add_rows(rows, "exact_code"):
+            if _add_rows(rows, "exact_code", terms=(clean_c,)):
                 return results
 
         # Step 2：只要 query 非空，必须先执行 FTS5 trigram BM25（先标签子集、不足再全库补齐）
         q = str(query or "").strip()
         if q:
+            trigram_terms, short_terms = _extract_search_terms(q)
+            hit_terms = (q, *trigram_terms, *short_terms)
             if tags:
                 rows_scoped, mode = _query_text_hits(conn, q, tag_filter=tags, row_limit=cap * 2)
-                if _add_rows(rows_scoped, mode):
+                if _add_rows(rows_scoped, mode, terms=hit_terms):
                     return results
             rows_all, mode_all = _query_text_hits(conn, q, row_limit=cap * 2)
-            if _add_rows(rows_all, mode_all):
+            if _add_rows(rows_all, mode_all, terms=hit_terms):
                 return results
 
         # Step 3：仅当 query 为空或 Step 1+2 仍不足时，按 tags 轮询兜底（防首标签垄断）

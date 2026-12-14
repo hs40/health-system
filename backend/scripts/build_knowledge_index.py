@@ -42,8 +42,55 @@ def extract_tags_and_codes(title: str, body: str) -> tuple[list[str], list[str]]
     return tags or ["general"], codes
 
 
-def split_markdown_chunks(markdown_text: str) -> list[dict[str, str]]:
-    """按 Markdown 标题（# / ## / ###）切分为结构化 FTS 片段。"""
+def _split_large_content(content: str, max_chars: int = 900) -> list[str]:
+    """将超长章节按空行段落拆为 <= max_chars 的子块（单段超长时再按行/句拆分）。"""
+    if len(content) <= max_chars:
+        return [content]
+
+    units: list[str] = []
+    for para in re.split(r"\n\s*\n+", content):
+        p = para.strip()
+        if not p:
+            continue
+        if len(p) <= max_chars:
+            units.append(p)
+            continue
+        for ln in p.splitlines():
+            s = ln.strip()
+            if not s:
+                continue
+            if len(s) <= max_chars:
+                units.append(s)
+            else:
+                for seg in re.split(r"(?<=[。！？；.!?;])\s*", s):
+                    seg = seg.strip()
+                    if not seg:
+                        continue
+                    for i in range(0, len(seg), max_chars):
+                        units.append(seg[i : i + max_chars])
+
+    subchunks: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for u in units:
+        sep = 2 if cur else 0
+        if cur and cur_len + sep + len(u) > max_chars:
+            subchunks.append("\n\n".join(cur))
+            cur = [u]
+            cur_len = len(u)
+        else:
+            cur.append(u)
+            cur_len += sep + len(u)
+    if cur:
+        subchunks.append("\n\n".join(cur))
+    return subchunks or [content]
+
+
+def split_markdown_chunks(
+    markdown_text: str,
+    max_chunk_chars: int = 900,
+) -> list[dict[str, str]]:
+    """按 Markdown 标题（# / ## / ### / ####）及段落阈值切分为结构化 FTS 片段。"""
     chunks: list[dict[str, str]] = []
     h_stack: dict[int, str] = {}
     cur_title = "概览"
@@ -53,20 +100,24 @@ def split_markdown_chunks(markdown_text: str) -> list[dict[str, str]]:
         content = "\n".join(buf).strip()
         if not content:
             return
-        tags, codes = extract_tags_and_codes(cur_title, content)
         sec_path = " > ".join(h_stack[k] for k in sorted(h_stack)) or cur_title
-        chunks.append(
-            {
-                "title": cur_title,
-                "section_path": sec_path,
-                "domain_tags": " ".join(tags),
-                "codes": " ".join(codes),
-                "content": content,
-            }
-        )
+        subchunks = _split_large_content(content, max_chars=max_chunk_chars)
+        multi = len(subchunks) > 1
+        for sub in subchunks:
+            sub_content = f"【{cur_title}】\n{sub}" if multi else sub
+            tags, codes = extract_tags_and_codes(cur_title, sub_content)
+            chunks.append(
+                {
+                    "title": cur_title,
+                    "section_path": sec_path,
+                    "domain_tags": " ".join(tags),
+                    "codes": " ".join(codes),
+                    "content": sub_content,
+                }
+            )
 
     for line in markdown_text.splitlines():
-        m = re.match(r"^(#{1,3})\s+(.+?)\s*$", line)
+        m = re.match(r"^(#{1,4})\s+(.+?)\s*$", line)
         if m:
             _flush()
             buf.clear()

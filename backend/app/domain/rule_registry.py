@@ -73,7 +73,7 @@ STRENGTH_REST_MAX_STRENGTH_RANGE = (120, 240)
 STRENGTH_REST_HYPERTROPHY_RANGE, STRENGTH_REST_ENDURANCE_RANGE = (60, 90), (30, 60)
 STRENGTH_REST_MIN_SEC, STRENGTH_REST_MAX_SEC, STRENGTH_REST_MAX_ALLOWED_SEC = 30, 240, 300
 STRENGTH_ANTI_INSOMNIA_NOTE = (
-    "力量防失眠提示：工作日须于 19:30 前完课（预留 3–4h 让交感神经与核心体温回落），"
+    "力量防失眠建议：日常可尽量安排在 19:30 前完成以利睡眠（预留 3–4h 让交感神经与核心体温回落），"
     "严禁连续两天安排力量训练或高强度跑次日力量，并避免连续 3 天及以上无休训练；"
     "最大力量主项组休 120–180s，减脂增肌/辅助动作组休 60–120s，肌耐力组休 30–60s。"
 )
