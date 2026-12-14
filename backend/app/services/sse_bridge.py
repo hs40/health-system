@@ -426,15 +426,16 @@ def evaluate_day_for_host(
     in_act_env = _extract_in_activity_env(session, day)
     eff_env = env_input
     if eff_env is None:
-        forecast = get_environment(session, day)
-        alt_m = float((in_act_env or {}).get("altitude_m") or 0.0)
-        if forecast is not None and forecast.available:
-            eff_env = EnvironmentInput(
-                ambient_temp_c=forecast.temp_c,
-                humidity_pct=forecast.humidity,
-                altitude_m=alt_m,
+        has_measured_today = bool(
+            in_act_env
+            and in_act_env.get("date") == day.isoformat()
+            and any(
+                in_act_env.get(k) is not None
+                for k in ("temp_c", "humidity_pct", "wind_mps", "wbgt_c")
             )
-        elif in_act_env is not None:
+        )
+        alt_m = float((in_act_env or {}).get("altitude_m") or 0.0)
+        if has_measured_today and in_act_env is not None:
             eff_env = EnvironmentInput(
                 ambient_temp_c=in_act_env.get("temp_c"),
                 humidity_pct=in_act_env.get("humidity_pct"),
@@ -442,6 +443,22 @@ def evaluate_day_for_host(
                 wbgt_c=in_act_env.get("wbgt_c"),
                 altitude_m=alt_m,
             )
+        else:
+            forecast = get_environment(session, day)
+            if forecast is not None and forecast.available:
+                eff_env = EnvironmentInput(
+                    ambient_temp_c=forecast.temp_c,
+                    humidity_pct=forecast.humidity,
+                    altitude_m=alt_m,
+                )
+            elif in_act_env is not None:
+                eff_env = EnvironmentInput(
+                    ambient_temp_c=in_act_env.get("temp_c"),
+                    humidity_pct=in_act_env.get("humidity_pct"),
+                    wind_mps=in_act_env.get("wind_mps"),
+                    wbgt_c=in_act_env.get("wbgt_c"),
+                    altitude_m=alt_m,
+                )
 
     aer_acwr = (
         snap.aerobic_acwr_28d if (snap and snap.aerobic_acwr_28d is not None)

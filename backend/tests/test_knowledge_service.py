@@ -157,3 +157,30 @@ def test_search_knowledge_contextual_snippet_window_for_late_match(tmp_path: Pat
     assert "足底筋膜炎" in hits[0].excerpt
     assert hits[0].excerpt.startswith("...")
     assert len(hits[0].excerpt) <= 366
+
+
+def test_search_knowledge_full_corpus_fts5_beats_scoped_like_fallback(tmp_path: Path) -> None:
+    """全库 FTS5 BM25 精准命中必须排在 tag 子集 2 字词 root LIKE 兜底之前。"""
+    decoys = "\n\n".join(
+        f"## 恢复肌筋膜放松指南 {i}\n通过规律睡眠与温和肌筋膜滚动促进夜间 HRV 恢复。"
+        for i in range(1, 5)
+    )
+    target = (
+        "## 四肢物理拉伸与关节活动度\n\n"
+        "### 17 足底痛与足底筋膜炎（Plantar Fasciitis）处方\n"
+        "Plantar Surface Smash 足底踩球松解每侧 2 分钟 + Forefoot Mobilization 前足松解。"
+    )
+    md_path = tmp_path / "full_corpus_fts_priority.md"
+    md_path.write_text(f"{decoys}\n\n{target}\n", encoding="utf-8")
+    db_path = tmp_path / "full_corpus_fts_priority.fts.db"
+    build_fts_index(md_path, db_path)
+
+    hits = search_knowledge(
+        db_path,
+        query="足底筋膜炎",
+        tags=("recovery", "running", "nutrition"),
+        limit=3,
+    )
+    assert len(hits) >= 1
+    assert hits[0].match_mode == "fts5_trigram"
+    assert "足底筋膜炎" in (hits[0].title + hits[0].excerpt)

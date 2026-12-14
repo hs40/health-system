@@ -21,7 +21,7 @@ from app.services.plan_context import latest_plan12w, latest_weekly_plan
 from app.services.sse_bridge import evaluate_day_for_host
 from app.storage import raw_store
 from app.storage.audit_store import record as audit
-from sse.schemas import DataTier
+from sse.schemas import DataTier, SportModality
 
 logger = logging.getLogger("hs.services.daily_plan_gate")
 _HIGH_RUN_KW = ("间歇", "节奏", "阈值", "Z3", "Z4", "Z5", "strides")
@@ -72,13 +72,28 @@ def evaluate_daily_plan_gate(
     if row is None:
         if require_report:
             raise AppError(ErrorCode.NOT_FOUND, f"日报不存在，无法生成计划: {day}")
-        bridge = evaluate_day_for_host(session, day, settings)
+        planned, _, _, _ = week_day_context(session, day)
+        planned_mod = (
+            SportModality.STRENGTH
+            if (planned is not None and planned.sport is Sport.STRENGTH)
+            else SportModality.RUNNING
+        )
+        bridge = evaluate_day_for_host(session, day, settings, planned_modality=planned_mod)
         has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
         if has_wearable and bridge.host_priority is PriorityLevel.REST:
             return DailyPlanGateResult(force_recovery_day=True, upload_blocked=True)
-        if has_wearable and bridge.host_priority is PriorityLevel.REDUCE:
-            return DailyPlanGateResult(upload_blocked=True)
-        return DailyPlanGateResult(upload_blocked=False)
+        if require_confirmed_week and not latest_weekly_plan(
+            session, _week_start_of(day), confirmed_only=True
+        ):
+            reason = "本周计划尚未保存为最终计划，暂不生成今日训练计划"
+            return _block(
+                session, settings, day, None, category=AuditCategory.PLAN_VERSION, reason=reason,
+                detail={"op": "plan_awaiting_weekly_confirm", "reason": reason},
+                upload_blocked=False,
+            )
+        return DailyPlanGateResult(
+            upload_blocked=bool(has_wearable and bridge.host_priority is PriorityLevel.REDUCE),
+        )
 
     report = DailyReport(**row.payload)
     risk = resolve_daily_risk(session, report)

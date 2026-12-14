@@ -136,3 +136,30 @@ def test_prescription_strength_builds_native_garmin_repeat_group_dto() -> None:
             seen_orders.append(ch["stepOrder"])
     assert len(seen_orders) == len(set(seen_orders))
     assert seen_orders == sorted(seen_orders)
+
+
+def test_prescription_strength_ignores_text_main_when_strength_present() -> None:
+    """力量课同时带文本 main 与 strength 时，无条件优先输出原生 RepeatGroupDTO。"""
+    ts = TrainingSession(
+        id="str-override-main",
+        date=dt.date(2026, 12, 11),
+        sport=Sport.STRENGTH,
+        name="高脚杯深蹲巩固课",
+        duration_min=35,
+        warmup=[{"name": "动态激活", "duration_sec": 300}],
+        main=[{"name": "文本占位", "duration_sec": 600}],
+        strength=[
+            StrengthSet(exercise="高脚杯深蹲", sets=3, reps=10, load_kg=10.0, rest_sec=60),
+        ],
+        cooldown=[{"name": "静态拉伸", "duration_sec": 300}],
+    )
+    workout = to_garmin_workout(ts)
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    assert len(steps) == 3
+    rg = steps[1]
+    assert rg["type"] == "RepeatGroupDTO"
+    ex = rg["workoutSteps"][0]
+    assert ex["category"] == "SQUAT"
+    assert ex["exerciseName"] == "GOBLET_SQUAT"
+    assert ex["weightValue"] == 10.0
+    assert all(st.get("description") != "文本占位" for st in steps)

@@ -229,7 +229,7 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
         steps.append(_step_from_dict(_next_order(steps), "warmup", s, allow_dist=False))
 
     main_items = list(session.main)
-    if not main_items and session.sport == Sport.STRENGTH and session.strength:
+    if session.sport == Sport.STRENGTH and session.strength:
         for it in session.strength:
             steps.append(_strength_repeat_group(_next_order(steps), it))
     else:

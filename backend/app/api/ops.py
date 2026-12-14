@@ -15,6 +15,7 @@ from app.adapters.llm import LlmAdapter
 from app.config import get_settings
 from app.db.models import AuditEventRow, TaskRunRow
 from app.db.session import get_session
+from app.domain.rule_registry import RISK_RULE_VERSION
 from app.domain.training_profile import hr_zones_for
 from app.errors import AppError
 from app.schemas.api import (
@@ -125,7 +126,7 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
     return HealthResponse(
         status="ok" if all(d.ok for d in deps[:3]) else "degraded",
         version=__version__,
-        risk_rule_version=settings.risk_rule_version,
+        risk_rule_version=RISK_RULE_VERSION,
         deps=deps,
     )
 

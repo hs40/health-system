@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
 
 from app.db import models as db_models
+from app.domain.daily_adjustment import CoachDecision, CoachRuleInput, CoachRuleVerdict
+from app.domain.rule_registry import RISK_RULE_VERSION
+from app.main import app
+from app.schemas.domain import StandardDaily
 from app.schemas.enums import PriorityLevel
-from app.services.sse_bridge import PersonalPolicyOverlay, evaluate_host_arbitration
-from sse.schemas import EnvironmentInput, PrimaryGoal, Sex, SportModality
+from app.services.daily_coach_service import _merge_sse_bridge_verdict
+from app.services.sse_bridge import (
+    PersonalPolicyOverlay,
+    evaluate_day_for_host,
+    evaluate_host_arbitration,
+)
+from app.storage.standard_store import upsert_standard
+from sse.schemas import EnvironmentInput, HeatRisk, PrimaryGoal, Sex, SportModality
+from tests.conftest import make_settings, mem_session
 
 
 def test_bridge_fixes_male_objective_and_never_exposes_p0() -> None:
@@ -96,3 +111,90 @@ def test_bridge_alcohol_spo2_and_evening_soft_tip() -> None:
     res_late = evaluate_host_arbitration(**common, planned_time_hhmm="19:45")
     assert res_late.strength_forbidden is False
     assert any("19:30" in n for n in res_late.policy_notes)
+
+
+def test_evaluate_day_for_host_prefers_measured_activity_env_over_forecast(tmp_path: Path) -> None:
+    """同日存在实测运动环境与和风预报时，evaluate_day_for_host 严格优先使用实测环境。"""
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 7, 15)
+    with mem_session() as sess:
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day,
+                resting_heart_rate=52,
+                hrv_last_night_avg=60.0,
+                sleep_duration_sec=int(7.2 * 3600),
+                sleep_score=80,
+                body_battery_morning=78,
+            ),
+        )
+        sess.add(
+            db_models.TrainingLoadRow(
+                date=day,
+                combined=55.0,
+                aerobic_hrss=55.0,
+                activity_temp_c=31.5,
+                activity_humidity_pct=78.0,
+                activity_wind_mps=1.0,
+                activity_wbgt_c=29.2,
+                activity_temp_source="activity_weather",
+            )
+        )
+        sess.add(
+            db_models.EnvironmentDailyRow(
+                date=day,
+                location="test",
+                temp_c=18.0,
+                humidity=40.0,
+                available=True,
+            )
+        )
+        sess.commit()
+
+        res = evaluate_day_for_host(sess, day, s)
+        assert res.environment.heat_risk is HeatRisk.VERY_HIGH
+        assert res.environment.volume_multiplier < 1.0
+
+
+def test_ops_health_reads_rule_registry_and_bridge_updates_readiness_grade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """/ops/health 以 RISK_RULE_VERSION 为准，且 _merge_sse_bridge_verdict 同步刷新评级。"""
+    from app.api import ops as ops_api
+
+    stale_settings = make_settings(tmp_path).model_copy(update={"risk_rule_version": "0.2.0"})
+    monkeypatch.setattr(ops_api, "get_settings", lambda: stale_settings)
+    res = TestClient(app).get("/api/ops/health")
+    assert res.status_code == 200
+    assert res.json()["risk_rule_version"] == RISK_RULE_VERSION
+
+    bridge = evaluate_host_arbitration(
+        as_of_date=dt.date(2026, 12, 14),
+        hrv_rmssd_ms=72.0,
+        ln_rmssd_baseline_mean=4.20,
+        ln_rmssd_baseline_std=0.15,
+        rhr_bpm=48.0,
+        rhr_baseline_mean=51.0,
+        rhr_baseline_std=2.0,
+        sleep_hours=8.0,
+        sleep_score=90.0,
+        body_battery_morning=90.0,
+        aerobic_acwr=1.05,
+        strength_acwr=1.05,
+    )
+    stale_verdict = CoachRuleVerdict(
+        decision=CoachDecision.MAINTAIN,
+        readiness_score=50,
+        readiness_grade="fair",
+        max_hr_zone="Z2",
+        max_duration_min=45,
+        min_duration_min=15,
+        allowed_sports=("running",),
+    )
+    merged = _merge_sse_bridge_verdict(
+        stale_verdict, CoachRuleInput(on_date=dt.date(2026, 12, 14)), bridge
+    )
+    assert merged.readiness_score is not None and merged.readiness_score >= 80
+    assert merged.readiness_grade == "excellent"

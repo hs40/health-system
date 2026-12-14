@@ -117,47 +117,53 @@ def _extract_search_terms(query: str) -> tuple[list[str], list[str]]:
     return trigram_terms, short_terms
 
 
-def _query_text_hits(
+def _build_tag_clause(tag_filter: Sequence[str]) -> tuple[str, list[object]]:
+    clean_tags = [str(t).strip().lower() for t in tag_filter if str(t).strip()]
+    if not clean_tags:
+        return "", []
+    likes = " OR ".join("(' ' || lower(c.domain_tags) || ' ') LIKE ?" for _ in clean_tags)
+    return f" AND ({likes})", [f"% {t} %" for t in clean_tags]
+
+
+def _query_fts_hits(
     conn: sqlite3.Connection,
-    query: str,
+    trigram_terms: Sequence[str],
     *,
     tag_filter: Sequence[str] = (),
     row_limit: int = 6,
-) -> tuple[list[tuple], str]:
-    clean_tags = [str(t).strip().lower() for t in tag_filter if str(t).strip()]
-    tag_clause = ""
-    params: list[object] = []
-    if clean_tags:
-        likes = " OR ".join("(' ' || lower(c.domain_tags) || ' ') LIKE ?" for _ in clean_tags)
-        tag_clause = f" AND ({likes})"
-        params.extend(f"% {t} %" for t in clean_tags)
+) -> list[tuple]:
+    if not trigram_terms:
+        return []
+    tag_clause, params = _build_tag_clause(tag_filter)
+    expr = " OR ".join('"' + t.replace('"', "") + '"' for t in trigram_terms[:6])
+    sql = (
+        "SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
+        "FROM chunks_fts f JOIN chunks c ON c.id = f.rowid "
+        f"WHERE chunks_fts MATCH ?{tag_clause} "
+        "ORDER BY bm25(chunks_fts) LIMIT ?"
+    )
+    return conn.execute(sql, [expr, *params, row_limit]).fetchall()
 
-    trigram_terms, short_terms = _extract_search_terms(query)
-    if trigram_terms:
-        expr = " OR ".join('"' + t.replace('"', "") + '"' for t in trigram_terms[:6])
-        sql = (
-            "SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
-            "FROM chunks_fts f JOIN chunks c ON c.id = f.rowid "
-            f"WHERE chunks_fts MATCH ?{tag_clause} "
-            "ORDER BY bm25(chunks_fts) LIMIT ?"
-        )
-        rows = conn.execute(sql, [expr, *params, row_limit]).fetchall()
-        if rows or not short_terms:
-            return rows, "fts5_trigram"
 
-    like_terms = short_terms or trigram_terms or ([query.strip()] if query.strip() else [])
+def _query_like_hits(
+    conn: sqlite3.Connection,
+    like_terms: Sequence[str],
+    *,
+    tag_filter: Sequence[str] = (),
+    row_limit: int = 6,
+) -> list[tuple]:
     if not like_terms:
-        return [], "like_fallback"
+        return []
+    tag_clause, params = _build_tag_clause(tag_filter)
     conds = " OR ".join("(c.title LIKE ? OR c.content LIKE ?)" for _ in like_terms[:5])
     like_params: list[object] = []
     for t in like_terms[:5]:
         like_params.extend([f"%{t}%", f"%{t}%"])
     sql = (
-        f"SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
+        "SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
         f"FROM chunks c WHERE ({conds}){tag_clause} LIMIT ?"
     )
-    rows = conn.execute(sql, [*like_params, *params, row_limit]).fetchall()
-    return rows, "like_fallback"
+    return conn.execute(sql, [*like_params, *params, row_limit]).fetchall()
 
 
 def search_knowledge(
@@ -214,17 +220,31 @@ def search_knowledge(
             if _add_rows(rows, "exact_code", terms=(clean_c,)):
                 return results
 
-        # Step 2：只要 query 非空，必须先执行 FTS5 trigram BM25（先标签子集、不足再全库补齐）
+        # Step 2~4：query 非空时，tag FTS5 BM25 -> 全库 FTS5 BM25 -> 仅不足时才降级 LIKE
         q = str(query or "").strip()
         if q:
             trigram_terms, short_terms = _extract_search_terms(q)
             hit_terms = (q, *trigram_terms, *short_terms)
-            if tags:
-                rows_scoped, mode = _query_text_hits(conn, q, tag_filter=tags, row_limit=cap * 2)
-                if _add_rows(rows_scoped, mode, terms=hit_terms):
+            if trigram_terms:
+                if tags:
+                    rows_scoped = _query_fts_hits(
+                        conn, trigram_terms, tag_filter=tags, row_limit=cap * 2
+                    )
+                    if _add_rows(rows_scoped, "fts5_trigram", terms=hit_terms):
+                        return results
+                rows_all = _query_fts_hits(conn, trigram_terms, row_limit=cap * 2)
+                if _add_rows(rows_all, "fts5_trigram", terms=hit_terms):
                     return results
-            rows_all, mode_all = _query_text_hits(conn, q, row_limit=cap * 2)
-            if _add_rows(rows_all, mode_all, terms=hit_terms):
+
+            like_terms = short_terms or trigram_terms or [q]
+            if tags:
+                like_scoped = _query_like_hits(
+                    conn, like_terms, tag_filter=tags, row_limit=cap * 2
+                )
+                if _add_rows(like_scoped, "like_fallback", terms=hit_terms):
+                    return results
+            like_all = _query_like_hits(conn, like_terms, row_limit=cap * 2)
+            if _add_rows(like_all, "like_fallback", terms=hit_terms):
                 return results
 
         # Step 3：仅当 query 为空或 Step 1+2 仍不足时，按 tags 轮询兜底（防首标签垄断）

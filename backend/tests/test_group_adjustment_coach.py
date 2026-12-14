@@ -783,3 +783,82 @@ def test_p2_gate_and_upload_consistent_before_and_after_daily_report(
         # 用户确认减量调整后的课表 -> 解锁上传手表
         confirmed = confirm_daily_proposal(sess, prop_after.id, s, sync_garmin=False)
         assert confirmed.session is not None and confirmed.session.upload_allowed is True
+
+
+def test_keep_original_blocks_p2_upload_and_no_report_gate_checks_confirmed_week(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """keep_original 在 P2/换室内时禁传，且无日报前置门禁仍校验 require_confirmed_week。"""
+    from app.services import daily_coach_service as dcs
+    from app.services.daily_plan_gate import evaluate_daily_plan_gate
+
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 13)
+    with mem_session() as sess:
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day,
+                resting_heart_rate=53,
+                hrv_last_night_avg=52.0,
+                sleep_duration_sec=int(5.6 * 3600),
+                sleep_score=58,
+                body_battery_morning=56,
+            ),
+        )
+        sess.add(
+            AcwrRow(
+                date=day,
+                ctl_42d=50.0,
+                atl_7d=80.0,
+                tsb_42d=-30.0,
+                acwr_42d=1.60,
+                aerobic_acwr_28d=1.60,
+                monotony_7d=1.2,
+            )
+        )
+        sess.commit()
+
+        gate = evaluate_daily_plan_gate(sess, day, s, require_confirmed_week=True)
+        assert gate.blocked_reason is not None and "本周计划" in gate.blocked_reason
+
+        mon = day - dt.timedelta(days=day.weekday())
+        run_s = TrainingSession(
+            id="s-keep-orig",
+            date=day,
+            sport=Sport.RUNNING,
+            name="节奏跑 50min",
+            target_hr_zone="Z3",
+            duration_min=50,
+            status=SessionStatus.DRAFT,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i),
+                    weekday=i,
+                    session=run_s if (mon + dt.timedelta(days=i)) == day else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(
+            WeeklyPlanRow(
+                week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1
+            )
+        )
+        sess.commit()
+
+        prop = generate_daily_proposal(sess, day, s, use_llm=False)
+        assert prop.decision == "DOWNGRADE"
+        upload_calls: list[str] = []
+        monkeypatch.setattr(
+            dcs, "upload_session", lambda *a, **kw: upload_calls.append("called")
+        )
+        kept = confirm_daily_proposal(
+            sess, prop.id, s, action="keep_original", sync_garmin=True
+        )
+        assert kept.session is not None and kept.session.upload_allowed is False
+        assert kept.garmin_upload is None and upload_calls == []

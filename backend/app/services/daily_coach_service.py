@@ -305,6 +305,16 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     )
 
 
+def _readiness_grade_for(score: int) -> str:
+    if score >= 80:
+        return "excellent"
+    if score >= 65:
+        return "good"
+    if score >= 45:
+        return "fair"
+    return "poor"
+
+
 def _merge_sse_bridge_verdict(
     verdict: CoachRuleVerdict, inp: CoachRuleInput, bridge: HostBridgeDecision,
 ) -> CoachRuleVerdict:
@@ -430,12 +440,18 @@ def _merge_sse_bridge_verdict(
         "acute_redline_triggers": list(bridge.acute_redline_triggers),
         "policy_notes": list(bridge.policy_notes),
     }
+    eff_score = (
+        int(round(float(bridge.readiness.score))) if has_wearable else verdict.readiness_score
+    )
+    eff_grade = (
+        _readiness_grade_for(eff_score)
+        if (has_wearable and eff_score is not None)
+        else verdict.readiness_grade
+    )
     return CoachRuleVerdict(
         decision=decision,
-        readiness_score=int(round(float(bridge.readiness.score)))
-        if has_wearable
-        else verdict.readiness_score,
-        readiness_grade=verdict.readiness_grade,
+        readiness_score=eff_score,
+        readiness_grade=eff_grade,
         max_hr_zone=max_hr_zone,
         max_duration_min=max_dur,
         min_duration_min=verdict.min_duration_min,
@@ -587,11 +603,17 @@ def confirm_daily_proposal(
         chosen, new_status = (TrainingSession(**base) if base else None), "confirmed"
 
     is_rest = row.decision == CoachDecision.REST.value
+    block_keep_original = action == "keep_original" and row.decision in (
+        CoachDecision.REST.value,
+        CoachDecision.DOWNGRADE.value,
+        CoachDecision.WEATHER_SWAP.value,
+    )
+    allow_upload = not is_rest and not block_keep_original
     upload_res: UploadResult | None = None
     if chosen is not None:
-        chosen = confirm_and_save_session(session, chosen, row.date, upload_allowed=not is_rest)
+        chosen = confirm_and_save_session(session, chosen, row.date, upload_allowed=allow_upload)
         _attach_report_today_plan(session, row.date, chosen.id)
-        if sync_garmin and not is_rest:
+        if sync_garmin and allow_upload:
             upload_res = upload_session(
                 session, chosen.id, settings, schedule=False, force_update=True
             )
