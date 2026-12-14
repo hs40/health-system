@@ -19,6 +19,17 @@ from sse.schemas import (
     StretchType,
 )
 
+_AEROBIC_MODALITIES = {
+    SportModality.RUNNING,
+    SportModality.CYCLING,
+    SportModality.INDOOR_BIKE,
+    SportModality.SWIMMING,
+    SportModality.ROWER,
+    SportModality.ELLIPTICAL,
+    SportModality.SKIERG,
+    SportModality.HIIT,
+}
+
 
 @dataclass(frozen=True, slots=True)
 class ArbitrationContext:
@@ -159,7 +170,11 @@ def arbitrate(
     notes: list[str] = []
     blocked: list[str] = []
     highest: str = "P4"
-    vol_mult = readiness.volume_multiplier
+    vol_mult = (
+        1.0
+        if (readiness.zone is ReadinessZone.YELLOW and not readiness.velocity_drop_triggered)
+        else readiness.volume_multiplier
+    )
     pace_mult = env.pace_power_multiplier
     allow_stretching = True
     main_cleared = False
@@ -224,9 +239,16 @@ def arbitrate(
     if readiness.zone is ReadinessZone.RED:
         p1_hits.append(f"P1 准备度红灯 ({readiness.score:.1f} < 45)：强制休息")
     if telemetry.ferritin_ng_ml is not None and telemetry.ferritin_ng_ml < 25.0:
-        p1_hits.append(
-            f"P1 低铁蛋白红旗 ({telemetry.ferritin_ng_ml:.1f} < 25 ng/ml)：暂停高强有氧并复查"
-        )
+        if c.planned_modality in _AEROBIC_MODALITIES:
+            p1_hits.append(
+                f"P1 低铁蛋白红旗 ({telemetry.ferritin_ng_ml:.1f} < 25 ng/ml)：暂停高强有氧并复查"
+            )
+        else:
+            blocked.append("HIIT")
+            notes.append(
+                f"低铁蛋白告警 ({telemetry.ferritin_ng_ml:.1f} < 25 ng/ml)："
+                "暂停高强有氧并建议复查（力量主块维持，注意疲劳监测）"
+            )
 
     if p1_hits:
         highest = "P1"
@@ -364,11 +386,20 @@ def arbitrate(
         p3_hits.append(
             f"CR-08 双侧肌力不对称 {c.bilateral_asymmetry_pct:.1f}% >= 10%：强制插单侧弱链动作"
         )
+    if c.post_strength_cwi_minutes is not None and c.post_strength_cwi_minutes < 5.0:
+        blocked.append("POST_STRENGTH_CWI")
+        p3_hits.append(
+            f"CR-09：力量训练后 {c.post_strength_cwi_minutes:.1f} min (<5 min) "
+            "禁用冷水浸泡 (CWI)，避免抑制合成代谢信号"
+        )
 
     if p3_hits:
         if highest == "P4":
             highest = "P3"
         notes.extend(p3_hits)
+
+    if highest == "P4" and not readiness.velocity_drop_triggered:
+        vol_mult = 1.0
 
     return ArbitrationResult(
         highest_priority=highest,  # type: ignore[arg-type]

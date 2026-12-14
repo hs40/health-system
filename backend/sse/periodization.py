@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
+from sse._catalog_loader import load_catalog
 from sse.arbitration import ArbitrationContext, arbitrate
 from sse.environment import evaluate_environment
 from sse.load.strength import audit_structural_balance_8
@@ -226,6 +227,48 @@ _CATALOG: tuple[dict, ...] = (
 )
 
 
+_ISOMETRIC_KWS = ("plank", "isohold", "l_sit", "hold", "支撑", "静力")
+
+
+def _is_isometric_exercise(exercise_id: str, name: str) -> bool:
+    low = f"{exercise_id} {name}".lower()
+    return any(kw in low for kw in _ISOMETRIC_KWS)
+
+
+def _infer_contraindicated(ex_id: str, pattern_8: str) -> tuple[str, ...]:
+    low_id = ex_id.lower()
+    if pattern_8 == "knee_dominant" or "squat" in low_id or "lunge" in low_id:
+        return ("knee_pain",)
+    if pattern_8 in ("horizontal_push", "vertical_push") or "push_up" in low_id or "dip" in low_id:
+        return ("shoulder_pain",)
+    if pattern_8 == "hip_dominant" or "back_extension" in low_id:
+        return ("low_back_pain",)
+    return ()
+
+
+def _load_merged_catalog() -> list[dict]:
+    merged: list[dict] = [dict(ex) for ex in _CATALOG]
+    seen = {ex["exercise_id"] for ex in merged}
+    cat = load_catalog("core_exercises_80")
+    for item in cat.get("exercises", []):
+        ex_id = str(item.get("exercise_id") or "")
+        if not ex_id or ex_id in seen or item.get("blacklisted"):
+            continue
+        seen.add(ex_id)
+        mod_raw = str(item.get("modality") or "STRENGTH").upper()
+        modality = SportModality.MOBILITY if mod_raw == "MOBILITY" else SportModality.STRENGTH
+        merged.append({
+            "exercise_id": ex_id,
+            "name": str(item.get("name_zh") or item.get("name_en") or ex_id),
+            "modality": modality,
+            "equipment": str(item.get("equipment") or "NONE_BODYWEIGHT"),
+            "contraindicated": _infer_contraindicated(
+                ex_id, str(item.get("movement_pattern_8") or "")
+            ),
+        })
+    return merged
+
+
 def generate_daily_prescription(
     profile: AthleteProfile,
     telemetry: DailyTelemetry,
@@ -236,7 +279,7 @@ def generate_daily_prescription(
     arb_ctx: ArbitrationContext | None = None,
     enable_p0: bool = True,
 ) -> DailyPrescription:
-    """确定性每日处方生成（SHA-256 确定性轮换、器械与伤病过滤、P0-P4 仲裁，T-10）。"""
+    """确定性每日处方生成（SHA-256 确定性无放回轮换、词库与伤病过滤、P0-P4 仲裁，T-10）。"""
     env_adj = evaluate_environment(env_input or EnvironmentInput())
     readiness = assess_readiness(telemetry, readiness_ctx)
     arb = arbitrate(
@@ -250,7 +293,7 @@ def generate_daily_prescription(
         inj = set(profile.injury_flags)
         equip = set(profile.available_equipment)
         pool = [
-            ex for ex in _CATALOG
+            ex for ex in _load_merged_catalog()
             if ex["equipment"] in equip and not (inj & set(ex["contraindicated"]))
         ]
         if not pool:
@@ -259,12 +302,14 @@ def generate_daily_prescription(
                 "name": "呼吸松解",
                 "modality": SportModality.MOBILITY,
             }]
+        remaining = list(pool)
         main_blocks = []
         for idx in range(min(3, len(pool))):
             digest = hashlib.sha256(
                 f"{profile.athlete_id}:{target_date.isoformat()}:{idx}".encode()
             ).hexdigest()
-            pick = pool[int(digest[:8], 16) % len(pool)]
+            pick = remaining.pop(int(digest[:8], 16) % len(remaining))
+            is_iso = _is_isometric_exercise(pick["exercise_id"], pick["name"])
             main_blocks.append(
                 PrescribedExercise(
                     order=idx + 1,
@@ -272,7 +317,7 @@ def generate_daily_prescription(
                     name=pick["name"],
                     modality=pick["modality"],
                     sets=3,
-                    reps_or_duration="10 reps",
+                    reps_or_duration="45s hold" if is_iso else "10 reps",
                     intensity_target=readiness.intensity_anchor,
                     rest_sec=90,
                     rest_type="passive",

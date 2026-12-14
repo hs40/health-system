@@ -14,16 +14,17 @@ def estimate_hr_max(
     age: int,
     *,
     measured_hr_max: int | None = None,
-    formula: Literal["tanaka", "gellish", "gulati"] = "tanaka",
+    formula: Literal["tanaka", "gellish", "gulati"] | None = None,
     sex: str = "male",
 ) -> int:
     """实测 HRmax 优先；缺失时按 Tanaka (208-0.7*age)、Gellish 或 Gulati 估算。"""
     if measured_hr_max is not None and 110 <= int(measured_hr_max) <= 230:
         return int(measured_hr_max)
     a = float(age)
-    if formula == "gulati":
+    eff_formula = formula or ("gulati" if str(sex).lower() == "female" else "tanaka")
+    if eff_formula == "gulati":
         return _round_half_up(206.0 - 0.88 * a)
-    if formula == "gellish":
+    if eff_formula == "gellish":
         return _round_half_up(207.0 - 0.7 * a)
     return _round_half_up(208.0 - 0.7 * a)
 

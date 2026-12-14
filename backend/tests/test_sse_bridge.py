@@ -267,3 +267,76 @@ def test_evaluate_day_for_host_ignores_qweather_and_yesterday_env(tmp_path: Path
         assert res_today.in_activity_env["temp_c"] == 19.5
         assert res_today.environment.heat_risk is HeatRisk.NORMAL
         assert res_today.environment.volume_multiplier == 1.0
+
+
+def test_evaluate_day_for_host_single_day_rhr_plus5_not_p1_vs_3days_p1(tmp_path: Path) -> None:
+    """单日 RHR +5.1 bpm 不被 sse 误判 ENDURANCE_OT/P1；连续 3 日 >+5 bpm 时触发 P1。"""
+    from sse.schemas import OtClassification
+
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 14)
+    with mem_session() as sess:
+        sess.add(
+            db_models.BaselineRow(
+                metric="resting_heart_rate",
+                version=1,
+                window_days=28,
+                mean=50.0,
+                std=2.0,
+                p10=48.0,
+                p90=53.0,
+                mature=True,
+            )
+        )
+        sess.add(
+            db_models.BaselineRow(
+                metric="ln_rmssd",
+                version=1,
+                window_days=28,
+                mean=4.1,
+                std=0.15,
+                p10=3.9,
+                p90=4.3,
+                mature=True,
+            )
+        )
+        # D-2, D-1 正常 RHR=50，仅 D0 单日 RHR=55.1 (+5.1 bpm) 且 HRV 正常、8h 睡眠
+        for offset, rhr in ((2, 50), (1, 50), (0, 55)):
+            d_i = day - dt.timedelta(days=offset)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d_i,
+                    resting_heart_rate=rhr,
+                    hrv_last_night_avg=62.0,
+                    sleep_duration_sec=8 * 3600,
+                    sleep_score=85,
+                    body_battery_morning=82,
+                ),
+            )
+        sess.commit()
+
+        res_1d = evaluate_day_for_host(sess, day, s)
+        assert res_1d.readiness.ot_classification is OtClassification.NONE
+        assert res_1d.host_priority is not PriorityLevel.REST
+
+        # 改为连续 3 日 RHR=56 (+6 bpm > +5 bpm) -> 触发 ENDURANCE_OT & P1
+        for offset in (2, 1, 0):
+            d_i = day - dt.timedelta(days=offset)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d_i,
+                    resting_heart_rate=56,
+                    hrv_last_night_avg=62.0,
+                    sleep_duration_sec=8 * 3600,
+                    sleep_score=85,
+                    body_battery_morning=82,
+                ),
+            )
+        sess.commit()
+
+        res_3d = evaluate_day_for_host(sess, day, s)
+        assert res_3d.readiness.ot_classification is OtClassification.ENDURANCE_OT
+        assert res_3d.arbitration.highest_priority == "P1"
+        assert res_3d.host_priority is PriorityLevel.REST

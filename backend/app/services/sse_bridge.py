@@ -113,6 +113,7 @@ def evaluate_host_arbitration(
     rhr_baseline_mean: float | None = None,
     rhr_baseline_std: float | None = None,
     rhr_is_14d_low: bool = False,
+    consecutive_rhr_elevated_days: int = 0,
     sleep_hours: float | None = None,
     sleep_score: float | None = None,
     body_battery_morning: float | None = None,
@@ -173,6 +174,7 @@ def evaluate_host_arbitration(
         acwr_ratio=eff_acwr,
         monotony_7d=monotony_7d,
         altitude_m=float(env_input.altitude_m) if env_input else 0.0,
+        consecutive_rhr_elevated_days=consecutive_rhr_elevated_days,
     )
     readiness = assess_readiness(telemetry, rd_ctx)
     env_adj = evaluate_environment(env_input or EnvironmentInput())
@@ -410,17 +412,33 @@ def evaluate_day_for_host(
     ln_rr_b = bs.get("ln_rmssd_rr_ratio")
     rhr_b = bs.get("resting_heart_rate")
 
+    recent_std_rows = load_standard_range(
+        session, day - dt.timedelta(days=14), day - dt.timedelta(days=1)
+    )
     recent_rhr = [
         float(d.resting_heart_rate)
-        for d in load_standard_range(
-            session, day - dt.timedelta(days=14), day - dt.timedelta(days=1)
-        )
+        for d in recent_std_rows
         if d.resting_heart_rate is not None
     ]
     rhr_val = float(sd_eff.resting_heart_rate) if (sd_eff and sd_eff.resting_heart_rate) else None
     rhr_14d_low = bool(
         rhr_val is not None and len(recent_rhr) >= 7 and rhr_val <= min(recent_rhr)
     )
+    rhr_by_day = {
+        d.date: float(d.resting_heart_rate)
+        for d in recent_std_rows
+        if d.resting_heart_rate is not None
+    }
+    if rhr_val is not None:
+        rhr_by_day[day] = rhr_val
+    consec_rhr_elev = 0
+    if rhr_b is not None and rhr_b.mature:
+        for offset in range(3):
+            v = rhr_by_day.get(day - dt.timedelta(days=offset))
+            if v is not None and v - float(rhr_b.mean) > 5.0:
+                consec_rhr_elev += 1
+            else:
+                break
 
     in_act_env = _extract_in_activity_env(session, day)
     eff_env = env_input
@@ -469,6 +487,7 @@ def evaluate_day_for_host(
         rhr_baseline_mean=rhr_b.mean if (rhr_b and rhr_b.mature) else None,
         rhr_baseline_std=rhr_b.std if (rhr_b and rhr_b.mature) else None,
         rhr_is_14d_low=rhr_14d_low,
+        consecutive_rhr_elevated_days=consec_rhr_elev,
         sleep_hours=sleep_h,
         sleep_score=(
             float(sd_eff.sleep_score)

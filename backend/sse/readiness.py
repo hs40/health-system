@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from sse.baseline import adjust_hr_ex_environment, detect_parasympathetic_saturation, z_score
@@ -84,6 +85,7 @@ class ReadinessContext:
     performance_drop_pct: float = 0.0
     deload_2w_failed: bool = False
     has_wearable_load: bool = True
+    consecutive_rhr_elevated_days: int = 0
 
 
 def assess_readiness(
@@ -96,23 +98,46 @@ def assess_readiness(
     notes: list[str] = []
 
     sub_scores: list[tuple[float, float]] = []
+    eff_ln_rmssd = telemetry.ln_rmssd
+    if eff_ln_rmssd is None and telemetry.rmssd_ms is not None and telemetry.rmssd_ms > 0:
+        eff_ln_rmssd = math.log(float(telemetry.rmssd_ms))
+
     ln_z: float | None = None
-    if telemetry.ln_rmssd is not None and c.ln_rmssd_baseline_mean is not None:
+    if eff_ln_rmssd is not None and c.ln_rmssd_baseline_mean is not None:
         ln_z = z_score(
-            telemetry.ln_rmssd,
+            eff_ln_rmssd,
             c.ln_rmssd_baseline_mean,
             c.ln_rmssd_baseline_std or 0.15,
             lower_is_better=False,
             std_floor=0.05,
         )
-        s_hrv = _score_from_z(ln_z)
-        if (
-            ln_z <= -1.0
-            and telemetry.rhr_bpm is not None
-            and c.rhr_baseline_mean is not None
-            and telemetry.rhr_bpm - c.rhr_baseline_mean > 3.0
-        ):
-            s_hrv = _clamp(s_hrv - 10.0)
+
+    # 副交感神经饱和检测（T-18）：提前至 HRV 评分前，命中后豁免低 HRV 扣分
+    wellness_good = (
+        telemetry.wellness is None or telemetry.wellness.hooper_positive_sum >= 16.0
+    )
+    para_sat = detect_parasympathetic_saturation(
+        ln_rmssd_z=ln_z,
+        rhr_bpm=telemetry.rhr_bpm,
+        rhr_baseline=c.rhr_baseline_mean,
+        rhr_is_14d_low=c.rhr_is_14d_low,
+        wellness_good=wellness_good,
+    )
+    if para_sat:
+        notes.append("识别为副交感神经饱和（Parasympathetic Saturation）：排除假红旗过度训练误判")
+
+    if ln_z is not None:
+        if para_sat:
+            s_hrv = 80.0
+        else:
+            s_hrv = _score_from_z(ln_z)
+            if (
+                ln_z <= -1.0
+                and telemetry.rhr_bpm is not None
+                and c.rhr_baseline_mean is not None
+                and telemetry.rhr_bpm - c.rhr_baseline_mean > 3.0
+            ):
+                s_hrv = _clamp(s_hrv - 10.0)
         sub_scores.append((0.30, s_hrv))
 
     if telemetry.rhr_bpm is not None and c.rhr_baseline_mean is not None:
@@ -125,7 +150,12 @@ def assess_readiness(
         )
         sub_scores.append((0.20, _score_from_z(rhr_z)))
 
-    if telemetry.sleep_score is not None:
+    if telemetry.sleep_score is not None and telemetry.sleep_hours is not None:
+        capped_sleep = min(
+            _clamp(telemetry.sleep_score), _sleep_score_from_hours(telemetry.sleep_hours)
+        )
+        sub_scores.append((0.25, capped_sleep))
+    elif telemetry.sleep_score is not None:
         sub_scores.append((0.25, _clamp(telemetry.sleep_score)))
     elif telemetry.sleep_hours is not None:
         sub_scores.append((0.25, _sleep_score_from_hours(telemetry.sleep_hours)))
@@ -146,20 +176,6 @@ def assess_readiness(
     else:
         score = 75.0
         notes.append("无有效生理维度，默认中性准备度 75.0")
-
-    # 副交感神经饱和检测（T-18）
-    wellness_good = (
-        telemetry.wellness is None or telemetry.wellness.hooper_positive_sum >= 16.0
-    )
-    para_sat = detect_parasympathetic_saturation(
-        ln_rmssd_z=ln_z,
-        rhr_bpm=telemetry.rhr_bpm,
-        rhr_baseline=c.rhr_baseline_mean,
-        rhr_is_14d_low=c.rhr_is_14d_low,
-        wellness_good=wellness_good,
-    )
-    if para_sat:
-        notes.append("识别为副交感神经饱和（Parasympathetic Saturation）：排除假红旗过度训练误判")
 
     # 过度训练分级状态机（T-19 / T-18）
     ot_class = OtClassification.NONE
@@ -195,6 +211,7 @@ def assess_readiness(
             telemetry.rhr_bpm is not None
             and c.rhr_baseline_mean is not None
             and telemetry.rhr_bpm - c.rhr_baseline_mean > 5.0
+            and (c.consecutive_rhr_elevated_days >= 3 or c.hooper_low_fatigue_days >= 3)
         )
         or (
             telemetry.hr_ex_bpm is not None
@@ -203,7 +220,7 @@ def assess_readiness(
         )
     ):
         ot_class = OtClassification.ENDURANCE_OT
-        notes.append("晨脉 >+5 bpm 或次最大心率 >+7 bpm：触发耐力过度训练拦截")
+        notes.append("连续 >=3 天晨脉 >+5 bpm 或次最大心率 >+7 bpm：触发耐力过度训练拦截")
     elif c.hooper_low_fatigue_days > 7 or c.performance_drop_pct >= 10.0:
         ot_class = OtClassification.NFOR
         notes.append("持续高疲劳 >7 天或性能下降 >=10%：判定 NFOR 风险")

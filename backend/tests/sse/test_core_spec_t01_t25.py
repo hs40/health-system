@@ -524,3 +524,169 @@ def test_t25_flight_24h_weekly_spike_30pct_and_daniels_detraining() -> None:
     assert daniels_detraining_retention(
         75, has_lower_body_cross_training=False
     ) == pytest.approx(0.800)
+
+
+def test_v502_phase1_core_readiness_and_arbitration_fixes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """v5.0.2 Phase 1 回归锁定：RHR单日不误杀、饱和不扣分、rmssd_ms、睡眠封顶与CR-09。"""
+    # 1. 单日 RHR +5.1 bpm + 正常 HRV/8h 睡眠不触发 ENDURANCE_OT / P1；连续 3 日 > +5 bpm 触发
+    tel_rhr1 = DailyTelemetry(
+        telemetry_date=D0,
+        ln_rmssd=4.0,
+        rhr_bpm=55.1,
+        sleep_hours=8.0,
+        sleep_score=85.0,
+    )
+    rd_1d = assess_readiness(
+        tel_rhr1,
+        ReadinessContext(
+            ln_rmssd_baseline_mean=4.0,
+            ln_rmssd_baseline_std=0.15,
+            rhr_baseline_mean=50.0,
+            rhr_baseline_std=2.5,
+            consecutive_rhr_elevated_days=1,
+        ),
+    )
+    assert rd_1d.ot_classification is OtClassification.NONE
+    arb_1d = arbitrate(AthleteProfile(), tel_rhr1, rd_1d, enable_p0=False)
+    assert arb_1d.highest_priority != "P1"
+
+    rd_3d = assess_readiness(
+        tel_rhr1,
+        ReadinessContext(
+            ln_rmssd_baseline_mean=4.0,
+            ln_rmssd_baseline_std=0.15,
+            rhr_baseline_mean=50.0,
+            rhr_baseline_std=2.5,
+            consecutive_rhr_elevated_days=3,
+        ),
+    )
+    assert rd_3d.ot_classification is OtClassification.ENDURANCE_OT
+    arb_3d = arbitrate(AthleteProfile(), tel_rhr1, rd_3d, enable_p0=False)
+    assert arb_3d.highest_priority == "P1"
+
+    # 2. 副交感神经饱和：极低 ln_z (-3.87) + rhr=-3 + 14d_low=True + sleep_score=60 不跌入 ORANGE/P2
+    rd_sat = assess_readiness(
+        DailyTelemetry(
+            telemetry_date=D0,
+            ln_rmssd=3.42,
+            rhr_bpm=47.0,
+            sleep_score=60.0,
+        ),
+        ReadinessContext(
+            ln_rmssd_baseline_mean=4.0,
+            ln_rmssd_baseline_std=0.15,
+            rhr_baseline_mean=50.0,
+            rhr_baseline_std=2.0,
+            rhr_is_14d_low=True,
+        ),
+    )
+    assert rd_sat.parasympathetic_saturation is True
+    assert rd_sat.zone in (ReadinessZone.GREEN, ReadinessZone.YELLOW)
+    assert rd_sat.score >= 65.0
+
+    # 3. 仅传 rmssd_ms（ln_rmssd=None）自动换算 ln(rmssd_ms) 参与评分与饱和检测
+    rd_ms = assess_readiness(
+        DailyTelemetry(
+            telemetry_date=D0,
+            ln_rmssd=None,
+            rmssd_ms=math.exp(3.42),
+            rhr_bpm=47.0,
+            sleep_score=60.0,
+        ),
+        ReadinessContext(
+            ln_rmssd_baseline_mean=4.0,
+            ln_rmssd_baseline_std=0.15,
+            rhr_baseline_mean=50.0,
+            rhr_baseline_std=2.0,
+            rhr_is_14d_low=True,
+        ),
+    )
+    assert rd_ms.parasympathetic_saturation is True
+    assert rd_ms.score == rd_sat.score
+
+    # 4. 5.5h + sleep_score=70 受 <6h <= 55 硬封顶约束（(35 + 0.5*20)=45，而非 70）
+    rd_sleep_cap = assess_readiness(
+        DailyTelemetry(telemetry_date=D0, sleep_hours=5.5, sleep_score=70.0)
+    )
+    assert rd_sleep_cap.score == pytest.approx(45.0, abs=0.1)
+
+    # 5. YELLOW -> P4 返回 volume_multiplier=1.0
+    rd_yel = assess_readiness(DailyTelemetry(telemetry_date=D0, sleep_score=72.0))
+    assert rd_yel.zone is ReadinessZone.YELLOW
+    arb_yel = arbitrate(
+        AthleteProfile(), DailyTelemetry(telemetry_date=D0), rd_yel, enable_p0=False
+    )
+    assert arb_yel.highest_priority == "P4"
+    assert arb_yel.volume_multiplier == 1.0
+
+    # 6. CR-09 激活（力量后 <5min CWI）
+    arb_cr09 = arbitrate(
+        AthleteProfile(),
+        DailyTelemetry(telemetry_date=D0, sleep_score=85.0),
+        assess_readiness(DailyTelemetry(telemetry_date=D0, sleep_score=85.0)),
+        ctx=ArbitrationContext(post_strength_cwi_minutes=3.0),
+    )
+    assert arb_cr09.highest_priority == "P3"
+    assert any("CR-09" in n for n in arb_cr09.arbitration_notes)
+    assert "POST_STRENGTH_CWI" in arb_cr09.blocked_modalities
+
+    # 7. 低铁蛋白 < 25：力量日不清零主块，跑步日触发 P1
+    tel_fe = DailyTelemetry(telemetry_date=D0, ferritin_ng_ml=18.0, sleep_score=85.0)
+    rd_fe = assess_readiness(tel_fe)
+    arb_fe_str = arbitrate(
+        AthleteProfile(),
+        tel_fe,
+        rd_fe,
+        ctx=ArbitrationContext(planned_modality=SportModality.STRENGTH),
+    )
+    assert arb_fe_str.highest_priority != "P1"
+    assert arb_fe_str.main_blocks_cleared is False
+    assert arb_fe_str.volume_multiplier > 0.0
+
+    arb_fe_run = arbitrate(
+        AthleteProfile(),
+        tel_fe,
+        rd_fe,
+        ctx=ArbitrationContext(planned_modality=SportModality.RUNNING),
+    )
+    assert arb_fe_run.highest_priority == "P1"
+    assert arb_fe_run.volume_multiplier == 0.0
+    assert arb_fe_run.main_blocks_cleared is True
+
+    # 8. estimate_hr_max 尊重 sex="female"
+    assert estimate_hr_max(30, sex="female") == 180
+    assert estimate_hr_max(30, sex="male") == 187
+
+    # 9. generate_daily_prescription 无放回抽样 + bw_plank 输出秒数保持而非 reps
+    import sse.periodization as per_mod
+
+    presc = generate_daily_prescription(
+        AthleteProfile(athlete_id="u_unique", available_equipment=("NONE_BODYWEIGHT",)),
+        DailyTelemetry(telemetry_date=D0, sleep_score=85.0),
+        D0,
+    )
+    assert len(presc.main_blocks) == 3
+    assert len({b.exercise_id for b in presc.main_blocks}) == 3
+
+    monkeypatch.setattr(
+        per_mod,
+        "_load_merged_catalog",
+        lambda: [
+            {
+                "exercise_id": "bw_plank",
+                "name": "平板支撑",
+                "modality": SportModality.STRENGTH,
+                "equipment": "NONE_BODYWEIGHT",
+                "contraindicated": (),
+            }
+        ],
+    )
+    plank_rx = generate_daily_prescription(
+        AthleteProfile(athlete_id="u_plank", available_equipment=("NONE_BODYWEIGHT",)),
+        DailyTelemetry(telemetry_date=D0, sleep_score=85.0),
+        D0,
+    )
+    assert len(plank_rx.main_blocks) == 1
+    assert plank_rx.main_blocks[0].exercise_id == "bw_plank"
+    assert "hold" in plank_rx.main_blocks[0].reps_or_duration
+    assert "reps" not in plank_rx.main_blocks[0].reps_or_duration
