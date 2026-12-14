@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     raw_data_dir: Path = Path("./data/raw")
     db_path: Path = Path("./data/db/health.db")
     audit_dir: Path = Path("./data/audit")
+    knowledge_db_path: Path = Path("./data/knowledge/sports_science.fts.db")
 
     # —— Garmin ——
     garmin_email: str | None = None

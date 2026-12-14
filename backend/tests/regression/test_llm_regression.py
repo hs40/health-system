@@ -280,3 +280,35 @@ def test_regression_set_covers_all_categories():
     }
     # 计划生成拦截 + 策略版本变化由独立测试覆盖
     assert required <= covered
+
+
+def test_deterministic_nutrition_and_sse_priority_isolation() -> None:
+    """确定性营养决策树 + SSE 宿主优先级与主观/AI 层严格隔离回归。"""
+    from app.services.sse_bridge import evaluate_host_arbitration
+    from sse.nutrition import NutritionInput, build_nutrition_plan
+    from sse.schemas import PrimaryGoal, SportModality
+
+    str_plan = build_nutrition_plan(
+        NutritionInput(
+            body_mass_kg=75.0,
+            modality=SportModality.STRENGTH,
+            primary_goal=PrimaryGoal.HYPERTROPHY,
+            duration_min=55.0,
+        )
+    )
+    assert str_plan.protein_g_per_kg_range == (1.7, 2.2)
+    assert "CR-09" in str_plan.cwi_guardrail_note
+
+    res = evaluate_host_arbitration(
+        as_of_date=D,
+        hrv_rmssd_ms=42.0,
+        ln_rmssd_baseline_mean=3.85,
+        ln_rmssd_baseline_std=0.20,
+        rhr_bpm=53.0,
+        rhr_baseline_mean=52.0,
+        rhr_baseline_std=2.5,
+        sleep_hours=6.4,
+        sleep_score=68.0,
+        body_battery_morning=66.0,
+    )
+    assert res.host_priority is PriorityLevel.MAINTAIN

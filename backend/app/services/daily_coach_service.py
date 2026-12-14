@@ -38,6 +38,7 @@ from app.services.daily_plan_gate import (
     week_day_context,
     yesterday_training_context,
 )
+from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import (
     confirm_and_save_session,
     latest_active_proposal,
@@ -53,7 +54,8 @@ from app.storage.config_store import effective_llm_config, effective_training_pr
 from app.storage.derived_store import all_latest_baselines, load_range
 from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
-from sse.schemas import DataTier, SportModality
+from sse.nutrition import NutritionInput, build_nutrition_plan
+from sse.schemas import DataTier, PrimaryGoal, SportModality
 
 logger = logging.getLogger("hs.services.daily_coach")
 _SPORTS = {s.value: s for s in Sport}
@@ -65,11 +67,8 @@ _DAILY_COACH_SYSTEM = (
     "（最大力量 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s），"
     "严禁连续两天力量或高强度跑次日力量。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
-    "营养与补水决策树（写入 coach_rationale）："
-    "1) 短/中低强度且减脂期：仅充分补水与电解质，严禁额外喝含糖运动饮料抵消赤字；"
-    "2) 高强间歇/大汗长跑：按体重丢失 150% 补含钠（~500 mg/L）液体，"
-    "30min–2h 窗配 1.0–1.2 g/kg 碳水 + 10–20g 蛋白；"
-    "3) 力量课后 2h 内保证 15–25g 优质蛋白，全天蛋白 1.6–2.0 g/kg/d 保瘦体重。"
+    "营养补水、CR-09 禁忌与执教口令必须严格复述给定 JSON 中的 deterministic_nutrition "
+    "与 knowledge_refs（严禁擅自改写蛋白/碳水克重区间或放宽规则限制，只做通俗解读与口令呈现）。"
     "输出必须是合法 JSON 对象。"
 )
 _DAILY_COACH_ASK = (
@@ -133,6 +132,44 @@ def _call_daily_coach_llm(
     if not adapter.ready:
         return None
     prof = effective_training_profile(session, settings)
+    sd_today = get_standard(session, day)
+    env_today = get_environment(session, day)
+    modality = (
+        SportModality.STRENGTH
+        if (planned and planned.sport is Sport.STRENGTH)
+        else SportModality.RUNNING
+    )
+    goal_p = str(prof.goal_priorities[0]) if prof.goal_priorities else "body_comp"
+    sse_goal = (
+        PrimaryGoal.HYPERTROPHY if "strength" in goal_p
+        else (PrimaryGoal.ENDURANCE_PERFORMANCE if "endurance" in goal_p
+              else PrimaryGoal.BODY_COMP_HEALTH)
+    )
+    det_nutr = build_nutrition_plan(
+        NutritionInput(
+            body_mass_kg=float((sd_today.weight_kg if sd_today else None) or 70.0),
+            modality=modality,
+            primary_goal=sse_goal,
+            duration_min=float((planned.duration_min if planned else None) or 45.0),
+            intensity_zone=str(
+                (planned.target_hr_zone if planned else None) or verdict.max_hr_zone or "Z2"
+            ),
+            ambient_temp_c=env_today.temp_c if (env_today and env_today.available) else None,
+            is_fat_loss_phase="fat" in goal_p or "body" in goal_p,
+        )
+    )
+    cr_codes = [
+        str(n).split(" ")[0]
+        for n in (verdict.evidence.get("sse") or {}).get("concurrent_guardrails", [])
+        if str(n).startswith("CR-")
+    ]
+    kb_hits = search_knowledge(
+        settings.knowledge_db_path,
+        query=planned.name if planned else "",
+        tags=("strength" if modality is SportModality.STRENGTH else "running", "nutrition"),
+        codes=cr_codes,
+        limit=3,
+    )
     context = {
         "date": day.isoformat(),
         "goal_priorities": [GOAL_LABELS[k] for k in prof.goal_priorities],
@@ -146,6 +183,11 @@ def _call_daily_coach_llm(
              "duration_min": planned.duration_min, "target_hr_zone": planned.target_hr_zone}
             if planned else None
         ),
+        "deterministic_nutrition": det_nutr.to_prompt_dict(),
+        "knowledge_refs": [
+            {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
+            for s in kb_hits
+        ],
         "rule_verdict": {
             "decision": verdict.decision.value, "readiness_score": verdict.readiness_score,
             "max_hr_zone": verdict.max_hr_zone, "min_duration_min": verdict.min_duration_min,

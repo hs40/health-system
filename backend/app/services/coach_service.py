@@ -13,17 +13,21 @@ from app.config import Settings
 from app.db.models import DailyReportRow
 from app.errors import AppError
 from app.schemas.domain import DailyReport, TrainingSession
-from app.schemas.enums import AuditCategory, ErrorCode
+from app.schemas.enums import AuditCategory, ErrorCode, Sport
 from app.services.daily_plan_gate import resolve_daily_risk
+from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import save_daily_report_mutation
 from app.storage.audit_store import record as audit
 from app.storage.config_store import effective_llm_config
+from sse.nutrition import NutritionInput, build_nutrition_plan
+from sse.schemas import SportModality
 
 logger = logging.getLogger("hs.services.coach")
 ANALYSIS_SYSTEM = (
-    "你是一名严谨的运动与恢复分析助手。你只依据给定的聚合指标与生活日志摘要做解释与建议，"
-    "不诊断疾病、不给出用药建议。当出现饮酒 Day+1 恢复下降、"
-    "夜班、夜间最低血氧 <80% 或周均体重显著变动预警时，"
+    "你是一名严谨的运动与恢复分析助手。你只依据给定的聚合指标、sse 客观仲裁、"
+    "deterministic_nutrition 营养方案与 knowledge_refs 手册依据做通俗解释与口令提醒，"
+    "严禁越权修改规则优先级或营养区间，不诊断疾病、不给出用药建议。"
+    "当出现饮酒 Day+1 恢复下降、夜班、夜间最低血氧 <80% 或周均体重显著变动预警时，"
     "必须给予温和且明确的风险/营养提醒并建议保守训练；"
     "若数据不足或存在风险标记，必须明确指出并建议保守处理。输出必须是 JSON 对象。"
 )
@@ -52,6 +56,7 @@ def _report_payload(report: DailyReport) -> dict:
         "priority": risk.priority.value if risk else None,
         "data_state": risk.data_state.value if risk else None,
         "risk_rules": risk.triggered_rules if risk else [],
+        "sse": (risk.evidence.get("sse") if risk and risk.evidence else None),
         "missing_inputs": risk.missing_inputs if risk else [],
         "data_quality": report.quality.grade.value,
         "quality_missing": report.quality.missing,
@@ -76,11 +81,42 @@ def analyze_daily(
         raise AppError(ErrorCode.NOT_FOUND, f"日报不存在，无法分析: {day}")
     report = DailyReport(**row.payload)
     report.risk = report.risk or resolve_daily_risk(session, report)
+    payload = _report_payload(report)
+    sse_ev = (
+        (report.risk.evidence or {}).get("sse")
+        if (report.risk and report.risk.evidence)
+        else {}
+    )
+    has_str = any(s.sport is Sport.STRENGTH for s in report.sessions)
+    nutr = build_nutrition_plan(
+        NutritionInput(
+            body_mass_kg=float((report.recovery or {}).get("weight_kg") or 70.0),
+            modality=SportModality.STRENGTH if has_str else SportModality.RUNNING,
+            duration_min=float(sum((s.duration_min or 0) for s in report.sessions) or 45.0),
+        )
+    )
+    cr_codes = [
+        str(n).split(" ")[0]
+        for n in (sse_ev or {}).get("concurrent_guardrails", [])
+        if str(n).startswith("CR-")
+    ]
+    kb_hits = search_knowledge(
+        settings.knowledge_db_path,
+        query="恢复" if report.risk.priority.value in ("P1", "P2") else "力量与耐力",
+        tags=("recovery", "strength" if has_str else "running", "nutrition"),
+        codes=cr_codes,
+        limit=3,
+    )
+    payload["deterministic_nutrition"] = nutr.to_prompt_dict()
+    payload["knowledge_refs"] = [
+        {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
+        for s in kb_hits
+    ]
 
     llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     ask = (
-        "以下是当日聚合指标（JSON）：\n"
-        + json.dumps(_report_payload(report), ensure_ascii=False)
+        "以下是当日聚合指标与确定性处方上下文（JSON）：\n"
+        + json.dumps(payload, ensure_ascii=False)
         + "\n请输出 JSON，字段：summary(string)、over_under(string，过量/不足分析)、"
         "suggestions(string[]，可执行建议)、cautions(string[]，注意事项)。"
     )
