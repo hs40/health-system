@@ -188,46 +188,71 @@ def _isometric_hold_sec(exercise: str) -> float | None:
     return float(sec) if sec > 0 else None
 
 
+def _build_strength_step(
+    order: int,
+    it: StrengthSet,
+    mapping: Any,
+    *,
+    desc: str,
+    end_cond: dict[str, Any],
+    end_val: float,
+) -> dict[str, Any]:
+    step: dict[str, Any] = {
+        "type": "ExecutableStepDTO",
+        "stepOrder": order,
+        "stepType": _step_type_dto("interval"),
+        "endCondition": dict(end_cond),
+        "endConditionValue": end_val,
+        "targetType": dict(_NO_TARGET),
+        "category": mapping.garmin_category,
+        "description": desc,
+    }
+    if mapping.garmin_exercise_name:
+        step["exerciseName"] = mapping.garmin_exercise_name
+    if it.load_kg is not None and float(it.load_kg) > 0:
+        step["weightValue"] = round(float(it.load_kg), 2)
+        step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
+    return step
+
+
+def _rest_step(order: int, duration_sec: float, description: str) -> dict[str, Any]:
+    return {
+        "type": "ExecutableStepDTO",
+        "stepOrder": order,
+        "stepType": _step_type_dto("rest"),
+        "endCondition": dict(_COND_TIME),
+        "endConditionValue": float(duration_sec),
+        "targetType": dict(_NO_TARGET),
+        "description": description,
+    }
+
+
 def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
-    """构造 Garmin 原生力量 RepeatGroupDTO（reps/等长计时、单双侧拆分、kg 与组休）。"""
+    """构造 Garmin 原生力量 RepeatGroupDTO（reps/等长计时、单双侧拆分与换侧休息、kg 与组休）。"""
     mapping = map_exercise(it.exercise)
     hold_sec = _isometric_hold_sec(it.exercise)
-    end_cond = dict(_COND_TIME if hold_sec is not None else _COND_REPS)
+    end_cond = _COND_TIME if hold_sec is not None else _COND_REPS
     end_val = hold_sec if hold_sec is not None else float(max(1, int(it.reps)))
-    side_descs = (
-        (f"{it.exercise}（左侧）", f"{it.exercise}（右侧）")
-        if _is_per_side(it.exercise)
-        else (it.exercise,)
-    )
 
     children: list[dict[str, Any]] = []
-    for idx, desc in enumerate(side_descs, start=1):
-        ex_step: dict[str, Any] = {
-            "type": "ExecutableStepDTO",
-            "stepOrder": order + idx,
-            "stepType": _step_type_dto("interval"),
-            "endCondition": dict(end_cond),
-            "endConditionValue": end_val,
-            "targetType": dict(_NO_TARGET),
-            "category": mapping.garmin_category,
-            "description": desc,
-        }
-        if mapping.garmin_exercise_name:
-            ex_step["exerciseName"] = mapping.garmin_exercise_name
-        if it.load_kg is not None and float(it.load_kg) > 0:
-            ex_step["weightValue"] = round(float(it.load_kg), 2)
-            ex_step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
-        children.append(ex_step)
+    if _is_per_side(it.exercise):
+        switch_sec = float(min(15, max(10, int(it.rest_sec) // 4))) if it.rest_sec > 0 else 15.0
+        children.append(_build_strength_step(
+            order + 1, it, mapping,
+            desc=f"{it.exercise}（左侧）", end_cond=end_cond, end_val=end_val,
+        ))
+        children.append(_rest_step(order + 2, switch_sec, "换侧过渡休息"))
+        children.append(_build_strength_step(
+            order + 3, it, mapping,
+            desc=f"{it.exercise}（右侧）", end_cond=end_cond, end_val=end_val,
+        ))
+    else:
+        children.append(_build_strength_step(
+            order + 1, it, mapping, desc=it.exercise, end_cond=end_cond, end_val=end_val
+        ))
 
     if it.rest_sec > 0:
-        children.append({
-            "type": "ExecutableStepDTO",
-            "stepOrder": order + len(children) + 1,
-            "stepType": _step_type_dto("rest"),
-            "endCondition": dict(_COND_TIME),
-            "endConditionValue": float(it.rest_sec),
-            "targetType": dict(_NO_TARGET),
-        })
+        children.append(_rest_step(order + len(children) + 1, float(it.rest_sec), "组间休息"))
 
     label = (
         f"{it.exercise} {it.sets}×{it.reps}"
@@ -242,6 +267,53 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
         "smartRepeat": False,
         "description": label,
     }
+
+
+_GLOBAL_NOTE_RE = re.compile(r"（[^）]*各[^）]*）$")
+
+
+def _attach_exercise_mapping(step: dict[str, Any], name: str, *, is_stretch: bool) -> None:
+    if not name.strip():
+        return
+    clean = _GLOBAL_NOTE_RE.sub("", name.strip()).strip()
+    mapping = map_exercise(clean or name, is_stretch=is_stretch)
+    step["category"] = mapping.garmin_category
+    if mapping.garmin_exercise_name:
+        step["exerciseName"] = mapping.garmin_exercise_name
+
+
+def _strength_aux_steps(
+    start_order: int, kind: str, step_dict: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """把力量课 RAMP 热身与练后拉伸拆分为带 Garmin 官方动作键的步骤。"""
+    raw_name = str(step_dict.get("name") or "").strip()
+    total_sec = max(30, int(step_dict.get("duration_sec") or 120))
+    is_stretch = kind == "cooldown"
+
+    body = raw_name
+    for sep in ("：", ":"):
+        if sep in body:
+            body = body.split(sep, 1)[1].strip()
+            break
+    parts = [p.strip() for p in body.split("+") if p.strip()]
+
+    if len(parts) <= 1:
+        st = _step_from_dict(start_order, kind, step_dict, allow_dist=False)
+        _attach_exercise_mapping(st, raw_name, is_stretch=is_stretch)
+        return [st]
+
+    base = max(30, total_sec // len(parts))
+    out: list[dict[str, Any]] = []
+    for idx, part in enumerate(parts):
+        dur = (
+            total_sec - base * (len(parts) - 1)
+            if idx == len(parts) - 1 and total_sec >= 30 * len(parts)
+            else base
+        )
+        st = _step(start_order + idx, kind, part, duration_sec=dur)
+        _attach_exercise_mapping(st, part, is_stretch=is_stretch)
+        out.append(st)
+    return out
 
 
 def _next_order(steps: list[dict[str, Any]]) -> int:
@@ -259,7 +331,10 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
     """把 ``TrainingSession`` 转换为 Garmin 课程 JSON（支持间歇重复组、原生力量组与精确靶区）。"""
     steps: list[dict[str, Any]] = []
     for s in session.warmup:
-        steps.append(_step_from_dict(_next_order(steps), "warmup", s, allow_dist=False))
+        if session.sport == Sport.STRENGTH:
+            steps.extend(_strength_aux_steps(_next_order(steps), "warmup", s))
+        else:
+            steps.append(_step_from_dict(_next_order(steps), "warmup", s, allow_dist=False))
 
     main_items = list(session.main)
     if session.sport == Sport.STRENGTH and session.strength:
@@ -279,9 +354,12 @@ def to_garmin_workout(session: TrainingSession) -> dict[str, Any]:
                 )
 
     for s in session.cooldown:
-        steps.append(
-            _step(_next_order(steps), "cooldown", s.get("name"), duration_sec=s.get("duration_sec"))
-        )
+        if session.sport == Sport.STRENGTH:
+            steps.extend(_strength_aux_steps(_next_order(steps), "cooldown", s))
+        else:
+            steps.append(_step(
+                _next_order(steps), "cooldown", s.get("name"), duration_sec=s.get("duration_sec")
+            ))
 
     if not steps:
         steps.append(_step(1, "main", session.name, duration_sec=(session.duration_min or 30) * 60))

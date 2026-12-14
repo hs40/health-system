@@ -198,9 +198,10 @@ def test_garmin_bridge_specificity_and_bilateral_isometric_steps() -> None:
 
     rg_dead = steps[0]
     assert rg_dead["type"] == "RepeatGroupDTO"
-    assert len(rg_dead["workoutSteps"]) == 3
-    d_left, d_right, d_rest = rg_dead["workoutSteps"]
+    assert len(rg_dead["workoutSteps"]) == 4
+    d_left, d_sw, d_right, d_rest = rg_dead["workoutSteps"]
     assert d_left["description"].endswith("（左侧）")
+    assert d_sw["stepType"]["stepTypeKey"] == "rest" and d_sw["endConditionValue"] == 15.0
     assert d_right["description"].endswith("（右侧）")
     assert d_left["category"] == "HIP_STABILITY" and d_left["exerciseName"] == "DEAD_BUG"
     assert d_left["endCondition"]["conditionTypeKey"] == "reps"
@@ -209,9 +210,10 @@ def test_garmin_bridge_specificity_and_bilateral_isometric_steps() -> None:
 
     rg_plank = steps[1]
     assert rg_plank["type"] == "RepeatGroupDTO"
-    assert len(rg_plank["workoutSteps"]) == 3
-    p_left, p_right, p_rest = rg_plank["workoutSteps"]
+    assert len(rg_plank["workoutSteps"]) == 4
+    p_left, p_sw, p_right, p_rest = rg_plank["workoutSteps"]
     assert p_left["description"].endswith("（左侧）")
+    assert p_sw["stepType"]["stepTypeKey"] == "rest" and p_sw["endConditionValue"] == 15.0
     assert p_right["description"].endswith("（右侧）")
     assert p_left["category"] == "PLANK" and p_left["exerciseName"] == "SIDE_PLANK"
     assert p_left["endCondition"]["conditionTypeKey"] == "time"
@@ -222,6 +224,72 @@ def test_garmin_bridge_specificity_and_bilateral_isometric_steps() -> None:
 
     seen_orders: list[int] = []
     for st in steps:
+        seen_orders.append(st["stepOrder"])
+        for ch in st.get("workoutSteps") or []:
+            seen_orders.append(ch["stepOrder"])
+    assert seen_orders == list(range(1, len(seen_orders) + 1))
+
+
+def test_strength_warmup_and_cooldown_split_and_map_to_garmin_exercises() -> None:
+    """力量课热身与练后拉伸按 `+` 拆分并映射至官方 Garmin 动作键。"""
+    ts = TrainingSession(
+        id="str-aux-map",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.STRENGTH,
+        name="热身拉伸动作映射测试",
+        duration_min=30,
+        warmup=[
+            {"name": "RAMP-升温：原地快步踏步与轻开合跳", "duration_sec": 120},
+            {
+                "name": "RAMP-动态灵活：手足爬行×4 + 蜘蛛爬×4/侧 + 相扑深蹲×6 + 徒手过顶蹲×8",
+                "duration_sec": 120,
+            },
+            {
+                "name": "RAMP-Prehab 肩髋开关：俯卧 Y-T-W-L×8 + 单腿臀桥×8/侧 + 四足髋外旋×6/侧",
+                "duration_sec": 120,
+            },
+        ],
+        strength=[
+            StrengthSet(exercise="高脚杯深蹲", sets=3, reps=10, load_kg=10.0, rest_sec=60),
+        ],
+        cooldown=[
+            {
+                "name": "力量后静态拉伸：胸大肌展胸 + 背阔婴儿延伸 + 4字臀肌 + 仰卧扭转（各30s×2）",
+                "duration_sec": 480,
+            },
+            {"name": "副交感收尾：腹式三腔延长呼气", "duration_sec": 120},
+        ],
+    )
+    workout = to_garmin_workout(ts)
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    # warmup (1 + 4 + 3 = 8) + main (1) + cooldown (4 + 1 = 5) = 14 top-level steps
+    assert len(steps) == 14
+
+    warmups = [(st["category"], st.get("exerciseName")) for st in steps[:8]]
+    assert warmups == [
+        ("CARDIO", "JUMPING_JACKS"),
+        ("WARM_UP", "WALKOUT"),
+        ("WARM_UP", "ELBOW_TO_FOOT_LUNGE"),
+        ("SQUAT", "SUMO_SQUAT"),
+        ("SQUAT", "SQUAT"),
+        ("SHOULDER_STABILITY", "FLOOR_Y_RAISE"),
+        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE"),
+        ("HIP_STABILITY", "QUADRUPED_HIP_EXTENSION"),
+    ]
+
+    cooldowns = [(st["category"], st.get("exerciseName")) for st in steps[9:]]
+    assert cooldowns == [
+        ("WARM_UP", "STRETCH_PECTORAL"),
+        ("WARM_UP", "STRETCH_CHILDS_POSE"),
+        ("WARM_UP", "STRETCH_LYING_PIRIFORMIS"),
+        ("WARM_UP", "STRETCH_LYING_SPINAL_TWIST"),
+        ("POSE", "CORPSE"),
+    ]
+
+    seen_orders: list[int] = []
+    for st in steps:
+        if "category" in st:
+            assert is_valid_garmin_key(st["category"], st.get("exerciseName") or "")
         seen_orders.append(st["stepOrder"])
         for ch in st.get("workoutSteps") or []:
             seen_orders.append(ch["stepOrder"])

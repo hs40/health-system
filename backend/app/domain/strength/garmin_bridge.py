@@ -75,7 +75,7 @@ _CURATED_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
     (
         (
             "air squat", "full squat", "squat", "深蹲",
-            "徒手深蹲", "完全深蹲", "窄距深蹲", "宽距深蹲",
+            "徒手深蹲", "完全深蹲", "窄距深蹲", "宽距深蹲", "过顶蹲",
         ),
         "SQUAT/SQUAT",
     ),
@@ -156,19 +156,31 @@ _CURATED_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("jumping jack", "开合跳"), "CARDIO/JUMPING_JACKS"),
     (("bear crawl", "熊爬", "熊步", "鳄鱼爬", "蟹行"), "CARDIO/CARDIO_CORE_CRAWL"),
     (("calf raise", "提踵"), "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE"),
+    # RAMP 动态热身与激活
+    (("walkout", "inchworm", "手足爬行", "支撑行走"), "WARM_UP/WALKOUT"),
+    (("elbow to foot", "spiderman lunge", "蜘蛛爬", "肘触脚弓步"), "WARM_UP/ELBOW_TO_FOOT_LUNGE"),
+    (("y-t-w", "ytwl", "俯卧 y", "地板 y"), "SHOULDER_STABILITY/FLOOR_Y_RAISE"),
+    (("四足髋外旋", "跪姿髋", "quadruped hip"), "HIP_STABILITY/QUADRUPED_HIP_EXTENSION"),
+    (("walking high knees", "高抬腿", "快步踏步"), "WARM_UP/WALKING_HIGH_KNEES"),
     # 拉伸 / 瑜伽姿态 / 放松
     (("cobra", "眼镜蛇"), "POSE/BABY_COBRA"),
     (("cat", "猫式", "拱背"), "POSE/CAT"),
     (("cow", "牛式", "塌腰"), "POSE/COW"),
+    (("背阔婴儿", "婴儿延伸", "婴儿式伸展", "childs pose stretch"), "WARM_UP/STRETCH_CHILDS_POSE"),
     (("child", "婴儿"), "POSE/CHILDS"),
     (("butterfly", "bound angle", "蝴蝶", "束角", "双足相对"), "POSE/BOUND_ANGLE"),
-    (("pigeon", "4字", "figure 4"), "POSE/PIGEON"),
+    (("4字臀肌", "4字", "figure 4", "梨状肌", "piriformis"), "WARM_UP/STRETCH_LYING_PIRIFORMIS"),
+    (("pigeon", "鸽式"), "WARM_UP/STRETCH_PIGEON_POSE"),
     (("downward", "下犬"), "POSE/DOWNWARD_FACING_DOG"),
     (("calf stretch", "heel drop", "heel back calf", "小腿上部拉伸"), "CALF_RAISE/CALF_RAISE"),
     (("achilles stretch", "跟腱", "比目鱼肌拉伸"), "CALF_RAISE/SEATED_CALF_RAISE"),
-    (("knee-to-chest", "抱膝"), "POSE/KNEES_TO_CHEST"),
+    (("knee-to-chest", "抱膝"), "WARM_UP/WALKING_KNEE_HUGS"),
     (("hamstring stretch", "腘绳肌拉伸"), "POSE/STANDING_FORWARD_BEND"),
-    (("quad stretch", "股四头肌拉伸"), "WARM_UP/QUADRICEPS_STRETCH"),
+    (("quad stretch", "股四头"), "WARM_UP/STRETCH_QUAD"),
+    (("胸大肌", "展胸", "胸肌伸展", "pectoral stretch"), "WARM_UP/STRETCH_PECTORAL"),
+    (("仰卧扭转", "脊椎扭转", "脊柱扭转", "spinal twist"), "WARM_UP/STRETCH_LYING_SPINAL_TWIST"),
+    (("髂腰肌", "髋屈肌", "hip flexor"), "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR"),
+    (("腹式", "延长呼气", "副交感", "摊尸式", "corpse"), "POSE/CORPSE"),
     (("neck stretch", "颈部"), "WARM_UP/NECK_ROTATIONS"),
     (("ankle rotation", "踝关节环绕"), "WARM_UP/ANKLE_CIRCLES"),
 )
@@ -314,12 +326,13 @@ def map_exercise(
             match_level="exact",
         )
 
-    # 2. 先查策展别名表（仅保留在官方白名单中出现的键；窄距等明确变式不被泛化默认动作覆盖）
+    # 2. 先查策展别名表（仅保留在官方白名单中出现的键；明确变式不被泛化默认动作覆盖）
+    _specific_variants = frozenset({"PUSH_UP/CLOSE_HANDS_PUSH_UP", "SQUAT/SUMO_SQUAT"})
     candidates: list[tuple[int, float, dict[str, Any]]] = []
     for kws, key in _CURATED_ALIASES:
         if any(kw in combined_low for kw in kws) and key in entries:
             e = entries[key]
-            prio = 2 if key == "PUSH_UP/CLOSE_HANDS_PUSH_UP" else (1 if e["has_detail"] else 0)
+            prio = 2 if key in _specific_variants else (1 if e["has_detail"] else 0)
             candidates.append((prio, 1.0, e))
 
     # 3. 检查 garminconnect.exercises.resolve/find 与全量 token 匹配（优先 has_detail=True）
