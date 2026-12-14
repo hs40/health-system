@@ -29,15 +29,19 @@ from app.domain.strength import catalog as exercise_catalog
 from app.domain.strength import muscles as exercise_muscles
 from app.logging_conf import log_context
 from app.schemas.domain import StandardDaily
+from app.schemas.enums import AuditCategory
 from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
 from app.services.exercise_catalog_sync import sync_exercise_catalog
 from app.services.fit_backfill import run_backfill
+from app.services.knowledge_service import search_knowledge
 from app.services.local_evening_sync import run_local_evening_sync
 from app.services.plan_service import generate_plan12w, latest_weekly_plan, upload_session
 from app.services.recovery_service import report_fault
 from app.services.report_service import analyze_monthly, generate_monthly, generate_weekly
+from app.services.sse_bridge import evaluate_day_for_host
+from app.storage.audit_store import record as audit
 from app.storage.standard_store import get_standard
 
 logger = logging.getLogger("hs.scheduler")
@@ -115,6 +119,45 @@ def _get_standard(session, target):
     return get_standard(session, target)
 
 
+def _record_shadow_audit(session, target: dt.date, settings) -> dict[str, Any]:
+    """每日记录 sse_bridge 影子决策审计日志与知识召回统计。"""
+    bridge = evaluate_day_for_host(session, target, settings)
+    cr_codes = [
+        str(n).split(" ")[0]
+        for n in bridge.concurrent_guardrails
+        if str(n).startswith("CR-")
+    ]
+    kb_hits = search_knowledge(
+        settings.knowledge_db_path,
+        query="恢复与负荷" if bridge.host_priority.value in ("P1", "P2") else "日常训练",
+        tags=("recovery", "nutrition"),
+        codes=cr_codes,
+        limit=3,
+    )
+    summary = {
+        "purpose": "daily_sse_shadow_audit",
+        "host_priority": bridge.host_priority.value,
+        "sse_core_priority": bridge.arbitration.highest_priority,
+        "readiness_score": bridge.readiness.score,
+        "readiness_zone": bridge.readiness.zone.value,
+        "aerobic_acwr_28d": bridge.aerobic_acwr,
+        "strength_acwr_28d": bridge.strength_acwr,
+        "ln_rmssd": bridge.ln_rmssd,
+        "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
+        "concurrent_guardrails": list(bridge.concurrent_guardrails),
+        "acute_redline_triggers": list(bridge.acute_redline_triggers),
+        "knowledge_hits_count": len(kb_hits),
+    }
+    audit(
+        session,
+        AuditCategory.RISK,
+        ref=target.isoformat(),
+        detail=summary,
+        audit_dir=settings.audit_dir,
+    )
+    return summary
+
+
 def _run_downstream(session, target, settings, out: dict, sync) -> None:
     """日报 → LLM 分析 → 当日计划 → 钉钉推送 →（仅显式开启时）上传课程库。"""
     ok, report = _run_step(
@@ -145,6 +188,19 @@ def _run_downstream(session, target, settings, out: dict, sync) -> None:
     )
     if ok:
         out["steps"]["dingtalk"] = ding
+
+    if getattr(settings, "enable_shadow_audit", False):
+        sa_ok, sa_res = _run_step(
+            session,
+            out,
+            "shadow_audit",
+            lambda: _record_shadow_audit(session, target, settings),
+            day=target,
+        )
+        if sa_ok and sa_res is not None:
+            out["steps"]["shadow_audit"] = (
+                f"{sa_res['host_priority']}(kb={sa_res['knowledge_hits_count']})"
+            )
 
     if ts is None:
         return

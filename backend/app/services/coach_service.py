@@ -13,7 +13,7 @@ from app.config import Settings
 from app.db.models import DailyReportRow
 from app.errors import AppError
 from app.schemas.domain import DailyReport, TrainingSession
-from app.schemas.enums import AuditCategory, ErrorCode, Sport
+from app.schemas.enums import AuditCategory, ErrorCode
 from app.services.daily_plan_gate import resolve_daily_risk
 from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import save_daily_report_mutation
@@ -56,7 +56,6 @@ def _report_payload(report: DailyReport) -> dict:
         "priority": risk.priority.value if risk else None,
         "data_state": risk.data_state.value if risk else None,
         "risk_rules": risk.triggered_rules if risk else [],
-        "sse": (risk.evidence.get("sse") if risk and risk.evidence else None),
         "missing_inputs": risk.missing_inputs if risk else [],
         "data_quality": report.quality.grade.value,
         "quality_missing": report.quality.missing,
@@ -87,12 +86,20 @@ def analyze_daily(
         if (report.risk and report.risk.evidence)
         else {}
     )
-    has_str = any(s.sport is Sport.STRENGTH for s in report.sessions)
+    has_str = bool(
+        report.load
+        and (
+            (report.load.strength_volume_load_kg or 0) > 0
+            or (report.load.strength_effective_sets or 0) > 0
+        )
+    )
+    yt = report.yesterday_training or {}
+    dur_min = float(yt.get("duration_min") or ((yt.get("duration_sec") or 0) / 60.0) or 45.0)
     nutr = build_nutrition_plan(
         NutritionInput(
             body_mass_kg=float((report.recovery or {}).get("weight_kg") or 70.0),
             modality=SportModality.STRENGTH if has_str else SportModality.RUNNING,
-            duration_min=float(sum((s.duration_min or 0) for s in report.sessions) or 45.0),
+            duration_min=dur_min,
         )
     )
     cr_codes = [
@@ -107,21 +114,29 @@ def analyze_daily(
         codes=cr_codes,
         limit=3,
     )
-    payload["deterministic_nutrition"] = nutr.to_prompt_dict()
-    payload["knowledge_refs"] = [
-        {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
-        for s in kb_hits
-    ]
+    grounding_ctx = {
+        "sse": sse_ev,
+        "deterministic_nutrition": nutr.to_prompt_dict(),
+        "knowledge_refs": [
+            {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
+            for s in kb_hits
+        ],
+    }
+    sys_content = (
+        ANALYSIS_SYSTEM
+        + "\n参考裁决与确定性营养/手册依据：\n"
+        + json.dumps(grounding_ctx, ensure_ascii=False)
+    )
 
     llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     ask = (
-        "以下是当日聚合指标与确定性处方上下文（JSON）：\n"
+        "以下是当日聚合指标（JSON）：\n"
         + json.dumps(payload, ensure_ascii=False)
         + "\n请输出 JSON，字段：summary(string)、over_under(string，过量/不足分析)、"
         "suggestions(string[]，可执行建议)、cautions(string[]，注意事项)。"
     )
     data = llm.chat_json(
-        [{"role": "system", "content": ANALYSIS_SYSTEM}, {"role": "user", "content": ask}],
+        [{"role": "system", "content": sys_content}, {"role": "user", "content": ask}],
         model=model, required_keys=("summary", "over_under", "suggestions"),
     )
     report.over_under_analysis = data.get("over_under")

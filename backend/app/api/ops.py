@@ -13,7 +13,7 @@ from app import __version__
 from app.adapters.garmin import GarminAdapter
 from app.adapters.llm import LlmAdapter
 from app.config import get_settings
-from app.db.models import AuditEventRow, TaskRunRow
+from app.db.models import AthleteProfileRow, AuditEventRow, TaskRunRow
 from app.db.session import get_session
 from app.domain.training_profile import hr_zones_for
 from app.errors import AppError
@@ -51,6 +51,8 @@ from app.storage.config_store import (
     save_llm_config,
     save_profile_settings,
 )
+from sse import __version__ as SSE_CORE_VERSION
+from sse_specialized import SPECIALIZED_SPEC_VERSION
 
 router = APIRouter(prefix="/ops", tags=["ops"])
 
@@ -89,6 +91,35 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
             f"{settings.llm_provider} / {settings.llm_model_daily}" if llm_ok else "not configured"
         )
     deps.append(DepStatus(name="llm", ok=llm_ok, detail=llm_detail))
+
+    deps.append(
+        DepStatus(
+            name="sse",
+            ok=True,
+            detail=f"core={SSE_CORE_VERSION} specialized={SPECIALIZED_SPEC_VERSION}",
+        )
+    )
+    try:
+        prof_row = session.exec(select(AthleteProfileRow)).first()
+        vl_k = prof_row.vl_to_hrss_k if prof_row is not None else None
+        deps.append(
+            DepStatus(
+                name="vl_calibration",
+                ok=vl_k is not None,
+                detail=f"k={vl_k}" if vl_k is not None else "not calibrated",
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        deps.append(DepStatus(name="vl_calibration", ok=False, detail=str(exc)))
+
+    kb_ok = settings.knowledge_db_path.is_file()
+    deps.append(
+        DepStatus(
+            name="knowledge_fts",
+            ok=kb_ok,
+            detail=str(settings.knowledge_db_path) if kb_ok else "index not built",
+        )
+    )
 
     return HealthResponse(
         status="ok" if all(d.ok for d in deps[:3]) else "degraded",

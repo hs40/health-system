@@ -30,7 +30,9 @@ backend/app/
 ├─ storage/      持久化（SQLite / JSONL 审计 / raw 文件）
 └─ orchestrator/ 任务状态与并发守卫
 
-backend/scripts/  一次性脚本与 CLI（同步、回补、校验、渲染文档）
+backend/sse/              独立运动科学核心引擎（v3.1.0，零 IO / 零 app 依赖：双轨负荷/基线/环境/准备度/五级仲裁/周期化/营养）
+backend/sse_specialized/  独立四大专项算法包（v1.1.0，零 IO / 零 app 依赖：跑步/力量/HIIT/柔韧与静态词库）
+backend/scripts/          一次性脚本与 CLI（同步、回补、校验、FTS5 知识库建库、渲染文档）
 frontend/src/     React 应用（lib/ 放纯函数，components/ui 放通用组件）
 deploy/           单容器镜像与 NAS 部署脚本
 scripts/          本地开发与打包脚本
@@ -47,7 +49,7 @@ docs/             本地文档（**不入版本库**，见第 5 节）
 cd backend
 .venv/Scripts/python.exe -m pytest            # Windows
 .venv/bin/python -m pytest                    # macOS / Linux
-.venv/Scripts/python.exe -m ruff check app/ scripts/ tests/
+.venv/Scripts/python.exe -m ruff check app/ sse/ sse_specialized/ scripts/ tests/
 
 # 前端类型检查 + 构建
 cd frontend && npm run build

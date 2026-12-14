@@ -28,12 +28,12 @@
 
 | 特性        | 说明                                              |
 | --------- | ----------------------------------------------- |
-| Garmin 同步 | `python-garminconnect` 独立鉴权，原始数据 append-only 落盘 |
-| FIT 解析    | 官方 Garmin FIT SDK 主解析 + fitdecode 交叉校验          |
-| 负荷与 ACWR  | Banister TRIMP（有氧按圈分段）+ 力量负荷，混合方法               |
-| 风险引擎      | 三态数据关卡（A/B/C）+ 四级优先级（P1–P4），规则注册表驱动，纯程序逻辑       |
-| AI 教练     | DeepSeek（OpenAI 兼容）：日报分析用 chat，深度分析用 reasoner   |
-| 计划生成      | 周计划 / 今日计划 / 12 周计划，受风险拦截约束                     |
+| Garmin 同步 | `python-garminconnect` 独立鉴权与官方活动天气回填，原始数据 append-only 落盘 |
+| FIT 解析    | 官方 Garmin FIT SDK 主解析 + fitdecode 交叉校验（含实测温湿度风速与海拔提取） |
+| 双轨负荷与 ACWR | Banister TRIMP / HRSS / rTSS + 力量 Volume Load，7:28 EWMA ACWR + 42:7 CTL/ATL/TSB + 个人跨模态标定 |
+| 风险与专项引擎 | 独立无 IO 内核 `sse` (v3.1.0) 与四大专项引擎 `sse_specialized` (v1.1.0) + `/api/v1/specialized/*` 9 端点 |
+| AI 教练与知识库 | DeepSeek + 确定性 `sse.nutrition` 营养决策树 + 本地 SQLite FTS5 (`trigram`) 手册检索底座 |
+| 计划生成与推送 | 周计划 / 今日计划 / 12 周周期计划与原生 `RepeatGroupDTO` 力量课表，接入 `CR-01~CR-09` 护栏 |
 | 周期报告      | 日报、周报、月报，前端 ECharts 可视化                         |
 | 钉钉推送      | 群机器人 Webhook + 加签，含「查看完整报告」外链                   |
 | 运维台       | 健康检查、任务状态、故障注入与恢复、审计日志                          |
@@ -80,9 +80,10 @@ cd health-system
 
 ```
 data/
-├─ raw/              # Garmin 原始 JSON / FIT（应用层保证 append-only）
+├─ raw/              # Garmin 原始 JSON / 活动天气 / FIT（应用层保证 append-only）
 ├─ db/               # SQLite：health.db
 ├─ audit/            # JSONL 审计
+├─ knowledge/        # 可选：离线构建的 SQLite FTS5 只读知识索引库
 └─ garmin_tokens/    # Garmin tokenstore
 ```
 

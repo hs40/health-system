@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app.db.models import AthleteProfileRow
@@ -255,3 +255,31 @@ def test_v1_specialized_host_context_fail_safe_on_error(
     body = r.json()
     # 降级时保守缩放至 0.75x，而非静默 100 km
     assert body["sample_weeks"][0]["weekly_distance_km"] < 85.0
+
+
+def test_ops_health_reports_sse_and_knowledge_deps(
+    specialized_client: tuple[TestClient, Session],
+) -> None:
+    client, _ = specialized_client
+    r = client.get("/api/ops/health")
+    assert r.status_code == 200
+    names = {d["name"]: d for d in r.json()["deps"]}
+    assert "sse" in names and names["sse"]["ok"] is True
+    assert "vl_calibration" in names
+    assert "knowledge_fts" in names
+
+
+def test_scheduler_shadow_audit_records_audit_event(tmp_path) -> None:
+    import datetime as dt
+
+    from app.db.models import AuditEventRow
+    from app.orchestrator.scheduler import _record_shadow_audit
+    from tests.conftest import make_settings, mem_session
+
+    settings = make_settings(tmp_path)
+    with mem_session() as sess:
+        res = _record_shadow_audit(sess, dt.date(2026, 12, 14), settings)
+        assert res["purpose"] == "daily_sse_shadow_audit"
+        rows = list(sess.exec(select(AuditEventRow)).all())
+        assert len(rows) == 1
+        assert rows[0].detail["host_priority"] == res["host_priority"]
