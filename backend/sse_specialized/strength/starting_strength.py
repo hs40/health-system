@@ -170,8 +170,16 @@ def advance_nlp_state(inp: BarbellNLPStateInput) -> BarbellNLPDirective:
         inc = 0.0
         notes.append("存在 BLOCK 级技术错误，本次保持原重量先修正动作轨迹。")
     elif not inp.completed_all_reps:
-        inc = 0.0
-        notes.append("未完成全部目标次数：维持当前负重（连续 3 次失败则回退 -10% 重置）。")
+        if inp.consecutive_stalls >= 3:
+            reset_w = max(20.0, round((inp.working_weight_kg * 0.90) / 2.5) * 2.5)
+            inc = round(reset_w - inp.working_weight_kg, 2)
+            notes.append(
+                f"连续 {inp.consecutive_stalls} 次未能完成目标次数：执行 -10% 重置"
+                f"（{inp.working_weight_kg:g} -> {reset_w:g} kg）。"
+            )
+        else:
+            inc = 0.0
+            notes.append("未完成全部目标次数：维持当前负重（连续 3 次失败则回退 -10% 重置）。")
     elif is_upper and (inp.consecutive_stalls >= 1 or inp.working_weight_kg >= 50.0):
         # 上肢进入微调递增区间：0.25 - 1.0 kg
         inc = 0.5 if inp.exercise is BarbellExercise.OVERHEAD_PRESS else 1.0

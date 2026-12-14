@@ -14,6 +14,16 @@ def generate_hansons_week(
 ) -> RunningWeekPlan:
     meth = RunningMethodology.HANSONS_HALF if is_half else RunningMethodology.HANSONS_FULL
     w = max(1, min(18, int(week_number)))
+    if float(weekly_peak_km) <= 0.0:
+        return RunningWeekPlan(
+            methodology=meth,
+            week_number=w,
+            weekly_distance_km=0.0,
+            sessions=[
+                RunSessionSpec(day_index=i, run_type="OFF", distance_km=0.0, duration_min=0.0)
+                for i in range(7)
+            ],
+        )
     # W1-10 Tue=SPEED (~4.8 km), W11+ Tue=STRENGTH (9.7 km @ MP/HMP - 6 s/km)
     if w <= 10:
         tue_type = "SPEED"
@@ -65,7 +75,7 @@ def generate_hansons_week(
             run_type="LONG",
             distance_km=round(min(13.0, long_dist * 0.5), 1) if is_taper_end else long_dist,
             duration_min=65 if is_taper_end else 135,
-            is_sos_or_hard=False,
+            is_sos_or_hard=not is_taper_end,
             target_vdot=vdot,
             days_to_race=d_to_race,
         ),

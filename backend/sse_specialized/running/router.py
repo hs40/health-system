@@ -10,6 +10,8 @@ from sse_specialized.running.schemas import (
     RunningMacroPlan,
     RunningMethodology,
     RunningPlanRequest,
+    RunningWeekPlan,
+    RunSessionSpec,
 )
 
 
@@ -62,6 +64,37 @@ def generate_running_macro_plan(
         total_weeks=req.total_weeks,
     )
     vol_mult = ctx.volume_multiplier if ctx else 1.0
+    is_p1_rest = ctx is not None and (
+        vol_mult <= 0.0 or (ctx.intensity_cap or "").strip().upper() == "REST"
+    )
+    if is_p1_rest:
+        rest_sessions = [
+            RunSessionSpec(
+                day_index=i,
+                run_type="OFF",
+                distance_km=0.0,
+                duration_min=0.0,
+                is_sos_or_hard=False,
+                target_pace_note="核心 P1/REST 强制休息",
+            )
+            for i in range(7)
+        ]
+        return RunningMacroPlan(
+            methodology=meth,
+            total_weeks=req.total_weeks,
+            phases_allocated=[],
+            sample_weeks=[
+                RunningWeekPlan(
+                    methodology=meth,
+                    week_number=1,
+                    weekly_distance_km=0.0,
+                    sessions=rest_sessions,
+                )
+            ],
+            advisories=["核心 P1 拦截（volume_multiplier=0.0）：全周切换 OFF 强制休息"],
+            forbid_makeup_stacking=True,
+        )
+
     eff_km = round(req.weekly_distance_km * vol_mult, 1)
     advisories: list[str] = []
     if ctx and ctx.force_indoor_cardio:

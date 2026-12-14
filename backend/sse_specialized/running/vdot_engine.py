@@ -125,7 +125,7 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
     slow_sec = 0.0
     if req.ambient_temp_c is not None and req.ambient_temp_c > 12.8:
         delta_t = req.ambient_temp_c - 12.8
-        slow_sec += (delta_t / 2.8) * 14.0
+        slow_sec += (delta_t / 2.8) * 1.8
         if req.ambient_temp_c > 26.5:
             env_notes.append(f"气温 {req.ambient_temp_c:.1f}°C > 26.5°C：Lambert 规则建议切 E 跑")
         else:

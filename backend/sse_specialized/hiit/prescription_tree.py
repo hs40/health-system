@@ -49,7 +49,8 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
                 safe_fallback={"hiit_type": "Type_1", "intensity_pct_mas": 95.0},
             )
 
-    # CR-06：24h 内有下肢大重量力量课 -> 强制转无冲击离地器械 + Type 1 / Type 3
+    # CR-06：24h 内有下肢大重量力量课 -> 强制转无冲击离地器械 + Type 1 / Type 3 + 强度压回 <=105%
+    eff_intensity = float(req.intensity_pct_mas)
     if req.has_strength_in_next_24h:
         if modality in ("running", "treadmill"):
             modality = "home_no_equipment" if req.home_no_cardio_machines else "power_bike"
@@ -60,6 +61,9 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
         if weapon in (HIITWeapon.SIT, HIITWeapon.RST):
             weapon = HIITWeapon.SHORT_HIIT
             warnings.append("CR-06 保护：次日力量前 24h 将全力 SIT/RST 切换为可控 SHORT_HIIT。")
+        if eff_intensity > 105.0:
+            eff_intensity = 105.0
+            warnings.append("CR-06 保护：次日力量前 24h 将 HIIT 强度上限钳制在 <= 105% MAS/MAP。")
 
     # 赛前减量期（划船机/通用）
     if req.days_to_race is not None and req.days_to_race <= 14 and weapon is HIITWeapon.LONG_HIIT:
@@ -79,7 +83,7 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
     total_work_min = round(total_work_sec / 60.0, 2)
     vo2_ratio = 0.55 if req.work_sec >= 90 else 0.42
     target_vo2_min = round(total_work_min * vo2_ratio, 2)
-    hr_allowed = req.work_sec >= 90 and req.intensity_pct_mas <= 100.0
+    hr_allowed = req.work_sec >= 90 and eff_intensity <= 100.0
 
     # 组装器械细节
     mas = req.profile.mas_mps or 4.0
@@ -92,7 +96,7 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
             low_impact_mode=req.has_strength_in_next_24h,
         )
     elif modality == "power_bike":
-        erg = power_bike_session_adapter(map_w, req.work_sec, req.intensity_pct_mas)
+        erg = power_bike_session_adapter(map_w, req.work_sec, eff_intensity)
     elif modality == "rower":
         erg = rower_taper_workout(
             req.days_to_race if req.days_to_race is not None else 30,
@@ -102,16 +106,26 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
         erg = pool_css_session_adapter(req.profile.css_sec_per_100m or 105.0, req.reps_per_set)
     elif modality == "skierg":
         erg = skierg_session_adapter(req.profile.cp_w or 220.0, req.work_sec)
+    elif modality == "running":
+        target_mps = round(mas * (eff_intensity / 100.0), 2)
+        erg = {
+            "equipment": "outdoor_running",
+            "target_speed_mps": target_mps,
+            "target_pace_sec_per_km": round(1000.0 / max(0.5, target_mps), 1),
+            "target_rep_distance_m": round(target_mps * req.work_sec, 1),
+            "work_sec": req.work_sec,
+            "pacing_note": "户外跑道/平路按目标配速与单趟距离执行，短间歇(<90s)不盯瞬时心率",
+        }
     else:
-        erg = treadmill_session_adapter(mas, req.work_sec, req.intensity_pct_mas)
+        erg = treadmill_session_adapter(mas, req.work_sec, eff_intensity)
 
     return HIITSessionPrescription(
         modality=modality,
         hiit_type=hiit_type,
         weapon=weapon,
         work_sec=req.work_sec,
-        work_intensity_note=f"{req.intensity_pct_mas:.0f}% MAS/MAP（禁止 <90s 用心率控强）",
-        intensity_pct_mas=req.intensity_pct_mas,
+        work_intensity_note=f"{eff_intensity:.0f}% MAS/MAP（禁止 <90s 用心率控强）",
+        intensity_pct_mas=eff_intensity,
         relief_sec=req.relief_sec,
         relief_intensity_note=(
             "主动慢走/慢踩（~55-65% MAS）" if req.relief_sec <= 60 else "主动慢跑恢复"

@@ -75,7 +75,7 @@ def generate_explosive_workout(
             safe_fallback="下调为 2-3 次/组，保持最大爆发速度",
         )
     total_reps = reps_per_set * sets
-    if total_reps not in RULE_OF_SIX_ALLOWED_TOTALS and total_reps > 18:
+    if total_reps not in RULE_OF_SIX_ALLOWED_TOTALS:
         raise GuardrailViolationError(
             "CC-RULE-OF-SIX",
             f"爆发力单动作总次数 {total_reps} 超出六原则（6/12/18，最大上限 18 次）。",

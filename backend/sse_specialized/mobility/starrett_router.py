@@ -7,6 +7,7 @@ from sse_specialized.contracts import GuardrailViolationError
 from sse_specialized.mobility.schemas import (
     MobilityDiagnosisRequest,
     MobilityPrescriptionPlan,
+    StretchTimingContext,
     StretchType,
 )
 
@@ -30,8 +31,16 @@ def run_starrett_5step_funnel(req: MobilityDiagnosisRequest) -> MobilityPrescrip
             f"前链活动度偿还建议 >= {debt_min:g} 分钟。"
         )
 
-    # 急性期 < 72h 拦截（GR-02）
-    if req.hours_since_injury is not None and req.hours_since_injury < 72.0:
+    # 急性期 < 72h 或显式 acute_injury 拦截（GR-02）
+    is_acute = req.timing_context is StretchTimingContext.ACUTE_INJURY or (
+        req.hours_since_injury is not None and req.hours_since_injury < 72.0
+    )
+    if is_acute:
+        hrs_txt = (
+            f"伤后 {req.hours_since_injury:.0f}h (< 72h)"
+            if req.hours_since_injury is not None
+            else "急性损伤期 (acute_injury)"
+        )
         return MobilityPrescriptionPlan(
             allow_stretching=False,
             stage="acute_<72h",
@@ -47,7 +56,7 @@ def run_starrett_5step_funnel(req: MobilityDiagnosisRequest) -> MobilityPrescrip
             sedentary_anterior_debt_min=debt_min,
             warnings=[
                 *warnings,
-                f"GR-02 急性期拦截：伤后 {req.hours_since_injury:.0f}h < 72h，禁拉伸。",
+                f"GR-02 急性期拦截：{hrs_txt}，禁拉伸。",
             ],
             guardrail_triggered="GR-02",
         )

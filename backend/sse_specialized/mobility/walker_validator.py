@@ -17,6 +17,7 @@ PRE_WARMUP_FORBIDDEN = {
     StretchType.PASSIVE,
     StretchType.PNF,
     StretchType.ISOMETRIC,
+    StretchType.BALLISTIC,
 }
 SUBACUTE_ALLOWED = {StretchType.STATIC, StretchType.ACTIVE}
 
@@ -161,6 +162,15 @@ def route_mobility_diagnosis(req: MobilityDiagnosisRequest) -> MobilityPrescript
             ]
             plan.stage = "subacute_72h_to_14d"
 
+        # 训前热身（pre_warmup）：剔除静态/被动/PNF/等长/弹振拉伸（GR-04）
+        if req.timing_context is StretchTimingContext.PRE_WARMUP:
+            plan.allowed_stretch_types = [
+                t for t in plan.allowed_stretch_types if t not in PRE_WARMUP_FORBIDDEN
+            ]
+            for ft in StretchType:
+                if ft in PRE_WARMUP_FORBIDDEN and ft not in plan.forbidden_stretch_types:
+                    plan.forbidden_stretch_types.append(ft)
+
         # 校验当前请求的具体 stretch_type + timing_context
         v_res = validate_stretch_prescription(
             req.requested_stretch_type,
@@ -175,5 +185,11 @@ def route_mobility_diagnosis(req: MobilityDiagnosisRequest) -> MobilityPrescript
         if not v_res.allowed:
             plan.warnings.append(v_res.reason)
             plan.guardrail_triggered = v_res.guardrail_code
+            if v_res.guardrail_code == "GR-04":
+                plan.walker_top5_stretches = []
+                plan.recommended_drills.insert(
+                    0,
+                    "GR-04 动态激活替代：改用开合跳、蜘蛛爬、高抬腿或 AIS (<2s) 主动动态热身",
+                )
 
     return plan

@@ -19,11 +19,22 @@ def generate_pfitzinger_week(
         else RunningMethodology.PFITZINGER_18W
     )
     w = max(1, min(total_weeks, int(week_number)))
-    long_km = round(min(38.6, max(18.0, weekly_km * 0.30)), 1)
-    lt_km = round(min(11.3, max(6.4, weekly_km * 0.12)), 1)
+    if float(weekly_km) <= 0.0:
+        return RunningWeekPlan(
+            methodology=meth,
+            week_number=w,
+            weekly_distance_km=0.0,
+            sessions=[
+                RunSessionSpec(day_index=i, run_type="OFF", distance_km=0.0, duration_min=0.0)
+                for i in range(7)
+            ],
+        )
+    long_km = round(min(38.6, weekly_km * 0.30), 1)
+    lt_km = round(min(11.3, weekly_km * 0.12), 1)
     mlr_km = round(min(24.0, weekly_km * 0.22), 1)
-    ga_km = round(max(8.0, (weekly_km - long_km - lt_km - mlr_km) / 2.0), 1)
-    rec_km = round(max(6.0, ga_km * 0.65), 1)
+    rem = max(0.0, weekly_km - long_km - lt_km - mlr_km)
+    ga_km = round(rem * 0.44, 1)
+    rec_km = round((rem - ga_km) / 2.0, 1)
 
     d_to_race = max(0, (total_weeks - w) * 7)
     is_final_taper = d_to_race < 10

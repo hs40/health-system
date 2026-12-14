@@ -283,3 +283,189 @@ def test_scheduler_shadow_audit_records_audit_event(tmp_path) -> None:
         rows = list(sess.exec(select(AuditEventRow)).all())
         assert len(rows) == 1
         assert rows[0].detail["host_priority"] == res["host_priority"]
+
+
+def test_v502_specialized_core_gates_409_and_catalog_aliases(
+    specialized_client: tuple[TestClient, Session],
+) -> None:
+    """全部 6 个专项端点接入核心 P1/夜班 409 拦截、HIIT 24h力量/室内透传与 §5 词库别名。"""
+    import datetime as dt
+
+    from app.db.models import StandardDailyRow, TrainingLoadRow, WeeklyPlanRow
+    from app.schemas.api import WeeklyPlan
+    from app.schemas.domain import TrainingSession, WeekPlanDay
+    from app.schemas.enums import Sport
+
+    client, sess = specialized_client
+    today = dt.date.today()
+
+    # 1. 验证 §5 5个别名与 injuries_37 同时返回 injuries + sports
+    for alias in ("running_vdot", "strength_300", "stretches_135", "injuries_37", "areas_14"):
+        r_cat = client.get(f"/api/v1/specialized/catalogs/{alias}?limit=3")
+        assert r_cat.status_code == 200
+        if alias == "injuries_37":
+            body = r_cat.json()
+            assert body["injuries_total"] == 37
+            assert body["sports_total"] == 37
+            assert len(body["sports"]) == 3
+
+    # 2. 注入明日力量计划 + 今日低温实测 -> HIIT running 切室内 + CR-06 降级 <=105%
+    mon = today - dt.timedelta(days=today.weekday())
+    tomorrow = today + dt.timedelta(days=1)
+    days = [
+        WeekPlanDay(
+            date=mon + dt.timedelta(days=i),
+            weekday=i,
+            session=(
+                TrainingSession(
+                    id=f"s-str-{tomorrow.isoformat()}",
+                    date=tomorrow,
+                    sport=Sport.STRENGTH,
+                    name="下肢力量",
+                    duration_min=45,
+                )
+                if (mon + dt.timedelta(days=i)) == tomorrow
+                else None
+            ),
+        )
+        for i in range(7)
+    ]
+    sess.add(
+        WeeklyPlanRow(
+            week_start=mon,
+            payload=WeeklyPlan(week_start=mon, days=days).model_dump(mode="json"),
+            status="confirmed",
+            version=1,
+        )
+    )
+    sess.add(
+        TrainingLoadRow(
+            date=today,
+            combined=20.0,
+            aerobic_hrss=20.0,
+            activity_temp_c=2.0,
+            activity_temp_source="garmin_activity_weather",
+        )
+    )
+    sess.commit()
+
+    r_hiit = client.post(
+        "/api/v1/specialized/hiit/profile-and-prescribe",
+        json={
+            "profile": {"mas_mps": 4.5, "map_w": 300.0},
+            "modality": "running",
+            "hiit_type": "Type_4",
+            "weapon": "SIT",
+            "work_sec": 30,
+            "intensity_pct_mas": 150.0,
+        },
+    )
+    assert r_hiit.status_code == 200
+    h_body = r_hiit.json()
+    assert h_body["modality"] == "home_no_equipment"
+    assert h_body["hiit_type"] == "Type_1"
+    assert h_body["intensity_pct_mas"] <= 105.0
+
+    # 3. 注入昨日夜班（strength_forbidden=True 但非 P1）-> 4 个力量端点返回 409
+    yest = today - dt.timedelta(days=1)
+    yest_mon = yest - dt.timedelta(days=yest.weekday())
+    days_ns = [
+        WeekPlanDay(
+            date=yest_mon + dt.timedelta(days=i),
+            weekday=i,
+            is_night_shift=((yest_mon + dt.timedelta(days=i)) == yest),
+        )
+        for i in range(7)
+    ]
+    sess.add(
+        WeeklyPlanRow(
+            week_start=yest_mon,
+            payload=WeeklyPlan(week_start=yest_mon, days=days_ns).model_dump(mode="json"),
+            status="confirmed",
+            version=2,
+        )
+    )
+    sess.commit()
+    for str_url, str_payload in (
+        (
+            "/api/v1/specialized/strength/spst-vbt-eval",
+            {"peak_force_n": 2500.0, "force_at_200ms_n": 1100.0},
+        ),
+        (
+            "/api/v1/specialized/strength/barbell-nlp",
+            {"exercise": "squat", "working_weight_kg": 80.0},
+        ),
+        (
+            "/api/v1/specialized/strength/bodyweight-step",
+            {
+                "chain": "pushup",
+                "target_step": 4,
+                "parc": {
+                    "pain_free": True,
+                    "form_perfect": True,
+                    "rom_full": True,
+                    "regularity_rate": 1.0,
+                },
+            },
+        ),
+        (
+            "/api/v1/specialized/strength/yayog-plan",
+            {"week_number": 2, "edition": "2.0", "tier": "basic"},
+        ),
+    ):
+        r_ns = client.post(str_url, json=str_payload)
+        assert r_ns.status_code == 409
+        assert r_ns.json()["guardrail_code"] == "CORE-ARBITRATION-GATE"
+
+    # 4. 注入今日红灯（sleep=3.5h, bb=20 -> P1/REST）-> 6 个处方端点全部返回 409
+    sess.add(
+        StandardDailyRow(
+            date=today,
+            resting_heart_rate=66,
+            hrv_last_night_avg=28.0,
+            sleep_duration_sec=int(3.5 * 3600),
+            sleep_score=30,
+            body_battery_morning=20,
+        )
+    )
+    sess.commit()
+
+    gate_cases = [
+        (
+            "/api/v1/specialized/strength/spst-vbt-eval",
+            {"peak_force_n": 2500.0, "force_at_200ms_n": 1100.0},
+        ),
+        (
+            "/api/v1/specialized/strength/barbell-nlp",
+            {"exercise": "squat", "working_weight_kg": 80.0},
+        ),
+        (
+            "/api/v1/specialized/strength/bodyweight-step",
+            {
+                "chain": "pushup",
+                "target_step": 4,
+                "parc": {
+                    "pain_free": True,
+                    "form_perfect": True,
+                    "rom_full": True,
+                    "regularity_rate": 1.0,
+                },
+            },
+        ),
+        (
+            "/api/v1/specialized/strength/yayog-plan",
+            {"week_number": 2, "edition": "2.0", "tier": "basic"},
+        ),
+        (
+            "/api/v1/specialized/hiit/profile-and-prescribe",
+            {"profile": {"mas_mps": 4.2}, "work_sec": 30, "intensity_pct_mas": 110.0},
+        ),
+        (
+            "/api/v1/specialized/mobility/diagnose-and-prescribe",
+            {"injury_id": "plantar_fasciitis", "hours_since_injury": 120.0},
+        ),
+    ]
+    for url, payload in gate_cases:
+        resp = client.post(url, json=payload)
+        assert resp.status_code == 409, f"{url} expected 409, got {resp.status_code}"
+        assert resp.json()["guardrail_code"] == "CORE-ARBITRATION-GATE"

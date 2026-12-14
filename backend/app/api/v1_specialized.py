@@ -13,19 +13,23 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.config import Settings, get_settings
+from app.db.models import TrainingSessionRow
 from app.db.session import get_session
 from app.errors import AppError
-from app.schemas.enums import ErrorCode
+from app.schemas.enums import ErrorCode, PriorityLevel, Sport
+from app.services.daily_plan_gate import week_day_context
 from app.services.sse_bridge import PersonalPolicyOverlay, evaluate_day_for_host
 from app.storage.config_store import get_latest_athlete_profile
 from sse._catalog_loader import load_catalog as load_core_catalog
+from sse.schemas import SportModality
 from sse_specialized._catalog_loader import load_catalog as load_spec_catalog
 from sse_specialized.contracts import (
     CORE_ENGINE_COMPAT,
     SPECIALIZED_SPEC_VERSION,
+    CoreArbitrationGateError,
     SpecializedContext,
 )
 from sse_specialized.hiit import (
@@ -74,12 +78,17 @@ SPECIALIZED_HEADERS = {
 _CATALOG_MAP: dict[str, tuple[str, str]] = {
     "core": ("core", "core_exercises_80"),
     "vdot": ("spec", "vdot_tables"),
+    "running_vdot": ("spec", "vdot_tables"),
     "treadmill": ("spec", "treadmill_grade_table_7_1"),
     "strength": ("spec", "strength_exercises_unified"),
+    "strength_300": ("spec", "strength_exercises_unified"),
     "yayog": ("spec", "yayog_133_exercises"),
     "walker_stretches": ("spec", "walker_135_stretches"),
+    "stretches_135": ("spec", "walker_135_stretches"),
     "walker_injuries_sports": ("spec", "walker_37_injuries_sports"),
+    "injuries_37": ("spec", "walker_37_injuries_sports"),
     "starrett": ("spec", "starrett_14_areas_18_pains"),
+    "areas_14": ("spec", "starrett_14_areas_18_pains"),
 }
 
 
@@ -98,14 +107,31 @@ def _build_host_context(
     settings: Settings,
     *,
     as_of_date: dt.date | None = None,
+    planned_modality: SportModality = SportModality.RUNNING,
 ) -> tuple[SpecializedContext, PersonalPolicyOverlay]:
     day = as_of_date or dt.date.today()
     policy = _load_policy(session)
     try:
-        decision = evaluate_day_for_host(session, day, settings)
+        _, night_today, night_yest, _ = week_day_context(session, day)
+        decision = evaluate_day_for_host(
+            session,
+            day,
+            settings,
+            is_night_shift_today=night_today,
+            is_night_shift_yesterday=night_yest,
+            planned_modality=planned_modality,
+        )
         # P0 绝对不透出至宿主专项上下文；仅传递 P1-P4 客观负荷缩放与室内外决策
         notes = tuple(
             r for r in decision.arbitration.arbitration_notes if "P0" not in r.upper()
+        )
+        blocked_mods = tuple(
+            dict.fromkeys(
+                [
+                    *decision.arbitration.blocked_modalities,
+                    *(("STRENGTH",) if decision.strength_forbidden else ()),
+                ]
+            )
         )
         ctx = SpecializedContext(
             as_of_date=day,
@@ -113,13 +139,15 @@ def _build_host_context(
             pace_power_multiplier=float(decision.arbitration.pace_power_multiplier),
             intensity_cap=decision.arbitration.intensity_cap,
             force_indoor_cardio=bool(decision.force_indoor),
-            allow_stretching=True,
-            blocked_modalities=("STRENGTH",) if decision.strength_forbidden else (),
+            allow_stretching=bool(decision.arbitration.allow_stretching),
+            blocked_modalities=blocked_mods,
             arbitration_notes=notes,
             metadata={
                 "sex": "male",
                 "enable_p0": False,
                 "host_priority": decision.host_priority.value,
+                "sse_priority": decision.arbitration.highest_priority,
+                "strength_forbidden": bool(decision.strength_forbidden),
                 "context_degraded": False,
             },
         )
@@ -138,6 +166,42 @@ def _build_host_context(
             metadata={"sex": "male", "enable_p0": False, "context_degraded": True},
         )
     return ctx, policy
+
+
+def _enforce_core_gate(ctx: SpecializedContext, *, modality: str) -> None:
+    is_p1_rest = (
+        ctx.volume_multiplier <= 0.0
+        or (ctx.intensity_cap or "").strip().upper() == "REST"
+        or ctx.metadata.get("host_priority") == PriorityLevel.REST.value
+        or ctx.metadata.get("sse_priority") == "P1"
+    )
+    if is_p1_rest:
+        raise CoreArbitrationGateError(
+            f"核心仲裁触发 P1/REST 熔断，禁止下发 {modality} 高强专项处方。"
+        )
+    if modality == "STRENGTH" and "STRENGTH" in ctx.blocked_modalities:
+        raise CoreArbitrationGateError(
+            "核心仲裁/夜班次日护栏禁止力量训练（strength_forbidden=True）。"
+        )
+    if modality == "HIIT" and "HIIT" in ctx.blocked_modalities:
+        raise CoreArbitrationGateError("核心仲裁或降级保护当前禁止 HIIT 处方。")
+    if modality == "MOBILITY" and not ctx.allow_stretching:
+        raise CoreArbitrationGateError("核心仲裁当前禁止拉伸与关节松解。")
+
+
+def _has_strength_within_24h(session: Session, day: dt.date) -> bool:
+    for d in (day, day + dt.timedelta(days=1)):
+        planned, _, _, _ = week_day_context(session, d)
+        if planned is not None and planned.sport is Sport.STRENGTH:
+            return True
+    rows = session.exec(
+        select(TrainingSessionRow).where(
+            TrainingSessionRow.date >= day,
+            TrainingSessionRow.date <= day + dt.timedelta(days=1),
+            TrainingSessionRow.sport == Sport.STRENGTH.value,
+        )
+    ).all()
+    return any(r.status != "superseded" for r in rows)
 
 
 @router.post("/running/vdot-paces", response_model=VdotPaceProfile)
@@ -162,35 +226,57 @@ def post_running_plan_generate(
 
 @router.post("/strength/spst-vbt-eval", response_model=SPSTBiomechReport)
 def post_strength_spst_vbt_eval(
-    req: SPSTBiomechRequest, response: Response
+    req: SPSTBiomechRequest,
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> SPSTBiomechReport:
     """S2.1：SPST ESD/Hill 爆发力曲线、VBT 停组判据与 L3 腰椎载荷审计。"""
     _attach_headers(response)
+    ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _enforce_core_gate(ctx, modality="STRENGTH")
     return evaluate_spst_vbt(req)
 
 
 @router.post("/strength/barbell-nlp", response_model=BarbellNLPDirective)
 def post_strength_barbell_nlp(
-    req: BarbellNLPStateInput, response: Response
+    req: BarbellNLPStateInput,
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> BarbellNLPDirective:
     """S2.2：Starting Strength 3e 热身阶梯、微调递增与 18 项技术诊断（BP_01/PC_02 拦截）。"""
     _attach_headers(response)
+    ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _enforce_core_gate(ctx, modality="STRENGTH")
     return advance_nlp_state(req)
 
 
 @router.post("/strength/bodyweight-step", response_model=BodyweightDirective)
 def post_strength_bodyweight_step(
-    req: BodyweightProgressionInput, response: Response
+    req: BodyweightProgressionInput,
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> BodyweightDirective:
     """S2.3：《囚徒健身》CC1/CC2 PARC 晋级门控、爆发力三/六原则与单侧 60s 校验。"""
     _attach_headers(response)
+    ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _enforce_core_gate(ctx, modality="STRENGTH")
     return evaluate_bodyweight_step(req)
 
 
 @router.post("/strength/yayog-plan", response_model=YayogDirective)
-def post_strength_yayog_plan(req: YayogPlanRequest, response: Response) -> YayogDirective:
+def post_strength_yayog_plan(
+    req: YayogPlanRequest,
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> YayogDirective:
     """S2.5：《无器械健身》YAYOG 四级评定、2.0 版阶梯时长与 10 周 LP/DUP 处方。"""
     _attach_headers(response)
+    ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _enforce_core_gate(ctx, modality="STRENGTH")
     return generate_yayog_week(req)
 
 
@@ -199,10 +285,12 @@ def post_hiit_profile_and_prescribe(
     req: HIITPrescriptionRequest,
     response: Response,
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> HIITSessionPrescription:
     """S3：HIIT 生理画像（MAS/IFT）+ CR-06 + 个人居家无器械策略适配处方。"""
     _attach_headers(response)
-    policy = _load_policy(session)
+    ctx, policy = _build_host_context(session, settings, planned_modality=SportModality.HIIT)
+    _enforce_core_gate(ctx, modality="HIIT")
     eff_profile = req.profile
     if eff_profile.mas_mps is None and (
         eff_profile.six_min_run_distance_m is not None
@@ -213,12 +301,19 @@ def post_hiit_profile_and_prescribe(
             ift_30_15_v_kmh=eff_profile.ift_30_15_v_kmh,
         )
         eff_profile = eff_profile.model_copy(update={"mas_mps": calc["mas_mps"]})
+    eff_home_no_eq = bool(req.home_no_cardio_machines or policy.home_no_cardio_machines)
+    eff_modality = req.modality
+    if ctx.force_indoor_cardio and eff_modality == "running":
+        eff_modality = "home_no_equipment" if eff_home_no_eq else "treadmill"
+    eff_has_str_24h = bool(
+        req.has_strength_in_next_24h or _has_strength_within_24h(session, ctx.as_of_date)
+    )
     eff_req = req.model_copy(
         update={
             "profile": eff_profile,
-            "home_no_cardio_machines": (
-                req.home_no_cardio_machines or policy.home_no_cardio_machines
-            ),
+            "modality": eff_modality,
+            "home_no_cardio_machines": eff_home_no_eq,
+            "has_strength_in_next_24h": eff_has_str_24h,
         }
     )
     return prescribe_hiit_session(eff_req)
@@ -226,10 +321,15 @@ def post_hiit_profile_and_prescribe(
 
 @router.post("/mobility/diagnose-and-prescribe", response_model=MobilityPrescriptionPlan)
 def post_mobility_diagnose_and_prescribe(
-    req: MobilityDiagnosisRequest, response: Response
+    req: MobilityDiagnosisRequest,
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> MobilityPrescriptionPlan:
     """S4：Starrett 5 步评估漏斗 + Walker 9 类拉伸 + 37 伤病/运动客观路由（无主观落库）。"""
     _attach_headers(response)
+    ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.MOBILITY)
+    _enforce_core_gate(ctx, modality="MOBILITY")
     return route_mobility_diagnosis(req)
 
 
@@ -260,6 +360,22 @@ def get_specialized_catalog(
         "version": data.get("version"),
         "sha256": data.get("sha256"),
     }
+    if "injuries" in data and "sports" in data:
+        ql = q.strip().lower() if q else None
+        inj_items = [
+            it for it in data["injuries"] if not ql or ql in str(it).lower()
+        ]
+        sp_items = [
+            it for it in data["sports"] if not ql or ql in str(it).lower()
+        ]
+        out["total"] = len(inj_items)
+        out["items"] = inj_items[offset : offset + limit]
+        out["injuries_total"] = len(inj_items)
+        out["injuries"] = inj_items[offset : offset + limit]
+        out["sports_total"] = len(sp_items)
+        out["sports"] = sp_items[offset : offset + limit]
+        return out
+
     list_key = next(
         (k for k in ("exercises", "nodes", "stretches", "injuries", "areas", "rows") if k in data),
         None,

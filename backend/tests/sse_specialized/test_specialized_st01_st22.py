@@ -547,3 +547,139 @@ class TestS4MobilityST17ToST20:
         assert top_ids == ["J03", "J06", "K04", "K07", "L05"]
         assert subacute.starrett_areas == [13, 14]
         assert set(subacute.allowed_stretch_types) == {StretchType.STATIC, StretchType.ACTIVE}
+
+
+def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
+    """v5.0.2 Phase 3 专项 S1–S4 10 项漏洞回归验证。"""
+    import datetime as dt
+
+    from sse_specialized.contracts import SpecializedContext
+    from sse_specialized.running import (
+        RunningPlanRequest,
+        VdotCalcRequest,
+        compute_vdot_profile,
+        generate_running_macro_plan,
+    )
+
+    # 1. S1 核心 P1 volume_multiplier=0.0 输出全周 OFF (0.0 km)，禁下限反向抬升
+    p1_ctx = SpecializedContext(
+        as_of_date=dt.date(2026, 12, 14),
+        volume_multiplier=0.0,
+        intensity_cap="REST",
+    )
+    for goal, days, km in (
+        ("5k", 5, 40.0),
+        ("marathon", 6, 90.0),
+        ("marathon", 5, 90.0),
+    ):
+        plan = generate_running_macro_plan(
+            RunningPlanRequest(
+                goal_distance=goal,
+                available_days_per_week=days,
+                weekly_distance_km=km,
+            ),
+            ctx=p1_ctx,
+        )
+        assert plan.sample_weeks[0].weekly_distance_km == 0.0
+        assert all(
+            s.run_type == "OFF" and s.distance_km == 0.0
+            for s in plan.sample_weeks[0].sessions
+        )
+
+    # 2. S1 vdot_engine 24°C 高温降速约为 +7.2 s/km（不再 8 倍夸大至 +56 s/km）
+    v20 = compute_vdot_profile(VdotCalcRequest(vdot=50.0))
+    v24 = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=24.0))
+    slow_diff = v24.m_pace_sec_km - v20.m_pace_sec_km
+    assert 6.5 <= slow_diff <= 8.0
+
+    # 3. S1 Pfitzinger 95 km 不双计超标（偏差 <= 1.5 km）
+    pfitz_w = generate_pfitzinger_week(week_number=5, weekly_km=95.0)
+    assert abs(pfitz_w.weekly_distance_km - 95.0) <= 1.5
+
+    # 4. S1 Hansons 非末 10 天周还原 3 SOS（周日 LONG 为 SOS）
+    han_w = generate_hansons_week(week_number=11, weekly_peak_km=95.0)
+    assert sum(1 for s in han_w.sessions if s.is_sos_or_hard) == 3
+    assert han_w.sessions[6].run_type == "LONG" and han_w.sessions[6].is_sos_or_hard is True
+
+    # 5. S2 囚徒健身爆发力六原则拦截 5x3=15 等非法总次数
+    with pytest.raises(GuardrailViolationError) as exc_cc:
+        evaluate_bodyweight_step(
+            BodyweightProgressionInput(
+                chain="explosive_plyo_pushup",
+                target_step=2,
+                parc=PARCEvaluation(
+                    pain_free=True, form_perfect=True, rom_full=True, regularity_rate=1.0
+                ),
+                is_explosive_chain=True,
+                explosive_reps_per_set=3,
+                explosive_sets=5,
+            )
+        )
+    assert exc_cc.value.guardrail_code == "CC-RULE-OF-SIX"
+
+    # 6. S2 Starting Strength 连续 3 次停滞实际执行 -10% 重置
+    ss_reset = advance_nlp_state(
+        BarbellNLPStateInput(
+            exercise=BarbellExercise.SQUAT,
+            working_weight_kg=100.0,
+            completed_all_reps=False,
+            consecutive_stalls=3,
+        )
+    )
+    assert ss_reset.next_weight_kg == 90.0
+    assert ss_reset.increment_kg == -10.0
+
+    # 7. S3 HIIT CR-06 降级同步钳制强度 <= 105% 并重算瓦数
+    cr06_hiit = prescribe_hiit_session(
+        HIITPrescriptionRequest(
+            profile=HIITPhysioProfile(mas_mps=4.5, map_w=280.0),
+            modality="running",
+            hiit_type=HIITType.TYPE_4_AEROBIC_AN_NM,
+            weapon=HIITWeapon.SIT,
+            work_sec=30,
+            intensity_pct_mas=160.0,
+            has_strength_in_next_24h=True,
+        )
+    )
+    assert cr06_hiit.hiit_type is HIITType.TYPE_1_AEROBIC
+    assert cr06_hiit.intensity_pct_mas <= 105.0
+    assert float(cr06_hiit.ergometer_details["target_watts"]) <= 280.0 * 1.05 + 0.1
+
+    # 8. S3 区分户外 running 与 treadmill（户外跑不套“提前 5 秒上带调速”）
+    outdoor_hiit = prescribe_hiit_session(
+        HIITPrescriptionRequest(
+            profile=HIITPhysioProfile(mas_mps=4.5),
+            modality="running",
+            work_sec=60,
+            intensity_pct_mas=100.0,
+            home_no_cardio_machines=False,
+            has_strength_in_next_24h=False,
+        )
+    )
+    assert outdoor_hiit.ergometer_details["equipment"] == "outdoor_running"
+    assert "上带调速" not in str(outdoor_hiit.ergometer_details)
+
+    # 9. S4 Mobility pre_warmup 剔除 STATIC/PASSIVE/BALLISTIC 并在请求 STATIC 时触发 GR-04
+    pre_plan = route_mobility_diagnosis(
+        MobilityDiagnosisRequest(
+            injury_id="plantar_fasciitis",
+            timing_context=StretchTimingContext.PRE_WARMUP,
+            requested_stretch_type=StretchType.STATIC,
+        )
+    )
+    assert pre_plan.guardrail_triggered == "GR-04"
+    assert StretchType.STATIC not in pre_plan.allowed_stretch_types
+    assert StretchType.BALLISTIC not in pre_plan.allowed_stretch_types
+    assert pre_plan.walker_top5_stretches == []
+
+    # 10. S4 Mobility acute_injury（即使未传 hours_since_injury）强制 GR-02 禁拉
+    acute_no_hrs = route_mobility_diagnosis(
+        MobilityDiagnosisRequest(
+            injury_id="plantar_fasciitis",
+            timing_context=StretchTimingContext.ACUTE_INJURY,
+            hours_since_injury=None,
+        )
+    )
+    assert acute_no_hrs.allow_stretching is False
+    assert acute_no_hrs.guardrail_triggered == "GR-02"
+    assert acute_no_hrs.allowed_stretch_types == []

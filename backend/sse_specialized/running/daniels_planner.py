@@ -52,6 +52,16 @@ def generate_daniels_week(
     use_2q: bool = False,
 ) -> RunningWeekPlan:
     meth = RunningMethodology.DANIELS_2Q_18W if use_2q else RunningMethodology.DANIELS_24W
+    if float(weekly_distance_km) <= 0.0:
+        return RunningWeekPlan(
+            methodology=meth,
+            week_number=week_number,
+            weekly_distance_km=0.0,
+            sessions=[
+                RunSessionSpec(day_index=i, run_type="OFF", distance_km=0.0, duration_min=0.0)
+                for i in range(7)
+            ],
+        )
     wkm = max(20.0, float(weekly_distance_km))
     t_km = round(min(wkm * 0.08, 12.0), 1)
     long_km = round(min(wkm * (0.24 if wkm >= 64.4 else 0.28), 32.0), 1)
