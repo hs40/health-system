@@ -188,6 +188,17 @@ def _isometric_hold_sec(exercise: str) -> float | None:
     return float(sec) if sec > 0 else None
 
 
+_DUAL_DUMBBELL_KWS = ("双哑铃", "双手哑铃", "两只哑铃", "double dumbbell", "dual dumbbell")
+_SINGLE_DUMBBELL_EXCL = ("单臂", "单手", "单哑铃", "single-arm", "one-arm", "高脚杯", "goblet")
+
+
+def _is_dual_dumbbell(exercise: str) -> bool:
+    low = exercise.lower()
+    if any(ex in low for ex in _SINGLE_DUMBBELL_EXCL):
+        return False
+    return any(kw in low for kw in _DUAL_DUMBBELL_KWS)
+
+
 def _build_strength_step(
     order: int,
     it: StrengthSet,
@@ -210,7 +221,8 @@ def _build_strength_step(
     if mapping.garmin_exercise_name:
         step["exerciseName"] = mapping.garmin_exercise_name
     if it.load_kg is not None and float(it.load_kg) > 0:
-        step["weightValue"] = round(float(it.load_kg), 2)
+        mult = 2.0 if _is_dual_dumbbell(it.exercise) else 1.0
+        step["weightValue"] = round(float(it.load_kg) * mult, 2)
         step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
     return step
 
@@ -254,10 +266,15 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
     if it.rest_sec > 0:
         children.append(_rest_step(order + len(children) + 1, float(it.rest_sec), "组间休息"))
 
-    label = (
-        f"{it.exercise} {it.sets}×{it.reps}"
-        + (f" @{it.load_kg:g}kg/只" if it.load_kg else " 自重")
-    )
+    if it.load_kg:
+        if _is_dual_dumbbell(it.exercise):
+            total_kg = round(float(it.load_kg) * 2.0, 2)
+            wt_txt = f" @{it.load_kg:g}kg/只（合重{total_kg:g}kg）"
+        else:
+            wt_txt = f" @{it.load_kg:g}kg/只"
+    else:
+        wt_txt = " 自重"
+    label = f"{it.exercise} {it.sets}×{it.reps}{wt_txt}"
     return {
         "type": "RepeatGroupDTO",
         "stepOrder": order,
@@ -270,6 +287,8 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
 
 
 _GLOBAL_NOTE_RE = re.compile(r"（[^）]*各[^）]*）$")
+_TIMED_SET_RE = re.compile(r"\d+\s*(?:s|sec|秒)\s*[×xX]", re.IGNORECASE)
+_AUX_REPS_RE = re.compile(r"[×xX]\s*(\d+)\s*(/\s*侧|每侧)?")
 
 
 def _attach_exercise_mapping(step: dict[str, Any], name: str, *, is_stretch: bool) -> None:
@@ -282,10 +301,24 @@ def _attach_exercise_mapping(step: dict[str, Any], name: str, *, is_stretch: boo
         step["exerciseName"] = mapping.garmin_exercise_name
 
 
+def _aux_rep_step(order: int, kind: str, part: str, reps: int, desc: str) -> dict[str, Any]:
+    st: dict[str, Any] = {
+        "type": "ExecutableStepDTO",
+        "stepOrder": order,
+        "stepType": _step_type_dto(kind),
+        "endCondition": dict(_COND_REPS),
+        "endConditionValue": float(reps),
+        "targetType": dict(_NO_TARGET),
+        "description": desc,
+    }
+    _attach_exercise_mapping(st, part, is_stretch=False)
+    return st
+
+
 def _strength_aux_steps(
     start_order: int, kind: str, step_dict: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """把力量课 RAMP 热身与练后拉伸拆分为带 Garmin 官方动作键的步骤。"""
+    """把力量课 RAMP 热身与练后拉伸拆分为带 Garmin 官方动作键的步骤（热身按次数，拉伸按时间）。"""
     raw_name = str(step_dict.get("name") or "").strip()
     total_sec = max(30, int(step_dict.get("duration_sec") or 120))
     is_stretch = kind == "cooldown"
@@ -303,16 +336,34 @@ def _strength_aux_steps(
         return [st]
 
     base = max(30, total_sec // len(parts))
+    cur_order = start_order
     out: list[dict[str, Any]] = []
     for idx, part in enumerate(parts):
+        rep_m = (
+            None
+            if (is_stretch or _TIMED_SET_RE.search(part))
+            else _AUX_REPS_RE.search(part)
+        )
+        if rep_m and int(rep_m.group(1)) > 0:
+            reps = int(rep_m.group(1))
+            if rep_m.group(2):
+                out.append(_aux_rep_step(cur_order, kind, part, reps, f"{part}（左侧）"))
+                out.append(_aux_rep_step(cur_order + 1, kind, part, reps, f"{part}（右侧）"))
+                cur_order += 2
+            else:
+                out.append(_aux_rep_step(cur_order, kind, part, reps, part))
+                cur_order += 1
+            continue
+
         dur = (
             total_sec - base * (len(parts) - 1)
             if idx == len(parts) - 1 and total_sec >= 30 * len(parts)
             else base
         )
-        st = _step(start_order + idx, kind, part, duration_sec=dur)
+        st = _step(cur_order, kind, part, duration_sec=dur)
         _attach_exercise_mapping(st, part, is_stretch=is_stretch)
         out.append(st)
+        cur_order += 1
     return out
 
 

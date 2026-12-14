@@ -262,28 +262,44 @@ def test_strength_warmup_and_cooldown_split_and_map_to_garmin_exercises() -> Non
     )
     workout = to_garmin_workout(ts)
     steps = workout["workoutSegments"][0]["workoutSteps"]
-    # warmup (1 + 4 + 3 = 8) + main (1) + cooldown (4 + 1 = 5) = 14 top-level steps
-    assert len(steps) == 14
+    # warmup (1 + 5 + 5 = 11) + main (1) + cooldown (4 + 1 = 5) = 17 top-level steps
+    assert len(steps) == 17
 
-    warmups = [(st["category"], st.get("exerciseName")) for st in steps[:8]]
-    assert warmups == [
-        ("CARDIO", "JUMPING_JACKS"),
-        ("WARM_UP", "WALKOUT"),
-        ("WARM_UP", "ELBOW_TO_FOOT_LUNGE"),
-        ("SQUAT", "SUMO_SQUAT"),
-        ("SQUAT", "SQUAT"),
-        ("SHOULDER_STABILITY", "FLOOR_Y_RAISE"),
-        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE"),
-        ("HIP_STABILITY", "QUADRUPED_HIP_EXTENSION"),
+    warmups = [
+        (
+            st["category"],
+            st.get("exerciseName"),
+            st["endCondition"]["conditionTypeKey"],
+            st["endConditionValue"],
+        )
+        for st in steps[:11]
     ]
+    assert warmups == [
+        ("CARDIO", "JUMPING_JACKS", "time", 120.0),
+        ("WARM_UP", "WALKOUT", "reps", 4.0),
+        ("WARM_UP", "ELBOW_TO_FOOT_LUNGE", "reps", 4.0),
+        ("WARM_UP", "ELBOW_TO_FOOT_LUNGE", "reps", 4.0),
+        ("SQUAT", "SUMO_SQUAT", "reps", 6.0),
+        ("SQUAT", "SQUAT", "reps", 8.0),
+        ("SHOULDER_STABILITY", "FLOOR_Y_RAISE", "reps", 8.0),
+        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE", "reps", 8.0),
+        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE", "reps", 8.0),
+        ("HIP_STABILITY", "QUADRUPED_HIP_EXTENSION", "reps", 6.0),
+        ("HIP_STABILITY", "QUADRUPED_HIP_EXTENSION", "reps", 6.0),
+    ]
+    assert steps[2]["description"].endswith("（左侧）")
+    assert steps[3]["description"].endswith("（右侧）")
 
-    cooldowns = [(st["category"], st.get("exerciseName")) for st in steps[9:]]
+    cooldowns = [
+        (st["category"], st.get("exerciseName"), st["endCondition"]["conditionTypeKey"])
+        for st in steps[12:]
+    ]
     assert cooldowns == [
-        ("WARM_UP", "STRETCH_PECTORAL"),
-        ("WARM_UP", "STRETCH_CHILDS_POSE"),
-        ("WARM_UP", "STRETCH_LYING_PIRIFORMIS"),
-        ("WARM_UP", "STRETCH_LYING_SPINAL_TWIST"),
-        ("POSE", "CORPSE"),
+        ("WARM_UP", "STRETCH_PECTORAL", "time"),
+        ("WARM_UP", "STRETCH_CHILDS_POSE", "time"),
+        ("WARM_UP", "STRETCH_LYING_PIRIFORMIS", "time"),
+        ("WARM_UP", "STRETCH_LYING_SPINAL_TWIST", "time"),
+        ("POSE", "CORPSE", "time"),
     ]
 
     seen_orders: list[int] = []
@@ -294,3 +310,27 @@ def test_strength_warmup_and_cooldown_split_and_map_to_garmin_exercises() -> Non
         for ch in st.get("workoutSteps") or []:
             seen_orders.append(ch["stepOrder"])
     assert seen_orders == list(range(1, len(seen_orders) + 1))
+
+
+def test_dual_dumbbell_weight_doubles_single_hand_load() -> None:
+    """双哑铃动作向 Garmin 输出两只哑铃合重，单哑铃/单臂动作保持单只重量。"""
+    ts = TrainingSession(
+        id="str-dual-db",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.STRENGTH,
+        name="双哑铃合重测试",
+        duration_min=30,
+        strength=[
+            StrengthSet(exercise="双哑铃地板卧推", sets=5, reps=10, load_kg=4.0, rest_sec=120),
+            StrengthSet(exercise="站姿双哑铃肩上推举", sets=3, reps=10, load_kg=3.0, rest_sec=90),
+            StrengthSet(exercise="双哑铃俯身划船", sets=3, reps=10, load_kg=4.0, rest_sec=90),
+            StrengthSet(exercise="高脚杯深蹲", sets=4, reps=10, load_kg=10.0, rest_sec=90),
+            StrengthSet(exercise="单臂哑铃划船", sets=3, reps=12, load_kg=8.0, rest_sec=75),
+        ],
+    )
+    workout = to_garmin_workout(ts)
+    rgs = workout["workoutSegments"][0]["workoutSteps"]
+    weights = [rg["workoutSteps"][0]["weightValue"] for rg in rgs]
+    assert weights == [8.0, 6.0, 8.0, 10.0, 8.0]
+    assert "合重8kg" in rgs[0]["description"]
+    assert "10kg" in rgs[3]["description"] and "合重" not in rgs[3]["description"]
