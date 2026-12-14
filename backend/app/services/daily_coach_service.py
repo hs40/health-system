@@ -310,43 +310,102 @@ def _merge_sse_bridge_verdict(
     if bridge.arbitration.highest_priority == "P0":
         raise RuntimeError("每日调课服务严禁透出 P0 裁决")
 
-    allowed = list(verdict.allowed_sports)
-    strength_forbidden = verdict.strength_forbidden or bridge.strength_forbidden
-    if strength_forbidden and Sport.STRENGTH.value in allowed:
-        allowed = [s for s in allowed if s != Sport.STRENGTH.value]
-        if not allowed:
-            allowed = [Sport.MOBILITY.value]
-
-    decision = verdict.decision
     has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
-    if has_wearable and bridge.host_priority is PriorityLevel.REST:
-        decision = CoachDecision.REST
-    elif (
-        has_wearable
-        and bridge.host_priority is PriorityLevel.REDUCE
-        and decision in (CoachDecision.MAINTAIN, CoachDecision.UPGRADE_MAKEUP)
-    ):
-        decision = CoachDecision.DOWNGRADE
-    elif (
-        has_wearable
-        and bridge.host_priority is PriorityLevel.MAINTAIN
-        and decision is CoachDecision.UPGRADE_MAKEUP
-    ):
-        decision = CoachDecision.MAINTAIN
-    elif (
-        bridge.force_indoor
-        and inp.planned_session is not None
-        and inp.planned_session.sport is Sport.RUNNING
-        and decision is CoachDecision.MAINTAIN
-    ):
-        decision = CoachDecision.WEATHER_SWAP
-        allowed = [Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value]
+    decision = verdict.decision
+    max_hr_zone = verdict.max_hr_zone
+    strength_forbidden = verdict.strength_forbidden or bridge.strength_forbidden
+    strength_reason = verdict.strength_forbidden_reason
+    allowed = list(verdict.allowed_sports)
+    reasons = list(verdict.reasons)
+
+    if has_wearable:
+        weather_swap_needed = (
+            (bridge.force_indoor or inp.weather_force_indoor)
+            and inp.planned_session is not None
+            and inp.planned_session.sport is Sport.RUNNING
+        )
+        consec_str = inp.yesterday_sport is Sport.STRENGTH
+        high_run_yest = inp.yesterday_high_intensity_run
+        strength_forbidden = bool(bridge.strength_forbidden or consec_str or high_run_yest)
+        if bridge.strength_forbidden and not strength_reason:
+            strength_reason = next(
+                (n for n in bridge.policy_notes if "力量" in n),
+                "SSE 策略护栏今日禁止力量训练",
+            )
+        elif consec_str:
+            strength_reason = "昨日已练力量，禁止连续两天力量"
+        elif high_run_yest:
+            strength_reason = "昨日高强度跑，今日禁止力量训练"
+        elif not strength_forbidden:
+            strength_reason = None
+
+        if bridge.host_priority is PriorityLevel.REST:
+            decision = CoachDecision.REST
+            max_hr_zone = "Z1"
+            allowed = [Sport.MOBILITY.value]
+            strength_forbidden = True
+            strength_reason = strength_reason or "P1 休息日禁止力量训练"
+        elif bridge.host_priority is PriorityLevel.REDUCE:
+            decision = (
+                CoachDecision.WEATHER_SWAP if weather_swap_needed else CoachDecision.DOWNGRADE
+            )
+            max_hr_zone = "Z2"
+            allowed = (
+                [Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value]
+                if weather_swap_needed
+                else (
+                    [Sport.RUNNING.value, Sport.MOBILITY.value]
+                    if strength_forbidden
+                    else [Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value]
+                )
+            )
+        elif bridge.host_priority is PriorityLevel.PROGRESS:
+            if weather_swap_needed:
+                decision = CoachDecision.WEATHER_SWAP
+                allowed = [Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value]
+            elif inp.is_night_shift_yesterday:
+                decision = CoachDecision.DOWNGRADE
+                allowed = [Sport.RUNNING.value, Sport.MOBILITY.value]
+            else:
+                decision = (
+                    CoachDecision.MAINTAIN if inp.is_deload_week else CoachDecision.UPGRADE_MAKEUP
+                )
+                allowed = (
+                    [Sport.RUNNING.value, Sport.MOBILITY.value]
+                    if strength_forbidden
+                    else [Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value]
+                )
+            max_hr_zone = "Z4" if max_hr_zone in ("Z1", "Z2") else max_hr_zone
+        else:
+            if weather_swap_needed:
+                decision = CoachDecision.WEATHER_SWAP
+                allowed = [Sport.INDOOR_CARDIO.value, Sport.MOBILITY.value]
+            elif inp.is_night_shift_yesterday:
+                decision = CoachDecision.DOWNGRADE
+                allowed = [Sport.RUNNING.value, Sport.MOBILITY.value]
+            else:
+                decision = CoachDecision.MAINTAIN
+                allowed = (
+                    [Sport.RUNNING.value, Sport.MOBILITY.value]
+                    if strength_forbidden
+                    else [Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value]
+                )
+            if max_hr_zone in ("Z1", "Z2") and verdict.decision in (
+                CoachDecision.REST, CoachDecision.DOWNGRADE
+            ):
+                max_hr_zone = "Z4"
+            # 若释放了旧规则的休息/降级误报，清除旧阻断理由避免自相矛盾
+            if verdict.decision in (CoachDecision.REST, CoachDecision.DOWNGRADE):
+                reasons = [
+                    "SSE 客观仲裁判定维持原计划（已释放旧规则误报）",
+                ]
+    elif strength_forbidden and Sport.STRENGTH.value in allowed:
+        allowed = [s for s in allowed if s != Sport.STRENGTH.value] or [Sport.MOBILITY.value]
 
     max_dur = verdict.max_duration_min
     if bridge.max_duration_min is not None:
         max_dur = min(max_dur, bridge.max_duration_min) if max_dur else bridge.max_duration_min
 
-    reasons = list(verdict.reasons)
     for note in [
         *bridge.acute_redline_triggers,
         *bridge.arbitration.arbitration_notes,
@@ -356,6 +415,7 @@ def _merge_sse_bridge_verdict(
             reasons.append(note)
 
     ev = dict(verdict.evidence)
+    ev["legacy_shadow"] = {"decision": verdict.decision.value}
     ev["sse"] = {
         "highest_priority": bridge.arbitration.highest_priority,
         "host_priority": bridge.host_priority.value,
@@ -371,9 +431,11 @@ def _merge_sse_bridge_verdict(
     }
     return CoachRuleVerdict(
         decision=decision,
-        readiness_score=verdict.readiness_score,
+        readiness_score=int(round(float(bridge.readiness.score)))
+        if has_wearable
+        else verdict.readiness_score,
         readiness_grade=verdict.readiness_grade,
-        max_hr_zone=verdict.max_hr_zone,
+        max_hr_zone=max_hr_zone,
         max_duration_min=max_dur,
         min_duration_min=verdict.min_duration_min,
         allowed_sports=tuple(allowed),
@@ -381,7 +443,7 @@ def _merge_sse_bridge_verdict(
         evidence=ev,
         night_shift_protected=verdict.night_shift_protected,
         strength_forbidden=strength_forbidden,
-        strength_forbidden_reason=verdict.strength_forbidden_reason,
+        strength_forbidden_reason=strength_reason,
         makeup_candidate=verdict.makeup_candidate,
     )
 
@@ -390,6 +452,7 @@ def _generate_daily_proposal_core(
     session: Session, day: dt.date, settings: Settings, *,
     use_llm: bool = True, require_report: bool = False,
     require_confirmed_week: bool = False, allow_blocked_none: bool = False,
+    planned_time_hhmm: str | None = None,
 ) -> DailyProposalResponse | None:
     """每日计划唯一核心生成链路：统一门禁 → 规则判定/恢复日模板 → 落库与挂接日报。"""
     gate = evaluate_daily_plan_gate(
@@ -409,10 +472,16 @@ def _generate_daily_proposal_core(
         if (inp.planned_session and inp.planned_session.sport is Sport.STRENGTH)
         else SportModality.RUNNING
     )
+    eff_planned_time = planned_time_hhmm or (
+        dt.datetime.now().strftime("%H:%M") if day == dt.date.today() else None
+    )
     bridge = evaluate_day_for_host(
         session, day, settings,
         is_night_shift_today=inp.is_night_shift_today,
         is_night_shift_yesterday=inp.is_night_shift_yesterday,
+        alcohol_prev=inp.alcohol_prev,
+        spo2_lowest=inp.spo2_lowest,
+        planned_time_hhmm=eff_planned_time,
         planned_modality=planned_mod,
     )
     verdict = _merge_sse_bridge_verdict(verdict, inp, bridge)
@@ -492,10 +561,13 @@ def _generate_daily_proposal_core(
 
 
 def generate_daily_proposal(
-    session: Session, day: dt.date, settings: Settings, *, use_llm: bool = True
+    session: Session, day: dt.date, settings: Settings, *,
+    use_llm: bool = True, planned_time_hhmm: str | None = None,
 ) -> DailyProposalResponse:
     """生成并落库今日动态调课建议单（绝不静默上传佳明）。"""
-    res = _generate_daily_proposal_core(session, day, settings, use_llm=use_llm)
+    res = _generate_daily_proposal_core(
+        session, day, settings, use_llm=use_llm, planned_time_hhmm=planned_time_hhmm
+    )
     assert res is not None
     return res
 

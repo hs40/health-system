@@ -51,3 +51,30 @@ def test_build_and_search_fts5_trigram_chinese_and_codes(tmp_path: Path) -> None
 
     # 3. 索引缺失时优雅降级返回空列表（绝不抛异常）
     assert search_knowledge(tmp_path / "missing.fts.db", query="冷水浴") == []
+
+
+def test_search_knowledge_tags_plus_query_never_starves_fts5(tmp_path: Path) -> None:
+    """回归：先灌入 10 条宽标签 recovery 记录，末尾插入目标词，联合查询 FTS5 仍排第 1。"""
+    decoy = "\n\n".join(
+        f"## 常规恢复策略 {i}\n保持规律睡眠与温和低强恢复散步，持续监测 HRV 基线波动。"
+        for i in range(1, 11)
+    )
+    md = decoy + "\n\n" + _SAMPLE_MANUAL
+    md_path = tmp_path / "dense_recovery_manual.md"
+    md_path.write_text(md, encoding="utf-8")
+    db_path = tmp_path / "dense.fts.db"
+    build_fts_index(md_path, db_path)
+
+    pf = search_knowledge(
+        db_path, query="足底筋膜炎", tags=("recovery", "running", "nutrition"), limit=3
+    )
+    assert len(pf) == 3
+    assert pf[0].match_mode == "fts5_trigram"
+    assert "足底筋膜炎" in (pf[0].title + pf[0].excerpt)
+
+    cwi = search_knowledge(
+        db_path, query="冷水浴", tags=("recovery", "running", "nutrition"), limit=3
+    )
+    assert len(cwi) == 3
+    assert cwi[0].match_mode == "fts5_trigram"
+    assert "CR-09" in cwi[0].codes

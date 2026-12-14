@@ -14,7 +14,14 @@ import app.orchestrator.scheduler as sched
 from app.adapters.garmin import GarminSyncResult
 from app.api.ops import update_runtime_config
 from app.config import Settings
-from app.db.models import DailyReportRow, EnvironmentDailyRow, TrainingSessionRow, WeeklyPlanRow
+from app.db.models import (
+    AcwrRow,
+    DailyReportRow,
+    EnvironmentDailyRow,
+    TrainingLoadRow,
+    TrainingSessionRow,
+    WeeklyPlanRow,
+)
 from app.domain import adjustment as adj_mod
 from app.domain import daily_adjustment as da_mod
 from app.domain import indoor_cardio as ic_mod
@@ -373,7 +380,7 @@ def test_coach_v2_load_metrics_decisions_and_night_shift() -> None:
     assert v_d1.decision is CD.DOWNGRADE and v_d1.night_shift_protected is True
     v_th = _eval_c(
         sleep_hours=7.2, sleep_score=62, body_battery_morning=70, planned_session=_easy_run())
-    assert v_th.decision is CD.MAINTAIN and rr.RULE_VERSION == "2.2.0"
+    assert v_th.decision is CD.MAINTAIN and rr.RULE_VERSION == "2.3.0"
     assert da_mod.DECISION_LABELS_ZH[CD.REST] == "休息"
     assert da_mod.DECISION_LABELS_ZH[CD.DOWNGRADE] == "降级"
     assert da_mod.DECISION_LABELS_ZH[CD.MAINTAIN] == "维持"
@@ -573,3 +580,97 @@ def test_lifestyle_purification_reports_coach_and_dumbbell_config(tmp_path: Path
         assert res.dumbbell_weights_kg == [4.0, 8.0, 9.5] and res.dumbbell_is_pair is True
         assert effective_training_profile(sess, s).dumbbell_weights_kg == (4.0, 8.0, 9.5)
         assert TestClient(app) is not None
+
+
+def test_sse_bridge_authoritative_takeover_releases_legacy_p2_false_positive(
+    tmp_path: Path,
+) -> None:
+    """旧规则误报 P2（HRV UNBALANCED）时，generate_daily 与调课彻底释放误报。"""
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 13)
+    mon = day - dt.timedelta(days=day.weekday())
+    with mem_session() as sess:
+        for i in range(1, 29):
+            d_hist = day - dt.timedelta(days=i)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d_hist,
+                    resting_heart_rate=52,
+                    hrv_last_night_avg=62.0,
+                    hrv_status="BALANCED",
+                    sleep_duration_sec=int(7.5 * 3600),
+                    sleep_score=82,
+                    body_battery_morning=80,
+                ),
+            )
+            if i % 4 != 0:
+                sess.add(
+                    TrainingLoadRow(
+                        date=d_hist,
+                        combined=50.0,
+                        aerobic_hrss=50.0,
+                        strength_volume_load_kg=2000.0,
+                    )
+                )
+        # 当日 HRV=61 (与基线 62 正常一致)，仅 Garmin 字符串标成 UNBALANCED（旧规则会误拦 P2）
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day,
+                resting_heart_rate=51,
+                hrv_last_night_avg=61.0,
+                hrv_status="UNBALANCED",
+                sleep_duration_sec=int(7.6 * 3600),
+                sleep_score=85,
+                body_battery_morning=84,
+            ),
+        )
+        sess.add(
+            AcwrRow(
+                date=day,
+                ctl_42d=50.0,
+                atl_7d=52.0,
+                tsb_42d=-2.0,
+                acwr_42d=1.04,
+                aerobic_acwr_28d=1.04,
+                strength_acwr_28d=1.02,
+                monotony_7d=1.2,
+            )
+        )
+        run_s = TrainingSession(
+            id="s-takeover",
+            date=day,
+            sport=Sport.RUNNING,
+            name="常规有氧跑",
+            target_hr_zone="Z2",
+            duration_min=45,
+            status=SessionStatus.DRAFT,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i),
+                    weekday=i,
+                    session=run_s if (mon + dt.timedelta(days=i)) == day else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(
+            WeeklyPlanRow(
+                week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1
+            )
+        )
+        sess.commit()
+
+        rep = generate_daily(sess, day, s)
+        assert rep.risk is not None
+        assert rep.risk.evidence["legacy_shadow"]["priority"] == "P2"
+        assert rep.risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
+        assert rep.risk.volume_halved is False
+
+        prop = generate_daily_proposal(sess, day, s, use_llm=False, planned_time_hhmm="18:00")
+        assert prop.decision in ("MAINTAIN", "UPGRADE_MAKEUP")
+        assert prop.proposed_session is not None and prop.proposed_session.upload_allowed is True

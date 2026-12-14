@@ -307,11 +307,16 @@ def _build_disclosures(
 
 
 def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[str]) -> None:
-    """将 sse_bridge 客观仲裁结果合并进日报 RiskAssessment（绝不透出 P0）。"""
+    """将 sse_bridge 客观仲裁结果设为 RiskAssessment 唯一权威裁决源（保留 legacy_shadow 对照）。"""
     sse_prio = bridge.arbitration.highest_priority
     if sse_prio == "P0":
         raise RuntimeError("日报管线严禁透出 P0 裁决")
 
+    risk.evidence["legacy_shadow"] = {
+        "priority": risk.priority.value,
+        "triggered_rules": list(risk.triggered_rules),
+        "readiness_score": risk.evidence.get("readiness_score"),
+    }
     risk.evidence["sse"] = {
         "highest_priority": sse_prio,
         "host_priority": bridge.host_priority.value,
@@ -337,34 +342,65 @@ def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[s
     }
 
     has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
-    if has_wearable and bridge.host_priority is PriorityLevel.REST:
-        if risk.priority is not PriorityLevel.REST:
-            risk.priority = PriorityLevel.REST
-            if "SSE-P1" not in risk.triggered_rules:
-                risk.triggered_rules.append("SSE-P1")
-            risk.reasons.extend(
-                bridge.acute_redline_triggers or bridge.arbitration.arbitration_notes
+    if has_wearable:
+        prev_prio = risk.priority
+        non_legacy_rules = [
+            r for r in risk.triggered_rules
+            if not (r.startswith("P1-") or r.startswith("P2-") or r.startswith("P3-"))
+        ]
+        risk.priority = bridge.host_priority
+
+        if bridge.host_priority is PriorityLevel.REST:
+            risk.volume_halved = True
+            risk.intensity_reduced = True
+            risk.floored_at_recovery_template = True
+            if "SSE-P1" not in non_legacy_rules:
+                non_legacy_rules.append("SSE-P1")
+            risk.triggered_rules = non_legacy_rules
+            risk.reasons = list(
+                dict.fromkeys(
+                    [*(bridge.acute_redline_triggers or bridge.arbitration.arbitration_notes)]
+                )
             )
-    elif (
-        has_wearable
-        and bridge.host_priority is PriorityLevel.REDUCE
-        and risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
-    ):
-        risk.priority = PriorityLevel.REDUCE
-        risk.volume_halved = bridge.arbitration.volume_multiplier <= 0.70
-        risk.intensity_reduced = True
-        if "SSE-P2" not in risk.triggered_rules:
-            risk.triggered_rules.append("SSE-P2")
-        risk.reasons.extend(
-            n for n in bridge.arbitration.arbitration_notes if not n.startswith("CR-")
-        )
-    elif (
-        has_wearable
-        and bridge.host_priority is PriorityLevel.MAINTAIN
-        and risk.priority is PriorityLevel.PROGRESS
-    ):
-        # YELLOW (65–79) 或未达进阶条件：维持原计划，仅关闭进阶加量
-        risk.priority = PriorityLevel.MAINTAIN
+        elif bridge.host_priority is PriorityLevel.REDUCE:
+            risk.volume_halved = bridge.arbitration.volume_multiplier <= 0.70
+            risk.intensity_reduced = True
+            risk.floored_at_recovery_template = False
+            if "SSE-P2" not in non_legacy_rules:
+                non_legacy_rules.append("SSE-P2")
+            risk.triggered_rules = non_legacy_rules
+            risk.reasons = list(
+                dict.fromkeys(
+                    [n for n in bridge.arbitration.arbitration_notes if not n.startswith("CR-")]
+                    or ["SSE 客观仲裁判定减量调整（P2）"]
+                )
+            )
+        elif bridge.host_priority is PriorityLevel.PROGRESS:
+            risk.volume_halved = False
+            risk.intensity_reduced = False
+            risk.floored_at_recovery_template = False
+            if "SSE-P3" not in non_legacy_rules:
+                non_legacy_rules.append("SSE-P3")
+            risk.triggered_rules = non_legacy_rules
+            risk.progress_duration_pct = risk.progress_duration_pct or [5, 10]
+            risk.progress_strength_pct = risk.progress_strength_pct or [2, 5]
+            risk.progress_strength_reps = risk.progress_strength_reps or [1, 2]
+            risk.reasons = ["SSE 状态优异且双轨平衡（P3）：可温和进阶"]
+        else:
+            # MAINTAIN (P4): 彻底释放旧规则误报，仅维持原计划
+            risk.volume_halved = False
+            risk.intensity_reduced = False
+            risk.floored_at_recovery_template = False
+            if "SSE-P4" not in non_legacy_rules:
+                non_legacy_rules.append("SSE-P4")
+            risk.triggered_rules = non_legacy_rules
+            if prev_prio in (PriorityLevel.REST, PriorityLevel.REDUCE):
+                risk.reasons = [
+                    "SSE 客观仲裁判定维持原计划（P4，已释放旧规则误报）",
+                    *bridge.policy_notes,
+                ]
+            elif bridge.policy_notes:
+                risk.reasons.extend(n for n in bridge.policy_notes if n not in risk.reasons)
 
     for cr_note in bridge.concurrent_guardrails:
         if cr_note not in advisory:
@@ -435,8 +471,11 @@ def generate_daily(
             planned_mod = SportModality.STRENGTH
     bridge = evaluate_day_for_host(
         session, day, settings, sd=sd, baselines=baselines, acwr_snap=acwr_snap,
+        lifestyle=lifestyle, week_plan=week_days,
         is_night_shift_today=r_inp.is_night_shift_today,
         is_night_shift_yesterday=r_inp.is_night_shift_yesterday,
+        alcohol_prev=r_inp.alcohol_prev,
+        spo2_lowest=r_inp.spo2_lowest,
         planned_modality=planned_mod,
     )
 

@@ -1,4 +1,4 @@
-"""只读影子对比 CLI：历史 470 天旧规则（v1.3.0 口径）vs 新版 sse_bridge（v2.2.0 双轨 + ln rMSSD）。
+"""只读影子对比 CLI：历史 470 天旧规则（v1.3.0 口径）vs 新版 sse_bridge（v2.3.0 全权接管）。
 
 严禁写库！用于上线前核查优先级迁移矩阵、逐日触发原因差异与高风险日清单。
 用法：
@@ -25,6 +25,7 @@ from app.domain.risk import evaluate as evaluate_legacy_risk
 from app.schemas.domain import AcwrSnapshot, StandardDaily
 from app.schemas.enums import PriorityLevel
 from app.services.plan_context import training_streak_days
+from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.services.sse_bridge import evaluate_day_for_host
 from app.storage.derived_store import load_range
 from app.storage.standard_store import load_standard_range
@@ -117,6 +118,10 @@ def run_shadow_diff(
             for r in load_range(session, day - dt.timedelta(days=14), day - dt.timedelta(days=1))
         }
         hrv_b, rhr_b = baselines.get("hrv_last_night_avg"), baselines.get("resting_heart_rate")
+        try:
+            ls = load_daily_lifestyle(session, day, settings, sd=sd)
+        except Exception:  # noqa: BLE001
+            ls = {}
         r_inp = RiskInput(
             on_date=day,
             acwr_ratio=snap.acwr_42d if snap else None,
@@ -136,12 +141,16 @@ def run_shadow_diff(
             hrv_baseline_std=hrv_b.std if hrv_b else None,
             hrv_baseline_mature=bool(hrv_b and hrv_b.mature),
             rhr_baseline_mature=bool(rhr_b and rhr_b.mature),
+            is_night_shift_today=bool(ls.get("night_shift_today")),
+            is_night_shift_yesterday=bool(ls.get("night_shift_prev")),
+            alcohol_prev=bool(ls.get("alcohol_prev")),
+            spo2_lowest=ls.get("spo2_lowest"),
         )
         legacy = evaluate_legacy_risk(r_inp)
         legacy_p = _LEGACY_TO_P[legacy.priority]
 
         bridge = evaluate_day_for_host(
-            session, day, settings, sd=sd, baselines=baselines, acwr_snap=snap
+            session, day, settings, sd=sd, baselines=baselines, acwr_snap=snap, lifestyle=ls
         )
         if bridge.readiness.data_tier is DataTier.TIER_0_SUBJECTIVE_ONLY:
             tier0_skipped += 1
@@ -186,7 +195,7 @@ def run_shadow_diff(
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="Shadow diff CLI: Legacy v1.3.0 vs sse_bridge v2.2.0")
+    ap = argparse.ArgumentParser(description="Shadow diff CLI: Legacy v1.3.0 vs sse_bridge v2.3.0")
     ap.add_argument("--limit", type=int, default=470, help="最多对比最近多少天（默认 470）")
     ap.add_argument("--from", dest="date_from", type=str, default=None, help="起始日期 YYYY-MM-DD")
     ap.add_argument("--to", dest="date_to", type=str, default=None, help="结束日期 YYYY-MM-DD")

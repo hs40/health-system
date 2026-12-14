@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # 规则版本号：仅用于报告关联与 /health 展示；**不再作为闸门**约束规则集
     # （E26：2026-10-17 去除版本闸门对规则集的限制）。
     # 2026-10-22 风险引擎重设计：与 ``domain/rule_registry.RULE_VERSION`` 保持一致。
-    risk_rule_version: str = "2.2.0"
+    risk_rule_version: str = "2.3.0"
     enable_shadow_audit: bool = True
 
     # —— 和风天气（E3/E20/E21/E22，阶段②使用）——

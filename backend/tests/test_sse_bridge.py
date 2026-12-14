@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 
 from app.db import models as db_models
+from app.schemas.enums import PriorityLevel
 from app.services.sse_bridge import PersonalPolicyOverlay, evaluate_host_arbitration
 from sse.schemas import EnvironmentInput, PrimaryGoal, Sex, SportModality
 
@@ -65,3 +66,31 @@ def test_bridge_personal_policy_overlay_and_no_subjective_tables() -> None:
     assert any("5.0°C" in n for n in res.policy_notes)
     assert any("19:30" in n for n in res.policy_notes)
     assert Sex.MALE.value == "male"
+
+
+def test_bridge_alcohol_spo2_and_evening_strength_cutoff() -> None:
+    d = dt.date(2026, 12, 14)
+    common = dict(
+        as_of_date=d,
+        hrv_rmssd_ms=72.0,
+        ln_rmssd_baseline_mean=4.20,
+        ln_rmssd_baseline_std=0.15,
+        rhr_bpm=49.0,
+        rhr_baseline_mean=51.0,
+        rhr_baseline_std=2.0,
+        sleep_hours=7.8,
+        sleep_score=88.0,
+        body_battery_morning=85.0,
+        aerobic_acwr=1.05,
+        strength_acwr=1.05,
+    )
+    res_alc = evaluate_host_arbitration(**common, alcohol_prev=True)
+    assert res_alc.host_priority is PriorityLevel.MAINTAIN
+    assert res_alc.progress_eligible is False
+
+    res_spo2 = evaluate_host_arbitration(**common, spo2_lowest=78)
+    assert res_spo2.host_priority is PriorityLevel.MAINTAIN
+    assert res_spo2.progress_eligible is False
+
+    res_late = evaluate_host_arbitration(**common, planned_time_hhmm="19:45")
+    assert res_late.strength_forbidden is True

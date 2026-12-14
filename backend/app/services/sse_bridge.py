@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 from app.config import Settings
 from app.db.models import AthleteProfileRow
 from app.schemas.enums import PriorityLevel
+from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
 from app.storage.environment_store import get_environment
@@ -128,6 +129,7 @@ def evaluate_host_arbitration(
     is_night_shift_today: bool = False,
     is_night_shift_yesterday: bool = False,
     alcohol_prev: bool = False,
+    spo2_lowest: int | None = None,
     planned_time_hhmm: str | None = None,
     planned_modality: SportModality = SportModality.RUNNING,
     primary_goal: PrimaryGoal = PrimaryGoal.BODY_COMP_HEALTH,
@@ -229,6 +231,7 @@ def evaluate_host_arbitration(
     # ---- 宿主 PriorityLevel 严格映射（与 sse P3 CR 解耦）----
     concurrent_guardrails = [n for n in arb.arbitration_notes if n.startswith("CR-")]
     has_wearable = readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+    spo2_low = spo2_lowest is not None and spo2_lowest < 80
     progress_eligible = False
 
     if arb.highest_priority == "P1" or acute_redlines:
@@ -247,6 +250,7 @@ def evaluate_host_arbitration(
         and not is_night_shift_today
         and not is_night_shift_yesterday
         and not alcohol_prev
+        and not spo2_low
         and (aerobic_acwr is None or 0.80 <= aerobic_acwr <= 1.30)
         and (strength_acwr is None or strength_acwr <= 1.30)
     ):
@@ -258,6 +262,10 @@ def evaluate_host_arbitration(
 
     # 叠加 PersonalPolicyOverlay（个人宿主策略）
     policy_notes: list[str] = []
+    if alcohol_prev:
+        policy_notes.append("昨日饮酒恢复观察（alcohol_prev=True）：关闭 P3 进阶通道")
+    if spo2_low:
+        policy_notes.append(f"夜间最低血氧 {spo2_lowest}% (<80%)：关闭 P3 进阶并建议保守恢复")
     force_indoor = bool(env_adj.force_indoor_cardio)
     strength_forbidden = host_prio is PriorityLevel.REST
     max_dur: int | None = None
@@ -358,13 +366,16 @@ def evaluate_day_for_host(
     baselines: dict[str, Any] | None = None,
     acwr_snap: Any | None = None,
     env_input: EnvironmentInput | None = None,
+    lifestyle: dict[str, Any] | None = None,
+    week_plan: list[Any] | None = None,
     is_night_shift_today: bool = False,
     is_night_shift_yesterday: bool = False,
     alcohol_prev: bool = False,
+    spo2_lowest: int | None = None,
     planned_time_hhmm: str | None = None,
     planned_modality: SportModality = SportModality.RUNNING,
 ) -> HostBridgeDecision:
-    """直接从宿主数据库装配客观指标调用 ``sse_bridge``（Phase 2 线上主路径）。"""
+    """唯一事实源宿主上下文装配与 ``sse_bridge`` 仲裁入口。"""
     prof = effective_training_profile(session, settings)
     row_prof = session.exec(select(AthleteProfileRow)).first()
     policy = PersonalPolicyOverlay.from_json(
@@ -377,6 +388,24 @@ def evaluate_day_for_host(
         if snap is not None:
             break
         snap = load_acwr(session, day - dt.timedelta(days=k))
+
+    ls = lifestyle
+    if ls is None:
+        try:
+            ls = load_daily_lifestyle(
+                session, day, settings, sd=sd_eff, week_plan=week_plan
+            )
+        except Exception:  # noqa: BLE001
+            ls = {}
+    eff_night_today = bool(is_night_shift_today or ls.get("night_shift_today"))
+    eff_night_yest = bool(is_night_shift_yesterday or ls.get("night_shift_prev"))
+    eff_alcohol = bool(alcohol_prev or ls.get("alcohol_prev"))
+    raw_spo2 = ls.get("spo2_lowest")
+    eff_spo2 = (
+        spo2_lowest
+        if spo2_lowest is not None
+        else (int(raw_spo2) if raw_spo2 is not None else None)
+    )
 
     ln_b = bs.get("ln_rmssd")
     ln_rr_b = bs.get("ln_rmssd_rr_ratio")
@@ -466,9 +495,10 @@ def evaluate_day_for_host(
         min_pair_sets=12.0,
         env_input=eff_env,
         in_activity_env=in_act_env,
-        is_night_shift_today=is_night_shift_today,
-        is_night_shift_yesterday=is_night_shift_yesterday,
-        alcohol_prev=alcohol_prev,
+        is_night_shift_today=eff_night_today,
+        is_night_shift_yesterday=eff_night_yest,
+        alcohol_prev=eff_alcohol,
+        spo2_lowest=eff_spo2,
         planned_time_hhmm=planned_time_hhmm,
         planned_modality=planned_modality,
         policy=policy,

@@ -120,8 +120,16 @@ def _get_standard(session, target):
 
 
 def _record_shadow_audit(session, target: dt.date, settings) -> dict[str, Any]:
-    """每日记录 sse_bridge 影子决策审计日志与知识召回统计。"""
+    """每日记录 sse_bridge 影子决策审计日志（含旧规则只读对照值）与知识召回统计。"""
     bridge = evaluate_day_for_host(session, target, settings)
+    rep_row = session.exec(
+        select(DailyReportRow).where(DailyReportRow.date == target)
+    ).first()
+    legacy_shadow = None
+    if rep_row and isinstance(rep_row.payload, dict):
+        legacy_shadow = (
+            ((rep_row.payload.get("risk") or {}).get("evidence") or {}).get("legacy_shadow")
+        )
     cr_codes = [
         str(n).split(" ")[0]
         for n in bridge.concurrent_guardrails
@@ -138,6 +146,7 @@ def _record_shadow_audit(session, target: dt.date, settings) -> dict[str, Any]:
         "purpose": "daily_sse_shadow_audit",
         "host_priority": bridge.host_priority.value,
         "sse_core_priority": bridge.arbitration.highest_priority,
+        "legacy_shadow": legacy_shadow,
         "readiness_score": bridge.readiness.score,
         "readiness_zone": bridge.readiness.zone.value,
         "aerobic_acwr_28d": bridge.aerobic_acwr,
