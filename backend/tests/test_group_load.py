@@ -453,3 +453,86 @@ def test_segmented_trimp_jensen_compute_and_laps(tmp_path: Path) -> None:
         f.write(json.dumps({"m": "lap", "d": _lap(600, 160)}) + "\n")
     assert [x["avg_heart_rate"] for x in load_laps(tmp_path, "42")] == [150, 160]
     assert load_laps(tmp_path, "nope") == []
+
+
+def test_recompute_all_history_persists_dual_track_acwr_and_matches_live(tmp_path: Path) -> None:
+    """recompute_all_history 完整落库双轨 ACWR 字段且与 refresh_acwr / load_series 一致。"""
+    import scripts.recompute_all_history as recompute_mod
+    from app.services.load_service import build_load_series
+    from app.services.reports.daily_load import refresh_acwr
+
+    raw_dir = tmp_path / "raw" / "garmin" / "activities"
+    raw_dir.mkdir(parents=True)
+    base_d = dt.date(2026, 11, 1)
+    for i in range(14):
+        d = base_d + dt.timedelta(days=i)
+        acts: list[dict] = []
+        if i % 2 == 0:
+            acts.append({
+                "activityId": 2000 + i,
+                "startTimeLocal": f"{d.isoformat()} 07:00:00",
+                "activityType": {"typeKey": "running"},
+                "duration": 2400.0,
+                "averageHR": 145.0,
+            })
+        if i % 3 == 0:
+            acts.append({
+                "activityId": 3000 + i,
+                "startTimeLocal": f"{d.isoformat()} 18:00:00",
+                "activityType": {"typeKey": "strength_training"},
+                "duration": 2100.0,
+                "averageHR": 118.0,
+                "summarizedExerciseSets": [
+                    {"category": "SQUAT", "subCategory": "GOBLET_SQUAT",
+                     "sets": 4, "reps": 40, "volume": 480000.0},
+                ],
+            })
+        if acts:
+            (raw_dir / f"{d.isoformat()}.json").write_text(json.dumps(acts), encoding="utf-8")
+
+    settings = make_settings(tmp_path)
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(f"sqlite:///{settings.db_path}")
+    SQLModel.metadata.create_all(engine)
+
+    last_d = base_d + dt.timedelta(days=13)
+    with Session(engine) as sess:
+        for i in range(14):
+            d = base_d + dt.timedelta(days=i)
+            upsert_standard(sess, StandardDaily(
+                date=d, resting_heart_rate=50, hrv_last_night_avg=68.0,
+                hrv_status="BALANCED", sleep_duration_sec=27000, sleep_score=84,
+                body_battery_morning=82, weight_kg=66.0,
+            ))
+        sess.commit()
+        report_service.generate_daily(sess, last_d, settings)
+
+        summary = recompute_mod.recompute_all_history(
+            sess, settings, full_rebuild=True, include_reports=True,
+        )
+        assert summary.get("errors_count") == 0
+
+        persisted = sess.exec(select(AcwrRow).where(AcwrRow.date == last_d)).first()
+        assert persisted is not None
+        assert persisted.acwr_version == "3.0.0"
+        assert persisted.aerobic_acwr_28d is not None
+        assert persisted.strength_acwr_28d is not None
+        assert persisted.combined_acwr_28d is not None
+        assert persisted.strength_volume_7d_kg is not None and persisted.strength_volume_7d_kg > 0
+        assert persisted.strength_volume_28d_ewma is not None
+
+        live_snap = refresh_acwr(sess, last_d)
+        assert live_snap is not None
+        assert persisted.aerobic_acwr_28d == live_snap.aerobic_acwr_28d
+        assert persisted.strength_acwr_28d == live_snap.strength_acwr_28d
+        assert persisted.combined_acwr_28d == live_snap.combined_acwr_28d
+        assert persisted.strength_volume_7d_kg == live_snap.strength_volume_7d_kg
+
+        series = build_load_series(sess, start=last_d, end=last_d)
+        day_item = series["days"][0]
+        assert persisted.aerobic_acwr_28d == pytest.approx(day_item["aerobic_acwr_28d"], abs=1e-3)
+        assert persisted.strength_acwr_28d == pytest.approx(day_item["strength_acwr_28d"], abs=1e-3)
+        assert persisted.combined_acwr_28d == pytest.approx(day_item["combined_acwr_28d"], abs=1e-3)
+        assert persisted.strength_volume_7d_kg == pytest.approx(
+            day_item["strength_volume_7d_kg"], abs=0.1
+        )

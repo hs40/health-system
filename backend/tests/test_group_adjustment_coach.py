@@ -862,3 +862,123 @@ def test_keep_original_blocks_p2_upload_and_no_report_gate_checks_confirmed_week
         )
         assert kept.session is not None and kept.session.upload_allowed is False
         assert kept.garmin_upload is None and upload_calls == []
+
+
+def test_daily_report_disclosures_match_final_sse_verdict(tmp_path: Path) -> None:
+    """日报顶部 limitations/advisory 必须反映 sse_bridge 最终裁决，不得与旧规则打架。"""
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 10)
+    with mem_session() as sess:
+        for i in range(1, 29):
+            d_hist = day - dt.timedelta(days=i)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d_hist, resting_heart_rate=52, hrv_last_night_avg=60.0,
+                    hrv_status="BALANCED", sleep_duration_sec=int(7.2 * 3600),
+                    sleep_score=80, body_battery_morning=78,
+                ),
+            )
+            if i % 4 != 0:
+                sess.add(TrainingLoadRow(
+                    date=d_hist, combined=50.0, aerobic_hrss=50.0,
+                    strength_volume_load_kg=2000.0,
+                ))
+        # 当日：Garmin 字符串标成 UNBALANCED（旧规则判 P2），但实测 HRV 正常
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day, resting_heart_rate=51, hrv_last_night_avg=61.0,
+                hrv_status="UNBALANCED", sleep_duration_sec=int(7.6 * 3600),
+                sleep_score=85, body_battery_morning=84,
+            ),
+        )
+        sess.add(AcwrRow(
+            date=day, ctl_42d=50.0, atl_7d=52.0, tsb_42d=-2.0,
+            acwr_42d=1.04, aerobic_acwr_28d=1.04, strength_acwr_28d=1.02, monotony_7d=1.2,
+        ))
+        sess.commit()
+
+        rep_p4 = generate_daily(sess, day, s)
+        assert rep_p4.risk is not None
+        assert rep_p4.risk.evidence["legacy_shadow"]["priority"] in ("P1", "P2")
+        assert rep_p4.risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
+        assert all(
+            "优先级 P1" not in lim and "优先级 P2" not in lim
+            for lim in rep_p4.limitations
+        )
+        assert not any("强制休息" in adv for adv in rep_p4.advisory)
+
+        # 反向场景：sse_bridge 降级为 P2（ACWR 1.65）时 limitations 必须反映 P2
+        acwr_row = sess.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
+        assert acwr_row is not None
+        acwr_row.aerobic_acwr_28d = 1.65
+        acwr_row.acwr_42d = 1.65
+        sess.add(acwr_row)
+        sess.commit()
+
+        rep_p2 = generate_daily(sess, day, s, reuse_persisted_load=True)
+        assert rep_p2.risk is not None and rep_p2.risk.priority is PriorityLevel.REDUCE
+        assert any("优先级 P2" in lim for lim in rep_p2.limitations)
+
+
+def test_daily_plan_gate_no_report_quality_block_and_stale_report_bypass(
+    tmp_path: Path,
+) -> None:
+    """无日报缺关键数据拦截；sleep_retry 补齐 StandardDaily 后缓存日报不误锁。"""
+    from app.db.models import DailyReportRow
+    from app.domain.quality import grade as grade_q
+    from app.schemas.domain import DailyReport, RiskAssessment
+    from app.schemas.enums import DataState, QualityLevel
+    from app.services.daily_plan_gate import evaluate_daily_plan_gate
+
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 14)
+    mon = day - dt.timedelta(days=day.weekday())
+    with mem_session() as sess:
+        # (a) 无日报且无生理数据 -> 拦截
+        gate_empty = evaluate_daily_plan_gate(sess, day, s)
+        assert gate_empty.blocked_reason is not None
+        assert "关键安全数据不足" in gate_empty.blocked_reason
+
+        # (b) 早间缓存了数据不足的 P1 日报，随后 sleep_retry 补齐 StandardDaily
+        stale_q = grade_q(day, QualityLevel.ADJUSTMENT, set())
+        stale_rep = DailyReport(
+            date=day,
+            quality=stale_q,
+            risk=RiskAssessment(
+                date=day, priority=PriorityLevel.REST, data_state=DataState.FALLBACK,
+                rule_version="2.3.0", decided_at=dt.datetime.now(),
+            ),
+        )
+        sess.add(DailyReportRow(date=day, payload=stale_rep.model_dump(mode="json"), version=1))
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day, resting_heart_rate=50, hrv_last_night_avg=68.0,
+                hrv_status="BALANCED", sleep_duration_sec=int(7.6 * 3600),
+                sleep_score=86, body_battery_morning=84,
+            ),
+        )
+        run_s = TrainingSession(
+            id="s-stale-ok", date=day, sport=Sport.RUNNING, name="轻松跑",
+            target_hr_zone="Z2", duration_min=40, status=SessionStatus.DRAFT,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i), weekday=i,
+                    session=run_s if (mon + dt.timedelta(days=i)) == day else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(WeeklyPlanRow(
+            week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1,
+        ))
+        sess.commit()
+
+        gate_fresh = evaluate_daily_plan_gate(sess, day, s, require_confirmed_week=True)
+        assert gate_fresh.blocked_reason is None
+        assert gate_fresh.force_recovery_day is False

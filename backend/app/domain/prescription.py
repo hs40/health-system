@@ -76,10 +76,24 @@ def _step(
         mid_mps = 100.0 / target_sec
         pace_low, pace_high = round(mid_mps * 0.96, 3), round(mid_mps * 1.04, 3)
 
-    # 硬红线：<90s 或 >100% MAS 严禁心率控强（归于速度/配速/无心率体感锚点）
+    # 硬红线：<90s（含短距离冲刺 <=400m 或高配速估算 <90s）或 >100% MAS 严禁心率控强
+    _slow_kws = (
+        "慢跑", "慢走", "恢复", "放松", "热身", "冷身",
+        "easy", "jog", "walk", "recovery", "cooldown", "warmup",
+    )
+    is_short_dist = False
+    if distance_m is not None and duration_sec is None and float(distance_m) > 0:
+        if pace_high is not None and float(pace_high) > 0:
+            is_short_dist = (float(distance_m) / float(pace_high)) < 90.0
+        elif float(distance_m) <= 400.0 and not any(
+            kw in (name or "").lower() for kw in _slow_kws
+        ):
+            is_short_dist = True
+
     forbid_hr = (
         (duration_sec is not None and float(duration_sec) < 90.0)
         or (pct_mas is not None and float(pct_mas) > 100.0)
+        or is_short_dist
     )
     if forbid_hr:
         hr_zone = None
@@ -160,11 +174,31 @@ def _repeat_group(order: int, repeat_count: int, sub_steps: list[dict[str, Any]]
 
 
 def estimate_duration_sec(session: TrainingSession) -> int:
-    """估算总时长（秒）；显式给定时优先。"""
+    """估算总时长（秒）；显式给定时优先，纯力量课按组数/做功/换侧休/组休累加。"""
     if session.duration_min:
         return int(session.duration_min * 60)
-    groups = (session.warmup, session.main, session.cooldown)
-    return int(sum(_step_duration(s) for grp in groups for s in grp))
+    aux = sum(
+        _step_duration(s) for grp in (session.warmup, session.cooldown) for s in grp
+    )
+    if session.sport == Sport.STRENGTH and session.strength:
+        str_sec = 0.0
+        for it in session.strength:
+            hold_sec = _isometric_hold_sec(it.exercise)
+            work_sec = (
+                hold_sec if hold_sec is not None else max(15.0, float(max(1, int(it.reps))) * 3.5)
+            )
+            rest_sec = float(max(0, int(it.rest_sec)))
+            if _is_per_side(it.exercise):
+                switch_sec = (
+                    float(min(15, max(10, int(it.rest_sec) // 4))) if rest_sec > 0 else 15.0
+                )
+                per_set = work_sec * 2.0 + switch_sec + rest_sec
+            else:
+                per_set = work_sec + rest_sec
+            str_sec += max(1, int(it.sets)) * per_set
+        return int(round(aux + str_sec))
+    main_sec = sum(_step_duration(s) for s in session.main)
+    return int(round(aux + main_sec))
 
 
 _PER_SIDE_KWS = ("每侧", "每边", "左右各", "per side", "each side", "both sides")

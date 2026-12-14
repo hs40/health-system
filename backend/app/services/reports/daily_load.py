@@ -23,29 +23,20 @@ def latest_weight(session: Session, day: dt.date, lookback_days: int = 180) -> f
     return None
 
 
-def refresh_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
-    """按当前双轨负荷序列重算某日 7:28 ACWR（5 档）与 42:7 CTL/ATL/TSB 并落库。"""
-    start = day - dt.timedelta(days=CHRONIC_CTL_DAYS * 2)
-    history = load_range(session, start, day)
-    if not history:
-        return None
-
-    aer_map = {
-        x.date: float(x.aerobic_hrss if x.aerobic_hrss is not None else (x.hrss_load or 0.0))
-        for x in history
-    }
-    str_map = {x.date: float(x.strength_volume_load_kg or 0.0) for x in history}
-    comb_map = {
-        x.date: float(
-            x.combined_calibrated_load if x.combined_calibrated_load is not None else x.combined
-        )
-        for x in history
-    }
+def build_dual_acwr_snapshot(
+    aer_map: dict[dt.date, float],
+    str_map: dict[dt.date, float],
+    comb_map: dict[dt.date, float],
+    day: dt.date,
+    *,
+    lookback_start: dt.date | None = None,
+) -> AcwrSnapshot:
+    """按双轨负荷映射构造单日 7:28 ACWR（5 档）与 42:7 CTL/ATL/TSB 快照。"""
+    start = lookback_start or (day - dt.timedelta(days=CHRONIC_CTL_DAYS * 2))
     dual = dual_track_acwr_on(aer_map, str_map, comb_map, day, lookback_start=start)
     primary = dual.combined if dual.combined.ratio is not None else dual.aerobic
     has_aer_ctl = dual.aerobic.chronic_ewma > 0
-
-    snap = AcwrSnapshot(
+    return AcwrSnapshot(
         date=day,
         ctl_42d=dual.aerobic.chronic_ewma if has_aer_ctl else primary.chronic_ewma,
         atl_7d=dual.aerobic.acute_ewma if has_aer_ctl else primary.acute_ewma,
@@ -66,6 +57,27 @@ def refresh_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
         strength_volume_28d_ewma=dual.strength_volume_28d_ewma,
         combined_acwr_28d=dual.combined.ratio,
     )
+
+
+def refresh_acwr(session: Session, day: dt.date) -> AcwrSnapshot | None:
+    """按当前双轨负荷序列重算某日 7:28 ACWR（5 档）与 42:7 CTL/ATL/TSB 并落库。"""
+    start = day - dt.timedelta(days=CHRONIC_CTL_DAYS * 2)
+    history = load_range(session, start, day)
+    if not history:
+        return None
+
+    aer_map = {
+        x.date: float(x.aerobic_hrss if x.aerobic_hrss is not None else (x.hrss_load or 0.0))
+        for x in history
+    }
+    str_map = {x.date: float(x.strength_volume_load_kg or 0.0) for x in history}
+    comb_map = {
+        x.date: float(
+            x.combined_calibrated_load if x.combined_calibrated_load is not None else x.combined
+        )
+        for x in history
+    }
+    snap = build_dual_acwr_snapshot(aer_map, str_map, comb_map, day, lookback_start=start)
     upsert_acwr(session, snap)
     return snap
 

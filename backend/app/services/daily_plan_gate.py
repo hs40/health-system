@@ -11,16 +11,24 @@ from sqlmodel import Session, select
 from app.config import Settings
 from app.db.models import DailyReportRow, RiskAssessmentRow, TrainingSessionRow
 from app.domain.dates import week_start as _week_start_of
-from app.domain.quality import may_generate_plan
+from app.domain.quality import REQUIRED_METRICS, grade, may_generate_plan
 from app.domain.risk import allows_recovery_day, blocks_generate, blocks_upload
 from app.domain.training_profile import hr_zones_for
 from app.errors import AppError
-from app.schemas.domain import DailyReport, RiskAssessment, TrainingSession
-from app.schemas.enums import AuditCategory, DataState, ErrorCode, PriorityLevel, Sport
+from app.schemas.domain import DailyReport, DataQualityReport, RiskAssessment, TrainingSession
+from app.schemas.enums import (
+    AuditCategory,
+    DataState,
+    ErrorCode,
+    PriorityLevel,
+    QualityLevel,
+    Sport,
+)
 from app.services.plan_context import latest_plan12w, latest_weekly_plan
 from app.services.sse_bridge import evaluate_day_for_host
 from app.storage import raw_store
 from app.storage.audit_store import record as audit
+from app.storage.standard_store import get_standard
 from sse.schemas import DataTier, SportModality
 
 logger = logging.getLogger("hs.services.daily_plan_gate")
@@ -63,39 +71,78 @@ def _block(
     return DailyPlanGateResult(risk=risk, blocked_reason=reason, upload_blocked=upload_blocked)
 
 
+def _live_quality(session: Session, day: dt.date) -> DataQualityReport:
+    sd = get_standard(session, day)
+    present = {
+        m
+        for m in REQUIRED_METRICS[QualityLevel.ADJUSTMENT]
+        if sd is not None and getattr(sd, m, None) is not None
+    }
+    return grade(day, QualityLevel.ADJUSTMENT, present, conflicts=[], notes=[])
+
+
+def _evaluate_live_gate(
+    session: Session,
+    day: dt.date,
+    settings: Settings,
+    live_q: DataQualityReport,
+    *,
+    require_confirmed_week: bool,
+) -> DailyPlanGateResult:
+    if not may_generate_plan(live_q):
+        reason = "关键安全数据不足，不生成当天计划"
+        return _block(
+            session, settings, day, None, category=AuditCategory.RISK, reason=reason,
+            detail={
+                "op": "plan_blocked", "reason": reason,
+                "quality_grade": live_q.grade.value, "quality_missing": live_q.missing,
+            },
+        )
+    planned, _, _, _ = week_day_context(session, day)
+    planned_mod = (
+        SportModality.STRENGTH
+        if (planned is not None and planned.sport is Sport.STRENGTH)
+        else SportModality.RUNNING
+    )
+    bridge = evaluate_day_for_host(session, day, settings, planned_modality=planned_mod)
+    has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+    if has_wearable and bridge.host_priority is PriorityLevel.REST:
+        return DailyPlanGateResult(force_recovery_day=True, upload_blocked=True)
+    if require_confirmed_week and not latest_weekly_plan(
+        session, _week_start_of(day), confirmed_only=True
+    ):
+        reason = "本周计划尚未保存为最终计划，暂不生成今日训练计划"
+        return _block(
+            session, settings, day, None, category=AuditCategory.PLAN_VERSION, reason=reason,
+            detail={"op": "plan_awaiting_weekly_confirm", "reason": reason},
+            upload_blocked=False,
+        )
+    return DailyPlanGateResult(
+        upload_blocked=bool(has_wearable and bridge.host_priority is PriorityLevel.REDUCE),
+    )
+
+
 def evaluate_daily_plan_gate(
     session: Session, day: dt.date, settings: Settings,
     *, require_report: bool = False, require_confirmed_week: bool = False,
 ) -> DailyPlanGateResult:
     """执行每日计划统一前置门禁（风险红线 / 数据质量 / 已确认周计划 / 上传拦截）。"""
+    live_q = _live_quality(session, day)
     row = session.exec(select(DailyReportRow).where(DailyReportRow.date == day)).first()
     if row is None:
         if require_report:
             raise AppError(ErrorCode.NOT_FOUND, f"日报不存在，无法生成计划: {day}")
-        planned, _, _, _ = week_day_context(session, day)
-        planned_mod = (
-            SportModality.STRENGTH
-            if (planned is not None and planned.sport is Sport.STRENGTH)
-            else SportModality.RUNNING
-        )
-        bridge = evaluate_day_for_host(session, day, settings, planned_modality=planned_mod)
-        has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
-        if has_wearable and bridge.host_priority is PriorityLevel.REST:
-            return DailyPlanGateResult(force_recovery_day=True, upload_blocked=True)
-        if require_confirmed_week and not latest_weekly_plan(
-            session, _week_start_of(day), confirmed_only=True
-        ):
-            reason = "本周计划尚未保存为最终计划，暂不生成今日训练计划"
-            return _block(
-                session, settings, day, None, category=AuditCategory.PLAN_VERSION, reason=reason,
-                detail={"op": "plan_awaiting_weekly_confirm", "reason": reason},
-                upload_blocked=False,
-            )
-        return DailyPlanGateResult(
-            upload_blocked=bool(has_wearable and bridge.host_priority is PriorityLevel.REDUCE),
+        return _evaluate_live_gate(
+            session, day, settings, live_q, require_confirmed_week=require_confirmed_week
         )
 
     report = DailyReport(**row.payload)
+    # 若缓存日报生成时缺失的关键指标已在 StandardDaily 补齐（如 sleep_retry），改为实时评估防误锁
+    if set(live_q.missing) < set(report.quality.missing):
+        return _evaluate_live_gate(
+            session, day, settings, live_q, require_confirmed_week=require_confirmed_week
+        )
+
     risk = resolve_daily_risk(session, report)
     if risk is not None and allows_recovery_day(risk):
         return DailyPlanGateResult(risk=risk, force_recovery_day=True, upload_blocked=True)

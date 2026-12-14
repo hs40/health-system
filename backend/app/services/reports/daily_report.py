@@ -288,7 +288,8 @@ def _build_disclosures(
                 (risk.floored_at_recovery_template, "叠加执行后不低于恢复日模板（15–20min Z1）"),
             ) if cond
         ]
-        limitations.append(f"优先级 P2（减量）：{'；'.join(parts)}；需人工确认后才能上传")
+        parts_txt = "；".join(parts) or "减量调整"
+        limitations.append(f"优先级 P2（减量）：{parts_txt}；需人工确认后才能上传")
     elif risk.priority is PriorityLevel.PROGRESS:
         advisory.append(
             f"优先级 P3（进阶加量）：时长/距离 +{risk.progress_duration_pct[0]}~"
@@ -479,13 +480,18 @@ def generate_daily(
         planned_modality=planned_mod,
     )
 
+    sse_advisory: list[str] = []
+    _apply_sse_bridge_to_risk(risk, bridge, sse_advisory)
     limitations, advisory = _build_disclosures(
         quality, baselines, acwr_snap, load, risk, conflict_note, sync_errors, lifestyle
     )
-    _apply_sse_bridge_to_risk(risk, bridge, advisory)
+    for msg in sse_advisory:
+        if msg not in advisory:
+            advisory.append(msg)
     yest_comp = _yesterday_completion(session, day, settings)
     yest_train = _yesterday_training(session, settings, day, completion=yest_comp)
     hrv_b = baselines.get("hrv_last_night_avg")
+    eff_weight = sd.weight_kg if sd.weight_kg is not None else latest_weight(session, day)
 
     report = DailyReport(
         date=day, yesterday_training=yest_train, load=load, acwr=acwr_snap,
@@ -499,6 +505,7 @@ def generate_daily(
         recovery={
             "resting_heart_rate": sd.resting_heart_rate,
             "hrv_last_night_avg": sd.hrv_last_night_avg,
+            "weight_kg": eff_weight,
             "ln_rmssd": bridge.ln_rmssd,
             "ln_rmssd_rr_ratio": bridge.ln_rmssd_rr_ratio,
             "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,

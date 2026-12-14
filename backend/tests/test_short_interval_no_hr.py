@@ -223,3 +223,47 @@ def test_periodization_upgrades_waves_taper_strength_and_cr_cliff() -> None:
         c.type is ConflictType.WEEKLY_PROGRESSION_CAP and c.severity is ConflictSeverity.BLOCK
         for c in conflicts
     )
+
+
+def test_short_distance_sprint_without_duration_strips_hr_target() -> None:
+    """仅设置短冲距离（如 200m）无 duration_sec 时，同样剥离心率目标。"""
+    ts = TrainingSession(
+        id="run-short-dist",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.RUNNING,
+        name="200m 短冲",
+        duration_min=20,
+        main=[{"repeat": 4, "steps": [
+            {"kind": "interval", "name": "200m 冲刺", "distance_m": 200, "hr_zone": 4},
+            {"kind": "recovery", "name": "60s 站休", "duration_sec": 60, "hr_zone": 1},
+        ]}],
+    )
+    workout = to_garmin_workout(ts)
+    rep = workout["workoutSegments"][0]["workoutSteps"][0]
+    sprint_step = rep["workoutSteps"][0]
+    assert sprint_step["endCondition"]["conditionTypeKey"] == "distance"
+    assert sprint_step["endConditionValue"] == 200.0
+    assert sprint_step["targetType"]["workoutTargetTypeKey"] == "no.target"
+    assert "zoneNumber" not in sprint_step
+
+
+def test_pure_strength_without_duration_min_estimates_nonzero_duration() -> None:
+    """纯 session.strength 且 duration_min=None 时，估算总时长 > 0。"""
+    from app.domain.prescription import estimate_duration_sec
+
+    ts = TrainingSession(
+        id="str-est-dur",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.STRENGTH,
+        name="纯力量时长估算",
+        duration_min=None,
+        warmup=[{"name": "RAMP 热身", "duration_sec": 120}],
+        strength=[
+            StrengthSet(exercise="双哑铃地板卧推", sets=4, reps=10, load_kg=4.0, rest_sec=90),
+            StrengthSet(exercise="基础侧桥支撑（每侧 20s 等长）", sets=2, reps=20, rest_sec=60),
+        ],
+        cooldown=[{"name": "拉伸", "duration_sec": 180}],
+    )
+    est = estimate_duration_sec(ts)
+    assert est > 300
+    assert to_garmin_workout(ts)["estimatedDurationInSecs"] == est

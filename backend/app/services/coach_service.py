@@ -17,8 +17,9 @@ from app.schemas.enums import AuditCategory, ErrorCode
 from app.services.daily_plan_gate import resolve_daily_risk
 from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import save_daily_report_mutation
+from app.services.reports.daily_load import latest_weight
 from app.storage.audit_store import record as audit
-from app.storage.config_store import effective_llm_config
+from app.storage.config_store import effective_llm_config, get_latest_athlete_profile
 from sse.nutrition import NutritionInput, build_nutrition_plan
 from sse.schemas import SportModality
 
@@ -96,9 +97,16 @@ def analyze_daily(
     )
     yt = report.yesterday_training or {}
     dur_min = float(yt.get("duration_min") or ((yt.get("duration_sec") or 0) / 60.0) or 45.0)
+    rec_weight = (report.recovery or {}).get("weight_kg")
+    if rec_weight is None:
+        rec_weight = latest_weight(session, day)
+    if rec_weight is None:
+        prof_row = get_latest_athlete_profile(session)
+        if prof_row and isinstance(prof_row.metrics_summary, dict):
+            rec_weight = prof_row.metrics_summary.get("weight_kg")
     nutr = build_nutrition_plan(
         NutritionInput(
-            body_mass_kg=float((report.recovery or {}).get("weight_kg") or 70.0),
+            body_mass_kg=float(rec_weight or 70.0),
             modality=SportModality.STRENGTH if has_str else SportModality.RUNNING,
             duration_min=dur_min,
         )

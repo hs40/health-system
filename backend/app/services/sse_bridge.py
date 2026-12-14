@@ -21,7 +21,6 @@ from app.schemas.enums import PriorityLevel
 from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
 from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
-from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
 from sse.arbitration import ArbitrationContext, arbitrate
 from sse.baseline import compute_ln_rmssd, compute_ln_rmssd_rr_ratio, z_score
@@ -324,8 +323,8 @@ def evaluate_host_arbitration(
 
 
 def _extract_in_activity_env(session: Session, day: dt.date) -> dict[str, Any] | None:
-    """读取前一日或当日训练中 FIT/Garmin 实测气象与海拔（绝不编造）。"""
-    rows = load_range(session, day - dt.timedelta(days=1), day)
+    """严格只读取当日（``day``）训练中 FIT/Garmin 实测气象与海拔（严禁跨天借用或使用预报）。"""
+    rows = load_range(session, day, day)
     for r in reversed(rows):
         if any(
             v is not None
@@ -425,40 +424,14 @@ def evaluate_day_for_host(
 
     in_act_env = _extract_in_activity_env(session, day)
     eff_env = env_input
-    if eff_env is None:
-        has_measured_today = bool(
-            in_act_env
-            and in_act_env.get("date") == day.isoformat()
-            and any(
-                in_act_env.get(k) is not None
-                for k in ("temp_c", "humidity_pct", "wind_mps", "wbgt_c")
-            )
+    if eff_env is None and in_act_env is not None:
+        eff_env = EnvironmentInput(
+            ambient_temp_c=in_act_env.get("temp_c"),
+            humidity_pct=in_act_env.get("humidity_pct"),
+            wind_mps=in_act_env.get("wind_mps"),
+            wbgt_c=in_act_env.get("wbgt_c"),
+            altitude_m=float(in_act_env.get("altitude_m") or 0.0),
         )
-        alt_m = float((in_act_env or {}).get("altitude_m") or 0.0)
-        if has_measured_today and in_act_env is not None:
-            eff_env = EnvironmentInput(
-                ambient_temp_c=in_act_env.get("temp_c"),
-                humidity_pct=in_act_env.get("humidity_pct"),
-                wind_mps=in_act_env.get("wind_mps"),
-                wbgt_c=in_act_env.get("wbgt_c"),
-                altitude_m=alt_m,
-            )
-        else:
-            forecast = get_environment(session, day)
-            if forecast is not None and forecast.available:
-                eff_env = EnvironmentInput(
-                    ambient_temp_c=forecast.temp_c,
-                    humidity_pct=forecast.humidity,
-                    altitude_m=alt_m,
-                )
-            elif in_act_env is not None:
-                eff_env = EnvironmentInput(
-                    ambient_temp_c=in_act_env.get("temp_c"),
-                    humidity_pct=in_act_env.get("humidity_pct"),
-                    wind_mps=in_act_env.get("wind_mps"),
-                    wbgt_c=in_act_env.get("wbgt_c"),
-                    altitude_m=alt_m,
-                )
 
     aer_acwr = (
         snap.aerobic_acwr_28d if (snap and snap.aerobic_acwr_28d is not None)

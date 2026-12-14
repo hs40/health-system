@@ -27,10 +27,12 @@ from app.db.models import (  # noqa: E402
     WeeklyReportRow,
 )
 from app.domain.algo_version import ACWR_VERSION  # noqa: E402
-from app.domain.load.acwr import acwr_series  # noqa: E402
 from app.schemas.domain import StandardDaily  # noqa: E402
 from app.services import benchmark_service, report_service  # noqa: E402
-from app.services.reports.daily_load import compute_day_load  # noqa: E402
+from app.services.reports.daily_load import (  # noqa: E402
+    build_dual_acwr_snapshot,
+    compute_day_load,
+)
 from app.storage.derived_store import load_range  # noqa: E402
 from app.storage.standard_store import get_standard  # noqa: E402
 
@@ -107,29 +109,55 @@ def recompute_all_history(
             )
         return out
 
-    totals = {row.date: row.combined for row in all_loads}
-    start_d = min(totals)
-    end_candidates = [max(totals)]
+    aer_map = {
+        row.date: float(
+            row.aerobic_hrss if row.aerobic_hrss is not None else (row.hrss_load or 0.0)
+        )
+        for row in all_loads
+    }
+    str_map = {row.date: float(row.strength_volume_load_kg or 0.0) for row in all_loads}
+    comb_map = {
+        row.date: float(
+            row.combined_calibrated_load
+            if row.combined_calibrated_load is not None
+            else row.combined
+        )
+        for row in all_loads
+    }
+    load_dates = [row.date for row in all_loads]
+    start_d = min(load_dates)
+    end_candidates = [max(load_dates)]
     if include_reports:
         if std_dates:
             end_candidates.append(max(std_dates))
         if daily_dates:
             end_candidates.append(max(daily_dates))
     end_d = max(end_candidates)
-    series = acwr_series(totals, start_d, end_d)
 
     acwr_count = 0
-    for idx, (day, st) in enumerate(sorted(series.items()), start=1):
+    total_days = (end_d - start_d).days + 1
+    for idx in range(total_days):
+        day = start_d + dt.timedelta(days=idx)
+        snap = build_dual_acwr_snapshot(aer_map, str_map, comb_map, day)
         existing = session.exec(select(AcwrRow).where(AcwrRow.date == day)).first()
         data = {
-            "ctl_42d": round(st.chronic_ewma, 4),
-            "atl_7d": round(st.acute_ewma, 4),
-            "tsb_42d": st.tsb_42d,
-            "acwr_42d": round(st.ratio, 4) if st.ratio is not None else None,
-            "monotony_7d": st.monotony_7d,
-            "weekly_strain": st.weekly_strain,
-            "acwr_uncertain": st.acwr_uncertain,
+            "ctl_42d": snap.ctl_42d,
+            "atl_7d": snap.atl_7d,
+            "tsb_42d": snap.tsb_42d,
+            "acwr_42d": snap.acwr_42d,
+            "monotony_7d": snap.monotony_7d,
+            "weekly_strain": snap.weekly_strain,
+            "acwr_uncertain": snap.acwr_uncertain,
             "acwr_version": ACWR_VERSION,
+            "aerobic_acwr_28d": snap.aerobic_acwr_28d,
+            "aerobic_acwr_zone": snap.aerobic_acwr_zone,
+            "aerobic_monotony_7d": snap.aerobic_monotony_7d,
+            "aerobic_cv_pct": snap.aerobic_cv_pct,
+            "strength_acwr_28d": snap.strength_acwr_28d,
+            "strength_acwr_zone": snap.strength_acwr_zone,
+            "strength_volume_7d_kg": snap.strength_volume_7d_kg,
+            "strength_volume_28d_ewma": snap.strength_volume_28d_ewma,
+            "combined_acwr_28d": snap.combined_acwr_28d,
         }
         if existing is None:
             session.add(AcwrRow(date=day, **data))
@@ -138,7 +166,7 @@ def recompute_all_history(
                 setattr(existing, k, v)
             session.add(existing)
         acwr_count += 1
-        if idx % batch_size == 0:
+        if (idx + 1) % batch_size == 0:
             session.commit()
     session.commit()
 

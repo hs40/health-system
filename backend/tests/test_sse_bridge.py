@@ -198,3 +198,72 @@ def test_ops_health_reads_rule_registry_and_bridge_updates_readiness_grade(
     )
     assert merged.readiness_score is not None and merged.readiness_score >= 80
     assert merged.readiness_grade == "excellent"
+
+
+def test_evaluate_day_for_host_ignores_qweather_and_yesterday_env(tmp_path: Path) -> None:
+    """sse_bridge 严格只读当日实测运动气象，绝不消费和风预报或昨日活动温度。"""
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 7, 20)
+    yest = day - dt.timedelta(days=1)
+    with mem_session() as sess:
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day,
+                resting_heart_rate=51,
+                hrv_last_night_avg=65.0,
+                sleep_duration_sec=int(7.5 * 3600),
+                sleep_score=84,
+                body_battery_morning=82,
+            ),
+        )
+        # (a) 今日仅有和风高温预报、无运动实测；(b) 昨日有高温高海拔活动
+        sess.add(
+            db_models.EnvironmentDailyRow(
+                date=day,
+                location="test",
+                temp_c=38.0,
+                humidity=85.0,
+                available=True,
+            )
+        )
+        sess.add(
+            db_models.TrainingLoadRow(
+                date=yest,
+                combined=60.0,
+                aerobic_hrss=60.0,
+                activity_temp_c=35.0,
+                activity_humidity_pct=80.0,
+                activity_altitude_m=2200.0,
+                activity_wbgt_c=31.0,
+                activity_temp_source="garmin_activity_weather",
+            )
+        )
+        sess.commit()
+
+        res_no_today = evaluate_day_for_host(sess, day, s)
+        assert res_no_today.in_activity_env is None
+        assert res_no_today.environment.heat_risk is HeatRisk.NORMAL
+        assert res_no_today.environment.volume_multiplier == 1.0
+
+        # (c) 今日补入温和实测运动气象，不受高温和风预报污染
+        sess.add(
+            db_models.TrainingLoadRow(
+                date=day,
+                combined=40.0,
+                aerobic_hrss=40.0,
+                activity_temp_c=19.5,
+                activity_humidity_pct=55.0,
+                activity_wind_mps=2.0,
+                activity_altitude_m=40.0,
+                activity_wbgt_c=16.5,
+                activity_temp_source="garmin_activity_weather",
+            )
+        )
+        sess.commit()
+
+        res_today = evaluate_day_for_host(sess, day, s)
+        assert res_today.in_activity_env is not None
+        assert res_today.in_activity_env["temp_c"] == 19.5
+        assert res_today.environment.heat_risk is HeatRisk.NORMAL
+        assert res_today.environment.volume_multiplier == 1.0
