@@ -695,3 +695,60 @@ def test_sport_verification_and_algo_versions(test_settings, monkeypatch) -> Non
         row_leg = s.exec(select(AcwrRow).where(AcwrRow.date == D20 + dt.timedelta(days=1))).first()
         assert row_leg and row_leg.acwr_version is None
         assert get_load_series(start=None, end=None, session=s)["algo_versions"] == v
+
+
+def test_strength_volume_load_calibration_v503() -> None:
+    exercises._load.cache_clear()
+    # 1. 70 kg 哑铃深蹲 (30 reps × 20 kg 哑铃 = 600 kg 外载 + 1470 kg 自重 = 2070 kg)
+    db_squat_sets = [{
+        "category": "SQUAT", "subCategory": "DUMBBELL_SQUAT",
+        "sets": 3, "reps": 30, "volume": 600000, "duration": 90000.0,
+    }]
+    bw_squat_sets = [{
+        "category": "SQUAT", "subCategory": "SQUAT",
+        "sets": 3, "reps": 30, "volume": 0, "duration": 90000.0,
+    }]
+    db_tonnage, db_detail = exercises.compute_volume_load(db_squat_sets, body_weight_kg=70.0)
+    bw_tonnage, _ = exercises.compute_volume_load(bw_squat_sets, body_weight_kg=70.0)
+    assert db_tonnage == pytest.approx(2070.0)
+    assert bw_tonnage == pytest.approx(1470.0)
+    assert db_tonnage > bw_tonnage
+    assert db_detail["by_mode"]["machine"] == pytest.approx(2070.0)
+    # 缺体重时闭链 machine 动作仍保留外载吨位，不拒算
+    db_nobw, _ = exercises.compute_volume_load(db_squat_sets, body_weight_kg=None)
+    assert db_nobw == pytest.approx(600.0)
+
+    # 2. 70 kg 3×60s 平板支撑 = 525.0 kg <= 3×10×20 kg 哑铃卧推 600.0 kg
+    plank_sets = [{
+        "category": "PLANK", "subCategory": "PLANK",
+        "sets": 3, "reps": 0, "volume": 0, "duration": 180000.0,
+    }]
+    bench_sets = [{
+        "category": "BENCH_PRESS", "subCategory": "DUMBBELL_BENCH_PRESS",
+        "sets": 3, "reps": 30, "volume": 600000, "duration": 90000.0,
+    }]
+    plank_tonnage, plank_detail = exercises.compute_volume_load(plank_sets, body_weight_kg=70.0)
+    bench_tonnage, _ = exercises.compute_volume_load(bench_sets, body_weight_kg=70.0)
+    assert plank_tonnage == pytest.approx(525.0)
+    assert bench_tonnage == pytest.approx(600.0)
+    assert plank_tonnage <= bench_tonnage
+    assert plank_detail["isometric_sec_per_rep"] == 6.0
+
+    # 3. CARDIO/ 与 UNKNOWN/ 不计入吨位；ROW/INVERTED_ROW 走 bodyweight 分支
+    non_str_sets = [
+        {"category": "CARDIO", "subCategory": "", "sets": 2, "reps": 0, "duration": 120000.0},
+        {"category": "UNKNOWN", "subCategory": "", "sets": 2, "reps": 20, "duration": 60000.0},
+    ]
+    ns_tonnage, ns_detail = exercises.compute_volume_load(non_str_sets, body_weight_kg=70.0)
+    assert ns_tonnage == 0.0
+    assert ns_detail["excluded_sets"] == 4
+    assert ns_detail["counted_sets"] == 0
+
+    inv_row_sets = [{
+        "category": "ROW", "subCategory": "INVERTED_ROW",
+        "sets": 3, "reps": 10, "volume": 0, "duration": 45000.0,
+    }]
+    inv_tonnage, inv_detail = exercises.compute_volume_load(inv_row_sets, body_weight_kg=70.0)
+    assert inv_tonnage == pytest.approx(420.0)
+    assert "bodyweight" in inv_detail["by_mode"]
+    assert "isometric" not in inv_detail["by_mode"]

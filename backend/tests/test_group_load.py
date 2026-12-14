@@ -124,8 +124,8 @@ def test_hr_zones_and_running_trimp() -> None:
     [([_ex("CURL", "DUMBBELL_BICEPS_CURL", 3, 10, 120000, 100000)], 70.0, 120.0, None, None),
         ([_ex("SQUAT", "", 3, 30, 0, 60000)], 70.0, 1470.0, None, None),
         ([_ex("SQUAT", "", 3, 10, 0, 60000)], 70.0, 490.0, None, None),
-        ([_ex("PLANK", "PLANK", 3, 0, 0, 120000)], 70.0, 1400.0, "isometric_sec_per_rep", 3.0),
-        ([_ex("SUSPENSION", "PULL_UP", 3, 6, 0, 75000.0)], 69.0, 1035.0, "not_computable", None),
+        ([_ex("PLANK", "PLANK", 3, 0, 0, 120000)], 70.0, 350.0, "isometric_sec_per_rep", 6.0),
+        ([_ex("SUSPENSION", "PULL_UP", 3, 6, 0, 75000.0)], 69.0, 372.6, "not_computable", None),
         ([_ex("BENCH_PRESS", "DUMBBELL_FLOOR_PRESS", 4, 36, 288000, 208879.0),
                 _ex("DEADLIFT", "ROMANIAN_DEADLIFT", 4, 32, 128000, 182559.0)],
             69.0, 416.0, "unknown_exercises", None)])

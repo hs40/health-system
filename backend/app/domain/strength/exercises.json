@@ -1,7 +1,7 @@
 {
  "_version": "2.0",
  "_generated": "2026-10-19 由 66 条历史力量活动自动推断，待用户逐条确认",
- "_comment": "力量动作清单。tier: counted=计入负荷 / excluded=剔除 / pending=待定不计入。mode: machine=Garmin volume(kg·reps) / bodyweight=sets×reps×体重×bw_factor / isometric=sets×秒×体重×iso_factor÷3（机械功当量）/ none=不适用。bw_factor 依据 Ebben 2011 俯卧撑动力学及其他自重动作标准体重比例，逐小类给定。",
+ "_comment": "力量动作清单。tier: counted=计入负荷 / excluded=剔除 / pending=待定不计入。mode: machine=Garmin volume(kg·reps) / bodyweight=sets×reps×体重×bw_factor / isometric=sets×秒×体重×iso_factor÷6（机械功当量）/ none=不适用。bw_factor 依据 Ebben 2011 俯卧撑动力学及其他自重动作标准体重比例，逐小类给定。",
  "exercises": {
   "BANDED_EXERCISES/LATERAL_BAND_WALKS": {
    "tier": "counted",
@@ -106,15 +106,15 @@
    "iso_factor": 0.0
   },
   "CARDIO/": {
-   "tier": "counted",
-   "mode": "isometric",
-   "why": "等长，sets×秒×0.5×0.5×体重",
+   "tier": "excluded",
+   "mode": "none",
+   "why": "非力量有氧条目，剔除不计入吨位",
    "sets": 9,
    "reps": 0,
    "duration_sec": 885.7,
    "activities": 9,
    "bw_factor": 0.0,
-   "iso_factor": 0.3
+   "iso_factor": 0.0
   },
   "CARDIO/CARDIO_CORE_CRAWL": {
    "tier": "excluded",
@@ -147,7 +147,7 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.35
+   "iso_factor": 0.2
   },
   "CORE/RUSSIAN_TWIST": {
    "tier": "counted",
@@ -195,13 +195,13 @@
   },
   "DEADLIFT/BARBELL_DEADLIFT": {
    "tier": "counted",
-   "mode": "bodyweight",
-   "why": "自重，sets×reps×0.5×体重",
+   "mode": "machine",
+   "why": "Garmin 已提供 volume（kg·reps）",
    "sets": 2,
    "reps": 20,
    "duration_sec": 78.8,
    "activities": 1,
-   "bw_factor": 0.7,
+   "bw_factor": 0.0,
    "iso_factor": 0.0
   },
   "DEADLIFT/BARBELL_ROMANIAN_DEADLIFT": {
@@ -470,7 +470,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.75,
    "iso_factor": 0.0
   },
   "LUNGE/DUMBBELL_LUNGE": {
@@ -481,7 +481,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0
   },
   "LUNGE/LUNGE": {
@@ -526,7 +526,7 @@
    "duration_sec": 883.5,
    "activities": 9,
    "bw_factor": 0.0,
-   "iso_factor": 0.5
+   "iso_factor": 0.25
   },
   "PLANK/BIRD_DOG": {
    "tier": "counted",
@@ -537,7 +537,7 @@
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.4
+   "iso_factor": 0.2
   },
   "PLANK/MOUNTAIN_CLIMBER": {
    "tier": "counted",
@@ -553,13 +553,13 @@
   "PLANK/MOUNTAIN_CLIMBER_WITH_HANDS_ON_BENCH": {
    "tier": "counted",
    "mode": "isometric",
-   "why": "撑凳登山者等长核心，秒×体重×0.45÷3",
+   "why": "撑凳登山者等长核心，秒×体重×0.45÷6",
    "sets": 0,
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
    "bw_factor": 0.0,
-   "iso_factor": 0.45
+   "iso_factor": 0.25
   },
   "PLANK/PLANK": {
    "tier": "counted",
@@ -570,7 +570,7 @@
    "duration_sec": 2688.4,
    "activities": 25,
    "bw_factor": 0.0,
-   "iso_factor": 0.5
+   "iso_factor": 0.25
   },
   "PLANK/SIDE_PLANK": {
    "tier": "counted",
@@ -581,7 +581,7 @@
    "duration_sec": 1096.9,
    "activities": 10,
    "bw_factor": 0.0,
-   "iso_factor": 0.4
+   "iso_factor": 0.2
   },
   "PLANK/WIDE_STANCE_PLANK_WITH_OPPOSITE_ARM_AND_LEG_LIFT": {
    "tier": "counted",
@@ -809,14 +809,14 @@
   },
   "ROW/INVERTED_ROW": {
    "tier": "counted",
-   "mode": "isometric",
-   "why": "等长，sets×秒×0.5×0.5×体重",
+   "mode": "bodyweight",
+   "why": "自重反向划船，reps×0.6×体重",
    "sets": 3,
    "reps": 0,
    "duration_sec": 34.7,
    "activities": 1,
-   "bw_factor": 0.0,
-   "iso_factor": 0.6
+   "bw_factor": 0.6,
+   "iso_factor": 0.0
   },
   "RUN/JOG": {
    "tier": "excluded",
@@ -992,7 +992,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0,
    "e1rm_weight_multiplier": 1.0,
    "e1rm_include_bw": true,
@@ -1006,7 +1006,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0
   },
   "SQUAT/DUMBBELL_BOX_SQUAT": {
@@ -1017,7 +1017,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0
   },
   "SQUAT/DUMBBELL_GOBLET_SQUAT": {
@@ -1028,7 +1028,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0,
    "e1rm_weight_multiplier": 1.0,
    "e1rm_include_bw": true,
@@ -1042,7 +1042,7 @@
    "reps": 57,
    "duration_sec": 377.6,
    "activities": 1,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0,
    "e1rm_weight_multiplier": 1.0,
    "e1rm_include_bw": true,
@@ -1056,7 +1056,7 @@
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0,
    "e1rm_weight_multiplier": 1.0,
    "e1rm_include_bw": true,
@@ -1106,7 +1106,7 @@
    "reps": 899,
    "duration_sec": 5298.0,
    "activities": 20,
-   "bw_factor": 0.0,
+   "bw_factor": 0.7,
    "iso_factor": 0.0,
    "e1rm_weight_multiplier": 1.0,
    "e1rm_include_bw": true,
@@ -1114,14 +1114,14 @@
   },
   "SUSPENSION/": {
    "tier": "counted",
-   "mode": "isometric",
-   "why": "等长悬吊（汇总），按累计时长×体重×0.6÷3 计入",
+   "mode": "bodyweight",
+   "why": "自重悬吊拉类，reps×0.9×体重",
    "sets": 0,
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
-   "iso_factor": 0.6
+   "bw_factor": 0.9,
+   "iso_factor": 0.0
   },
   "SUSPENSION/GLUTE_BRIDGE": {
    "tier": "counted",
@@ -1136,14 +1136,14 @@
   },
   "SUSPENSION/PULL_UP": {
    "tier": "counted",
-   "mode": "isometric",
-   "why": "等长悬吊（吊杠），按累计时长×体重×0.6÷3 计入",
+   "mode": "bodyweight",
+   "why": "自重悬吊拉类，reps×0.9×体重",
    "sets": 0,
    "reps": 0,
    "duration_sec": 0.0,
    "activities": 0,
-   "bw_factor": 0.0,
-   "iso_factor": 0.6
+   "bw_factor": 0.9,
+   "iso_factor": 0.0
   },
   "TOTAL_BODY/BURPEE": {
    "tier": "counted",
@@ -1180,14 +1180,14 @@
    "e1rm_weight_multiplier": 1.0
   },
   "UNKNOWN/": {
-   "tier": "counted",
-   "mode": "bodyweight",
-   "why": "自重，sets×reps×0.5×体重",
+   "tier": "pending",
+   "mode": "none",
+   "why": "未归类动作，待定不计入吨位",
    "sets": 22,
    "reps": 100,
    "duration_sec": 883.2,
    "activities": 5,
-   "bw_factor": 0.5,
+   "bw_factor": 0.0,
    "iso_factor": 0.0
   },
   "WARM_UP/": {
@@ -1499,5 +1499,5 @@
    "iso_factor": 0.0
   }
  },
- "_formula": "volume load 统一形式：器械 volume÷1000；自重 sets×reps×体重×bw_factor；静力 sets×秒×体重×iso_factor÷3。单位 kg·reps。"
+ "_formula": "volume load 统一形式：器械 volume÷1000；自重 sets×reps×体重×bw_factor；静力 sets×秒×体重×iso_factor÷6。单位 kg·reps。"
 }

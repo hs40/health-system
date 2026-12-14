@@ -3,7 +3,7 @@
 - 清单定义 ``tier`` (counted/excluded/pending)、``mode`` (machine/bodyweight/isometric/none)
   及逐动作 ``bw_factor`` / ``iso_factor`` / e1RM 负重换算参数；未登记动作默认 ``pending``。
 - 单位：Garmin ``maxWeight`` (g) 与 ``volume`` (g·reps) 均 ÷1000 转为 kg；
-  等长动作按 3 秒 ≈ 1 次机械功当量换算；单侧动作保留双倍换算。
+  等长动作按 6 秒 ≈ 1 次机械功当量换算；单侧动作保留双倍换算。
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ MODE_MACHINE, MODE_BODYWEIGHT, MODE_ISOMETRIC, MODE_NONE = (
 )
 DEFAULT_TIER, DEFAULT_MODE = TIER_PENDING, MODE_NONE
 
-ISOMETRIC_SEC_PER_REP = 3.0
+ISOMETRIC_SEC_PER_REP = 6.0
 FORMULA, UNIT = "strength_volume_load_v3", "kg"
 LEGACY_FORMULA, LEGACY_UNIT = "strength_volume_v2", "kg_reps"
 
@@ -225,20 +225,35 @@ def compute_volume_load(
 
         if mode == MODE_MACHINE and volume_g > 0 and reps > 0:
             tonnage = volume_g / 1000.0
-            w_eff = tonnage / float(reps)
+            ext_w = tonnage / float(reps)
             eff_reps = float(reps)
             reps_per_set = max(1, round(eff_reps / max(1, sets_n)))
-            s_in = StrengthSetInput(
-                exercise_id=key,
-                sets=sets_n,
-                reps=reps_per_set,
-                load_kg=w_eff,
-                unilateral=False,  # Garmin volume 已含双侧或实测总吨位
-                rir=item.get("rir"),
-                movement_pattern_8=pattern_8,
-            )
-            # 保留精确 Garmin total reps 计算
-            exact_tonnage = tonnage
+            if bw_f > 0 and body > 0:
+                w_eff = ext_w + body * bw_f
+                exact_tonnage = w_eff * eff_reps
+                s_in = StrengthSetInput(
+                    exercise_id=key,
+                    sets=sets_n,
+                    reps=reps_per_set,
+                    load_kg=ext_w,
+                    is_bodyweight=True,
+                    bodyweight_factor=bw_f,
+                    unilateral=False,  # Garmin volume 与 reps 已含双侧总计
+                    rir=item.get("rir"),
+                    movement_pattern_8=pattern_8,
+                )
+            else:
+                w_eff = ext_w
+                exact_tonnage = tonnage
+                s_in = StrengthSetInput(
+                    exercise_id=key,
+                    sets=sets_n,
+                    reps=reps_per_set,
+                    load_kg=ext_w,
+                    unilateral=False,  # Garmin volume 已含双侧或实测总吨位
+                    rir=item.get("rir"),
+                    movement_pattern_8=pattern_8,
+                )
         elif (mode == MODE_BODYWEIGHT or (mode == MODE_MACHINE and bw_f > 0)) and reps > 0:
             if body <= 0:
                 not_computable.append(f"{key}（缺体重，无法换算自重负荷）")
