@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app.adapters.llm import LlmRuntimeConfig
 from app.config import Settings
-from app.db.models import SystemConfigRow
+from app.db.models import AthleteProfileRow, SystemConfigRow
 from app.domain.training_profile import DEFAULT_GOAL_PRIORITIES, TrainingProfile
 from app.storage._common import upsert_by_key
 
@@ -47,6 +47,18 @@ def mask_secret(secret: str | None) -> str | None:
     if not s:
         return None
     return "*" * len(s) if len(s) <= 8 else f"{s[:3]}***{s[-4:]}"
+
+
+def get_latest_athlete_profile(session: Session) -> AthleteProfileRow | None:
+    """统一读取最新一条 ``athlete_profile`` 记录（按评估时间与主键倒序）。"""
+    from sqlmodel import select
+
+    return session.exec(
+        select(AthleteProfileRow).order_by(
+            AthleteProfileRow.assessed_at.desc(),  # type: ignore[attr-defined]
+            AthleteProfileRow.id.desc(),  # type: ignore[attr-defined]
+        )
+    ).first()
 
 
 def effective_llm_config(session: Session, settings: Settings) -> LlmRuntimeConfig:

@@ -95,7 +95,7 @@ def test_prescription_strength_builds_native_garmin_repeat_group_dto() -> None:
         duration_min=45,
         warmup=[{"name": "RAMP 动态激活", "duration_sec": 300}],
         strength=[
-            StrengthSet(exercise="高脚杯深蹲", sets=4, reps=10, load_kg=9.5, rest_sec=90),
+            StrengthSet(exercise="高脚杯深蹲", sets=4, reps=10, load_kg=10.0, rest_sec=90),
             StrengthSet(exercise="单臂哑铃划船", sets=3, reps=12, load_kg=8.0, rest_sec=75),
             StrengthSet(
                 exercise="未知测试自重辅助动作", sets=2, reps=15, load_kg=None, rest_sec=45
@@ -110,21 +110,22 @@ def test_prescription_strength_builds_native_garmin_repeat_group_dto() -> None:
     rg1 = steps[1]
     assert rg1["type"] == "RepeatGroupDTO"
     assert rg1["numberOfIterations"] == 4
-    assert "9.5kg" in rg1["description"]
+    assert "10kg" in rg1["description"]
     ex1, rest1 = rg1["workoutSteps"]
     assert ex1["endCondition"]["conditionTypeKey"] == "reps"
     assert ex1["endConditionValue"] == 10.0
     assert ex1["category"] == "SQUAT"
     assert ex1["exerciseName"] == "GOBLET_SQUAT"
-    assert ex1["weightValue"] == 9500.0
+    assert ex1["weightValue"] == 10.0
     assert ex1["weightUnit"] == {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
     assert rest1["stepType"]["stepTypeKey"] == "rest"
     assert rest1["endConditionValue"] == 90.0
 
-    # category_fallback 也必须产出合法 category + "" exerciseName，严禁虚构键
+    # category_fallback 也必须产出合法 category 且省略空 exerciseName（不传 ""）
     rg3 = steps[3]
     ex3 = rg3["workoutSteps"][0]
-    assert is_valid_garmin_key(ex3["category"], ex3["exerciseName"])
+    assert "exerciseName" not in ex3
+    assert is_valid_garmin_key(ex3["category"], ex3.get("exerciseName") or "")
     assert "weightValue" not in ex3
 
     # 校验所有 top-level 与 nested stepOrder 严格递增唯一

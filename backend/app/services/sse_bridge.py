@@ -3,7 +3,7 @@
 硬约束：
 1. 单用户男性个人化：固定传入 ``sex="male"``，无任何女性/经期字段。
 2. 纯客观、零 P0 透出：固定 ``enable_p0=False``，不传主观字段，不消费主观打卡。
-3. 叠加 PersonalPolicyOverlay（夜班护栏 / 19:30 力量截止 / 居家无有氧器械 / 5°C 室内偏好）。
+3. 叠加 PersonalPolicyOverlay（夜班 / 居家无器械 / 5°C 室内；19:30 仅作软提醒）。
 """
 
 from __future__ import annotations
@@ -14,13 +14,12 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.config import Settings
-from app.db.models import AthleteProfileRow
 from app.schemas.enums import PriorityLevel
 from app.services.reports.lifestyle_context import load_daily_lifestyle
-from app.storage.config_store import effective_training_profile
+from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
 from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
 from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
@@ -291,10 +290,11 @@ def evaluate_host_arbitration(
         strength_forbidden = True
         policy_notes.append("下夜班次日护栏：禁止安排力量训练与高强度课")
 
+    # 19:30 移出硬护栏，仅当显式传入晚间时段作记录/软提醒时保留提示而不阻断力量
     if planned_time_hhmm and planned_time_hhmm >= pol.strength_cutoff_time:
-        strength_forbidden = True
         policy_notes.append(
-            f"晚间防失眠护栏：计划时段 {planned_time_hhmm} >= {pol.strength_cutoff_time}，禁止力量"
+            f"生活建议：计划时段 {planned_time_hhmm} 晚于 {pol.strength_cutoff_time}，"
+            "日常可尽量提前完成力量训练以减少睡前交感兴奋"
         )
 
     logger.debug(
@@ -377,7 +377,7 @@ def evaluate_day_for_host(
 ) -> HostBridgeDecision:
     """唯一事实源宿主上下文装配与 ``sse_bridge`` 仲裁入口。"""
     prof = effective_training_profile(session, settings)
-    row_prof = session.exec(select(AthleteProfileRow)).first()
+    row_prof = get_latest_athlete_profile(session)
     policy = PersonalPolicyOverlay.from_json(
         row_prof.personal_policy_json if row_prof is not None else None
     )

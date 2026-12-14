@@ -13,14 +13,14 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.config import Settings, get_settings
-from app.db.models import AthleteProfileRow
 from app.db.session import get_session
 from app.errors import AppError
 from app.schemas.enums import ErrorCode
 from app.services.sse_bridge import PersonalPolicyOverlay, evaluate_day_for_host
+from app.storage.config_store import get_latest_athlete_profile
 from sse._catalog_loader import load_catalog as load_core_catalog
 from sse_specialized._catalog_loader import load_catalog as load_spec_catalog
 from sse_specialized.contracts import (
@@ -89,7 +89,7 @@ def _attach_headers(response: Response) -> None:
 
 
 def _load_policy(session: Session) -> PersonalPolicyOverlay:
-    row = session.exec(select(AthleteProfileRow)).first()
+    row = get_latest_athlete_profile(session)
     return PersonalPolicyOverlay.from_json(row.personal_policy_json if row is not None else None)
 
 

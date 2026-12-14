@@ -29,6 +29,7 @@ ANALYSIS_SYSTEM = (
     "严禁越权修改规则优先级或营养区间，不诊断疾病、不给出用药建议。"
     "当出现饮酒 Day+1 恢复下降、夜班、夜间最低血氧 <80% 或周均体重显著变动预警时，"
     "必须给予温和且明确的风险/营养提醒并建议保守训练；"
+    "若当日含力量训练，可附带温和生活建议（尽量安排在 19:30 前完成以利睡眠），不作硬性拦截。"
     "若数据不足或存在风险标记，必须明确指出并建议保守处理。输出必须是 JSON 对象。"
 )
 
@@ -114,29 +115,35 @@ def analyze_daily(
         codes=cr_codes,
         limit=3,
     )
-    grounding_ctx = {
-        "sse": sse_ev,
-        "deterministic_nutrition": nutr.to_prompt_dict(),
-        "knowledge_refs": [
-            {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
-            for s in kb_hits
-        ],
-    }
-    sys_content = (
-        ANALYSIS_SYSTEM
-        + "\n参考裁决与确定性营养/手册依据：\n"
-        + json.dumps(grounding_ctx, ensure_ascii=False)
+    # 脱敏后正式纳入结构化 user payload 白名单（不再塞进 system 提示词绕过）
+    payload["sse_summary"] = (
+        {
+            "host_priority": sse_ev.get("host_priority"),
+            "readiness_score": sse_ev.get("readiness_score"),
+            "readiness_zone": sse_ev.get("readiness_zone"),
+            "aerobic_acwr_28d": sse_ev.get("aerobic_acwr_28d"),
+            "strength_acwr_28d": sse_ev.get("strength_acwr_28d"),
+            "parasympathetic_saturation": sse_ev.get("parasympathetic_saturation"),
+            "concurrent_guardrails": list(sse_ev.get("concurrent_guardrails") or []),
+        }
+        if sse_ev
+        else None
     )
+    payload["deterministic_nutrition"] = nutr.to_prompt_dict()
+    payload["knowledge_refs"] = [
+        {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
+        for s in kb_hits
+    ]
 
     llm = LlmAdapter(settings, runtime=effective_llm_config(session, settings))
     ask = (
-        "以下是当日聚合指标（JSON）：\n"
+        "以下是当日聚合指标与确定性营养/手册上下文（JSON）：\n"
         + json.dumps(payload, ensure_ascii=False)
         + "\n请输出 JSON，字段：summary(string)、over_under(string，过量/不足分析)、"
         "suggestions(string[]，可执行建议)、cautions(string[]，注意事项)。"
     )
     data = llm.chat_json(
-        [{"role": "system", "content": sys_content}, {"role": "user", "content": ask}],
+        [{"role": "system", "content": ANALYSIS_SYSTEM}, {"role": "user", "content": ask}],
         model=model, required_keys=("summary", "over_under", "suggestions"),
     )
     report.over_under_analysis = data.get("over_under")

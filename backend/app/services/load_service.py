@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from app.db.models import AthleteProfileRow, GarminActivityRecordRow
+from app.db.models import GarminActivityRecordRow
 from app.domain import load as load_domain
 from app.domain.algo_version import algo_versions
 from app.domain.load import compute_day, dual_track_acwr_on, hr_mod
@@ -17,7 +17,7 @@ from app.domain.training_profile import effective_lthr_bpm
 from app.schemas.domain import StandardDaily
 from app.storage import raw_store
 from app.storage.activity_source import load_activity_environment, load_fit_messages, load_laps
-from app.storage.config_store import effective_training_profile
+from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
 from app.storage.derived_store import load_range
 
 SERIES_WARMUP_DAYS = 84
@@ -45,9 +45,7 @@ def _load_records_for_activity(
 def _latest_vl_calibration(session: Session | None) -> tuple[float | None, float | None]:
     if session is None:
         return None, None
-    row = session.exec(
-        select(AthleteProfileRow).order_by(AthleteProfileRow.assessed_at.desc())  # type: ignore[attr-defined]
-    ).first()
+    row = get_latest_athlete_profile(session)
     if row is None:
         return None, None
     return row.vl_to_hrss_k, row.vl_ref_kg

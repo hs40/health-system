@@ -63,8 +63,8 @@ _DAILY_COACH_SYSTEM = (
     "你是严谨且耐心的个人耐力与力量运动教练。必须严格遵守规则引擎给出的"
     "调课结论与安全护栏（allowed_sports / max_hr_zone / max_duration_min / strength_forbidden），"
     "绝不超越安全上限；原定跑步除非天气强制室内或降级护栏，不得擅自替换成力量训练；"
-    "力量训练必须安排在 19:30 前完成，组间休息按目标分层控制"
-    "（最大力量 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s），"
+    "生活建议方面可温和提示力量训练尽量在 19:30 前完成以减少睡前交感兴奋，但绝不因时间阻断力量课；"
+    "组间休息按目标分层控制（最大力量 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s），"
     "严禁连续两天力量或高强度跑次日力量。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "营养补水、CR-09 禁忌与执教口令必须严格复述给定 JSON 中的 deterministic_nutrition "
@@ -80,7 +80,7 @@ _DAILY_COACH_ASK = (
     '"cooldown":[{"name":"...","duration_sec":int}],'
     '"strength":[{"exercise":"...","sets":int,"reps":int,"load_kg":float|null,"rest_sec":int}],'
     '"coach_rationale":"结合具体生理、负荷与营养补水情景的通俗教练解读'
-    '（若为力量课请明确提示 19:30 前完成、按目标组休及练后蛋白补给）"}。'
+    '（若为力量课可温和附带 19:30 前完课的生活建议、按目标组休及练后蛋白补给）"}。'
 )
 
 
@@ -184,6 +184,7 @@ def _call_daily_coach_llm(
             if planned else None
         ),
         "deterministic_nutrition": det_nutr.to_prompt_dict(),
+        "lifestyle_tips": ["力量训练可尽量安排在 19:30 前完成，减少晚间交感兴奋对睡眠的影响"],
         "knowledge_refs": [
             {"title": s.title, "section": s.section_path, "codes": s.codes, "excerpt": s.excerpt}
             for s in kb_hits
@@ -472,16 +473,13 @@ def _generate_daily_proposal_core(
         if (inp.planned_session and inp.planned_session.sport is Sport.STRENGTH)
         else SportModality.RUNNING
     )
-    eff_planned_time = planned_time_hhmm or (
-        dt.datetime.now().strftime("%H:%M") if day == dt.date.today() else None
-    )
     bridge = evaluate_day_for_host(
         session, day, settings,
         is_night_shift_today=inp.is_night_shift_today,
         is_night_shift_yesterday=inp.is_night_shift_yesterday,
         alcohol_prev=inp.alcohol_prev,
         spo2_lowest=inp.spo2_lowest,
-        planned_time_hhmm=eff_planned_time,
+        planned_time_hhmm=planned_time_hhmm,
         planned_modality=planned_mod,
     )
     verdict = _merge_sse_bridge_verdict(verdict, inp, bridge)

@@ -55,7 +55,7 @@ from app.schemas.enums import (
 )
 from app.services.coach_service import build_today_plan
 from app.services.daily_coach_service import _upsert_session_row as _upsert_session
-from app.services.daily_coach_service import generate_daily_proposal
+from app.services.daily_coach_service import confirm_daily_proposal, generate_daily_proposal
 from app.services.plan_service import upload_session
 from app.services.reports.daily_report import generate_daily
 from app.services.reports.period_report import generate_weekly
@@ -671,6 +671,115 @@ def test_sse_bridge_authoritative_takeover_releases_legacy_p2_false_positive(
         assert rep.risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
         assert rep.risk.volume_halved is False
 
-        prop = generate_daily_proposal(sess, day, s, use_llm=False, planned_time_hhmm="18:00")
+        prop = generate_daily_proposal(sess, day, s, use_llm=False, planned_time_hhmm="19:45")
         assert prop.decision in ("MAINTAIN", "UPGRADE_MAKEUP")
         assert prop.proposed_session is not None and prop.proposed_session.upload_allowed is True
+
+
+def test_p2_gate_and_upload_consistent_before_and_after_daily_report(
+    tmp_path: Path,
+) -> None:
+    """有/无 DailyReportRow 时序一致：未确认 P2 草稿均拦截直传，用户确认减量课后解锁上传。"""
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 12)
+    mon = day - dt.timedelta(days=day.weekday())
+    with mem_session() as sess:
+        for i in range(1, 29):
+            d_hist = day - dt.timedelta(days=i)
+            upsert_standard(
+                sess,
+                StandardDaily(
+                    date=d_hist,
+                    resting_heart_rate=52,
+                    hrv_last_night_avg=60.0,
+                    hrv_status="BALANCED",
+                    sleep_duration_sec=int(7.2 * 3600),
+                    sleep_score=80,
+                    body_battery_morning=78,
+                ),
+            )
+            sess.add(
+                TrainingLoadRow(
+                    date=d_hist,
+                    combined=50.0,
+                    aerobic_hrss=50.0,
+                    strength_volume_load_kg=1000.0,
+                )
+            )
+        # 当日准备度 ORANGE (45-64) + ACWR 1.60（不触发 Rountree RHR+5 急红线）-> P2 (REDUCE)
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day,
+                resting_heart_rate=54,
+                hrv_last_night_avg=52.0,
+                hrv_status="UNBALANCED",
+                sleep_duration_sec=int(5.6 * 3600),
+                sleep_score=58,
+                body_battery_morning=56,
+            ),
+        )
+        sess.add(
+            TrainingLoadRow(
+                date=day,
+                combined=80.0,
+                aerobic_hrss=80.0,
+                strength_volume_load_kg=0.0,
+            )
+        )
+        sess.add(
+            AcwrRow(
+                date=day,
+                ctl_42d=50.0,
+                atl_7d=80.0,
+                tsb_42d=-30.0,
+                acwr_42d=1.60,
+                aerobic_acwr_28d=1.60,
+                strength_acwr_28d=1.05,
+                monotony_7d=1.3,
+            )
+        )
+        run_s = TrainingSession(
+            id="s-p2-order",
+            date=day,
+            sport=Sport.RUNNING,
+            name="常规耐力跑",
+            target_hr_zone="Z3",
+            duration_min=50,
+            status=SessionStatus.DRAFT,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i),
+                    weekday=i,
+                    session=run_s if (mon + dt.timedelta(days=i)) == day else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(
+            WeeklyPlanRow(
+                week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1
+            )
+        )
+        sess.commit()
+
+        # 时序 A：尚无日报直接调课（未确认前禁止直传）
+        prop_before = generate_daily_proposal(sess, day, s, use_llm=False)
+        assert prop_before.decision == "DOWNGRADE"
+        assert prop_before.proposed_session is not None
+        assert prop_before.proposed_session.upload_allowed is False
+
+        # 时序 B：先出日报再调课，未确认草稿与时序 A 100% 一致
+        rep = generate_daily(sess, day, s)
+        assert rep.risk is not None and rep.risk.priority is PriorityLevel.REDUCE
+        prop_after = generate_daily_proposal(sess, day, s, use_llm=False)
+        assert prop_after.decision == prop_before.decision == "DOWNGRADE"
+        assert prop_after.proposed_session is not None
+        assert prop_after.proposed_session.upload_allowed is False
+
+        # 用户确认减量调整后的课表 -> 解锁上传手表
+        confirmed = confirm_daily_proposal(sess, prop_after.id, s, sync_garmin=False)
+        assert confirmed.session is not None and confirmed.session.upload_allowed is True

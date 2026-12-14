@@ -78,3 +78,39 @@ def test_search_knowledge_tags_plus_query_never_starves_fts5(tmp_path: Path) -> 
     assert len(cwi) == 3
     assert cwi[0].match_mode == "fts5_trigram"
     assert "CR-09" in cwi[0].codes
+
+
+def test_search_knowledge_workout_titles_extract_keywords_without_zero_hit(
+    tmp_path: Path,
+) -> None:
+    """回归：带冒号/修饰语/时长单位的课表标题不再整句引号 MATCH 归零。"""
+    manual = (
+        _SAMPLE_MANUAL
+        + "\n\n## 跑步流派与配速指南\n\n"
+        + "### Tempo 阈值跑训练准则\n"
+        + "阈值跑（T 配速 / Tempo）周量不超过周跑量的 10% 且单次连续不超过 20 分钟。\n\n"
+        + "### 居家低冲慢跑与减脂替代\n"
+        + "寒冷或无器械环境下采用低冲慢跑原地有氧，心率维持 Z2 并注意热身。\n"
+    )
+    md_path = tmp_path / "workout_title_manual.md"
+    md_path.write_text(manual, encoding="utf-8")
+    db_path = tmp_path / "workout_titles.fts.db"
+    build_fts_index(md_path, db_path)
+
+    tempo_hits = search_knowledge(
+        db_path,
+        query="调整：Tempo 阈值跑 45min",
+        tags=("recovery", "running", "nutrition"),
+        limit=3,
+    )
+    assert tempo_hits and tempo_hits[0].match_mode == "fts5_trigram"
+    assert "Tempo" in (tempo_hits[0].title + tempo_hits[0].excerpt)
+
+    indoor_hits = search_knowledge(
+        db_path,
+        query="居家低冲慢跑 40min",
+        tags=("recovery", "running", "nutrition"),
+        limit=3,
+    )
+    assert indoor_hits and indoor_hits[0].match_mode in ("fts5_trigram", "like_fallback")
+    assert "低冲慢跑" in (indoor_hits[0].title + indoor_hits[0].excerpt)

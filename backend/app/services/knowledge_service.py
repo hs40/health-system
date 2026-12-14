@@ -3,12 +3,24 @@
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger("hs.services.knowledge")
+
+_TITLE_PREFIX_RE = re.compile(r"(?:^|\s)(?:调整|变更|替换)[:：]\s*")
+_DATE_TOKEN_RE = re.compile(r"\b\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?\b|\b\d{3,4}-")
+_UNIT_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:min|分钟|km|公里|米|秒|s|h|小时|组|次)\b", re.I)
+_SEP_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
+_DOMAIN_ROOTS: tuple[str, ...] = (
+    "足底筋膜炎", "冷水浴", "冷疗", "阈值跑", "间歇跑", "节奏跑", "恢复跑", "有氧跑",
+    "轻松跑", "慢跑", "低冲", "居家", "高脚杯", "深蹲", "硬拉", "卧推", "引体", "平板",
+    "力量", "拉伸", "活动度", "筋膜", "营养", "补水", "电解质", "钠盐", "糖原", "配速",
+    "马拉松", "热习服", "高原", "副交感", "睡眠", "夜班", "Tempo", "HIIT", "CWI", "ACWR",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +49,41 @@ def _to_snippet(row: tuple, match_mode: str, max_chars: int = 360) -> KnowledgeS
     )
 
 
+def _extract_search_terms(query: str) -> tuple[list[str], list[str]]:
+    """剥离日期/时长/状态前缀并拆出中英文核心词，避免整句引号 MATCH 归零。"""
+    cleaned = _TITLE_PREFIX_RE.sub(" ", str(query or ""))
+    cleaned = _DATE_TOKEN_RE.sub(" ", cleaned)
+    cleaned = _UNIT_TOKEN_RE.sub(" ", cleaned)
+    cleaned = _SEP_RE.sub(" ", cleaned).strip()
+
+    trigram_terms: list[str] = []
+    short_terms: list[str] = []
+    seen: set[str] = set()
+
+    def _add(tok: str) -> None:
+        t = tok.strip()
+        if len(t) < 2 or t.isdigit() or t.lower() in seen:
+            return
+        seen.add(t.lower())
+        if len(t) >= 3:
+            trigram_terms.append(t)
+        else:
+            short_terms.append(t)
+
+    for chunk in cleaned.split():
+        # 从无空格连续汉语中同步析出核心领域词根（如 居家低冲慢跑 -> 居家, 低冲, 慢跑）
+        if len(chunk) >= 5 and re.search(r"[\u4e00-\u9fff]", chunk):
+            for root in _DOMAIN_ROOTS:
+                if root.lower() in chunk.lower():
+                    _add(root)
+        # 切分中英混合连续串（例如 Tempo阈值 -> Tempo, 阈值）
+        for sub in re.findall(r"[A-Za-z][A-Za-z0-9_-]+|[\u4e00-\u9fff]{2,}", chunk):
+            _add(sub)
+        _add(chunk)
+
+    return trigram_terms, short_terms
+
+
 def _query_text_hits(
     conn: sqlite3.Connection,
     query: str,
@@ -52,23 +99,31 @@ def _query_text_hits(
         tag_clause = f" AND ({likes})"
         params.extend(f"% {t} %" for t in clean_tags)
 
-    if len(query) >= 3:
-        safe_q = '"' + query.replace('"', "") + '"'
+    trigram_terms, short_terms = _extract_search_terms(query)
+    if trigram_terms:
+        expr = " OR ".join('"' + t.replace('"', "") + '"' for t in trigram_terms[:6])
         sql = (
             "SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
             "FROM chunks_fts f JOIN chunks c ON c.id = f.rowid "
             f"WHERE chunks_fts MATCH ?{tag_clause} "
             "ORDER BY bm25(chunks_fts) LIMIT ?"
         )
-        rows = conn.execute(sql, [safe_q, *params, row_limit]).fetchall()
-        return rows, "fts5_trigram"
+        rows = conn.execute(sql, [expr, *params, row_limit]).fetchall()
+        if rows or not short_terms:
+            return rows, "fts5_trigram"
 
+    like_terms = short_terms or trigram_terms or ([query.strip()] if query.strip() else [])
+    if not like_terms:
+        return [], "like_fallback"
+    conds = " OR ".join("(c.title LIKE ? OR c.content LIKE ?)" for _ in like_terms[:5])
+    like_params: list[object] = []
+    for t in like_terms[:5]:
+        like_params.extend([f"%{t}%", f"%{t}%"])
     sql = (
-        "SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
-        "FROM chunks c WHERE (c.title LIKE ? OR c.content LIKE ?)"
-        f"{tag_clause} LIMIT ?"
+        f"SELECT c.id, c.title, c.section_path, c.domain_tags, c.codes, c.content "
+        f"FROM chunks c WHERE ({conds}){tag_clause} LIMIT ?"
     )
-    rows = conn.execute(sql, [f"%{query}%", f"%{query}%", *params, row_limit]).fetchall()
+    rows = conn.execute(sql, [*like_params, *params, row_limit]).fetchall()
     return rows, "like_fallback"
 
 

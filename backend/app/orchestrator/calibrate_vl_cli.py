@@ -22,7 +22,7 @@ from app.domain.load.sports import running as run_mod
 from app.domain.training_profile import effective_lthr_bpm
 from app.storage import raw_store
 from app.storage.activity_source import load_fit_messages, load_laps
-from app.storage.config_store import effective_training_profile
+from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
 from sse.load.calibration import DailyCalibrationSample, VlCalibrationResult, calibrate_vl_to_hrss
 
 
@@ -154,9 +154,7 @@ def run_calibration(session: Session, settings: Settings) -> VlCalibrationResult
 
 def apply_calibration(session: Session, res: VlCalibrationResult) -> AthleteProfileRow:
     """将标定常数写入最新一条 ``athlete_profile``（若不存在则创建默认档案行）。"""
-    row = session.exec(
-        select(AthleteProfileRow).order_by(AthleteProfileRow.assessed_at.desc())  # type: ignore[attr-defined]
-    ).first()
+    row = get_latest_athlete_profile(session)
     if row is None:
         row = AthleteProfileRow(id=f"prof-{dt.date.today().isoformat()}")
         session.add(row)

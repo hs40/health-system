@@ -177,11 +177,12 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
         "endConditionValue": float(max(1, int(it.reps))),
         "targetType": dict(_NO_TARGET),
         "category": mapping.garmin_category,
-        "exerciseName": mapping.garmin_exercise_name,
         "description": it.exercise,
     }
+    if mapping.garmin_exercise_name:
+        ex_step["exerciseName"] = mapping.garmin_exercise_name
     if it.load_kg is not None and float(it.load_kg) > 0:
-        ex_step["weightValue"] = round(float(it.load_kg) * 1000.0, 2)
+        ex_step["weightValue"] = round(float(it.load_kg), 2)
         ex_step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
 
     children: list[dict[str, Any]] = [ex_step]

@@ -18,8 +18,10 @@ from app.errors import AppError
 from app.schemas.domain import DailyReport, RiskAssessment, TrainingSession
 from app.schemas.enums import AuditCategory, DataState, ErrorCode, PriorityLevel, Sport
 from app.services.plan_context import latest_plan12w, latest_weekly_plan
+from app.services.sse_bridge import evaluate_day_for_host
 from app.storage import raw_store
 from app.storage.audit_store import record as audit
+from sse.schemas import DataTier
 
 logger = logging.getLogger("hs.services.daily_plan_gate")
 _HIGH_RUN_KW = ("间歇", "节奏", "阈值", "Z3", "Z4", "Z5", "strides")
@@ -70,7 +72,13 @@ def evaluate_daily_plan_gate(
     if row is None:
         if require_report:
             raise AppError(ErrorCode.NOT_FOUND, f"日报不存在，无法生成计划: {day}")
-        return DailyPlanGateResult()
+        bridge = evaluate_day_for_host(session, day, settings)
+        has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+        if has_wearable and bridge.host_priority is PriorityLevel.REST:
+            return DailyPlanGateResult(force_recovery_day=True, upload_blocked=True)
+        if has_wearable and bridge.host_priority is PriorityLevel.REDUCE:
+            return DailyPlanGateResult(upload_blocked=True)
+        return DailyPlanGateResult(upload_blocked=False)
 
     report = DailyReport(**row.payload)
     risk = resolve_daily_risk(session, report)
@@ -111,8 +119,10 @@ def evaluate_daily_plan_gate(
             detail={"op": "plan_awaiting_weekly_confirm", "reason": reason}, upload_blocked=False,
         )
 
+    # P1/P2 在未人工确认前统一阻止直传（确认调整后由 confirm_daily_proposal 解锁 P2 上传）
     return DailyPlanGateResult(
-        risk=risk, upload_blocked=bool(risk is not None and blocks_upload(risk))
+        risk=risk,
+        upload_blocked=bool(risk is not None and blocks_upload(risk)),
     )
 
 

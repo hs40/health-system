@@ -61,14 +61,14 @@ def test_bridge_personal_policy_overlay_and_no_subjective_tables() -> None:
     )
     assert res.arbitration.highest_priority == "P2"
     assert res.force_indoor is True
-    assert res.strength_forbidden is True
+    assert res.strength_forbidden is False
     assert res.max_duration_min == 45
     assert any("5.0°C" in n for n in res.policy_notes)
     assert any("19:30" in n for n in res.policy_notes)
     assert Sex.MALE.value == "male"
 
 
-def test_bridge_alcohol_spo2_and_evening_strength_cutoff() -> None:
+def test_bridge_alcohol_spo2_and_evening_soft_tip() -> None:
     d = dt.date(2026, 12, 14)
     common = dict(
         as_of_date=d,
@@ -92,5 +92,7 @@ def test_bridge_alcohol_spo2_and_evening_strength_cutoff() -> None:
     assert res_spo2.host_priority is PriorityLevel.MAINTAIN
     assert res_spo2.progress_eligible is False
 
+    # 19:30 仅保留生活软提醒，绝不硬性禁止力量训练
     res_late = evaluate_host_arbitration(**common, planned_time_hhmm="19:45")
-    assert res_late.strength_forbidden is True
+    assert res_late.strength_forbidden is False
+    assert any("19:30" in n for n in res_late.policy_notes)

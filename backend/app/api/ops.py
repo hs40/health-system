@@ -13,7 +13,7 @@ from app import __version__
 from app.adapters.garmin import GarminAdapter
 from app.adapters.llm import LlmAdapter
 from app.config import get_settings
-from app.db.models import AthleteProfileRow, AuditEventRow, TaskRunRow
+from app.db.models import AuditEventRow, TaskRunRow
 from app.db.session import get_session
 from app.domain.training_profile import hr_zones_for
 from app.errors import AppError
@@ -45,6 +45,7 @@ from app.services.sync_status import get_full_sync_status
 from app.storage.config_store import (
     effective_llm_config,
     effective_training_profile,
+    get_latest_athlete_profile,
     mask_secret,
     save_dumbbell_config,
     save_hr_calibration,
@@ -100,7 +101,7 @@ def health(session: Session = Depends(get_session)) -> HealthResponse:
         )
     )
     try:
-        prof_row = session.exec(select(AthleteProfileRow)).first()
+        prof_row = get_latest_athlete_profile(session)
         vl_k = prof_row.vl_to_hrss_k if prof_row is not None else None
         deps.append(
             DepStatus(

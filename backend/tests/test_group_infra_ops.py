@@ -841,6 +841,7 @@ ALLOWED_KEYS = {
     "data_quality", "quality_missing", "resting_heart_rate", "hrv_last_night_avg",
     "body_battery_morning", "sleep_score", "sleep_duration_sec", "acwr",
     "load_combined", "limitations", "lifestyle",
+    "sse_summary", "deterministic_nutrition", "knowledge_refs",
 }
 FORBIDDEN_TOKENS = (
     "heartRateValues", "bodyBatteryValues", "spO2Values", "stressValues",
