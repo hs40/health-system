@@ -108,10 +108,17 @@ class TestS1RunningST01ToST06:
             55.0, days_off=42, has_lower_xt=False, weight_pre_kg=70.0, weight_cur_kg=74.0
         )
         assert 44.0 <= cb_vdot <= 51.0
-        # 跑步机坡度表：+3% 坡度平路等效配速比 0% 更快（sec/km 更小）
+        # 跑步机坡度表 + ACSM 域外反解：+3% 坡度平路等效配速比 0% 更快（sec/km 更小）
         flat_eq = lookup_treadmill_equivalent_pace(12.0, 0.0)
         incline_eq = lookup_treadmill_equivalent_pace(12.0, 3.0)
         assert incline_eq < flat_eq
+        # ACSM 域外（<9.7 km/h 或 >19.3 km/h）平路等效配速单调且符合氧耗反解
+        slow_inc = lookup_treadmill_equivalent_pace(8.0, 6.0)
+        slow_flat = lookup_treadmill_equivalent_pace(8.0, 0.0)
+        assert slow_inc < slow_flat
+        assert abs(slow_inc - (3600.0 / (8.0 * (1.0 + 4.5 * 0.06)))) < 1.0
+        fast_inc = lookup_treadmill_equivalent_pace(21.0, 4.0)
+        assert fast_inc < (3600.0 / 21.0)
 
     def test_st02_daniels_16w_trim_order_and_2q_r06_r08(self) -> None:
         phases = allocate_daniels_phases(16)

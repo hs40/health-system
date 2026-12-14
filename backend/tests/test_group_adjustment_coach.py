@@ -373,7 +373,7 @@ def test_coach_v2_load_metrics_decisions_and_night_shift() -> None:
     assert v_d1.decision is CD.DOWNGRADE and v_d1.night_shift_protected is True
     v_th = _eval_c(
         sleep_hours=7.2, sleep_score=62, body_battery_morning=70, planned_session=_easy_run())
-    assert v_th.decision is CD.MAINTAIN and rr.RULE_VERSION == "2.1.0"
+    assert v_th.decision is CD.MAINTAIN and rr.RULE_VERSION == "2.2.0"
     assert da_mod.DECISION_LABELS_ZH[CD.REST] == "休息"
     assert da_mod.DECISION_LABELS_ZH[CD.DOWNGRADE] == "降级"
     assert da_mod.DECISION_LABELS_ZH[CD.MAINTAIN] == "维持"

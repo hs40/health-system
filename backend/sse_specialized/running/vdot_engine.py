@@ -51,6 +51,16 @@ def comeback_vdot(
     return round(float(vdot_pre) * ret * w_factor, 2)
 
 
+def _acsm_flat_equivalent_pace(speed_kmh: float, grade_pct: float) -> float:
+    """ACSM 跑步氧耗方程反解：VO2 = 0.2*v + 0.9*v*G + 3.5 -> 平路等效配速（sec/km）。"""
+    sp = max(4.0, float(speed_kmh))
+    g = max(0.0, float(grade_pct)) / 100.0
+    v_m_per_min = sp * 1000.0 / 60.0
+    vo2 = 0.2 * v_m_per_min + 0.9 * v_m_per_min * g + 3.5
+    v_flat_m_per_min = max(40.0, (vo2 - 3.5) / 0.2)
+    return max(120.0, 60000.0 / v_flat_m_per_min)
+
+
 def _interp_pace_at_table_speed(
     rows: list[dict], speed_key: str, sp_val: float, grade_pct: float
 ) -> float:
@@ -68,33 +78,32 @@ def _interp_pace_at_table_speed(
         if grade_pct <= g1:
             t = (grade_pct - g0) / max(1e-6, g1 - g0)
             return p0 + t * (p1 - p0)
-    # 高于表内最大坡度时按每 +1% 坡度 -7.5 s/km 外推
+    # 高于表内最大坡度时，基于 ACSM 氧耗模型相对于表末锚点平滑外推
     g_last, p_last = pts[-1]
-    return max(130.0, p_last - (grade_pct - g_last) * 7.5)
+    acsm_delta = _acsm_flat_equivalent_pace(sp_val, g_last) - _acsm_flat_equivalent_pace(
+        sp_val, grade_pct
+    )
+    return max(120.0, p_last - max(0.0, acsm_delta))
 
 
 def lookup_treadmill_equivalent_pace(speed_kmh: float, grade_pct: float) -> float:
-    """Daniels Table 7.1 双线性插值（速度 × 坡度）计算平路等效配速（sec/km）。"""
+    """Daniels Table 7.1 双线性插值；表域外切换 ACSM 跑步氧耗方程反解（sec/km）。"""
     tbl = load_catalog("treadmill_grade_table_7_1")
-    sp = max(6.0, float(speed_kmh))
+    sp = max(4.0, float(speed_kmh))
     g = max(0.0, float(grade_pct))
     if g == 0.0:
         return round(3600.0 / sp, 2)
     sp_keys = sorted(float(x) for x in tbl["speeds_kmh"])
     rows = tbl["rows"]
-    if sp <= sp_keys[0]:
-        base = _interp_pace_at_table_speed(rows, str(sp_keys[0]), sp_keys[0], g)
-        return round(max(130.0, base + (3600.0 / sp - 3600.0 / sp_keys[0])), 2)
-    if sp >= sp_keys[-1]:
-        base = _interp_pace_at_table_speed(rows, str(sp_keys[-1]), sp_keys[-1], g)
-        return round(max(130.0, base - (3600.0 / sp_keys[-1] - 3600.0 / sp)), 2)
+    if sp < sp_keys[0] or sp > sp_keys[-1]:
+        return round(_acsm_flat_equivalent_pace(sp, g), 2)
     for s0, s1 in zip(sp_keys, sp_keys[1:], strict=False):
         if sp <= s1:
             p0 = _interp_pace_at_table_speed(rows, str(s0), s0, g)
             p1 = _interp_pace_at_table_speed(rows, str(s1), s1, g)
             frac = (sp - s0) / (s1 - s0)
             return round(p0 + frac * (p1 - p0), 2)
-    return round(max(130.0, 3600.0 / sp - g * 7.5), 2)
+    return round(_acsm_flat_equivalent_pace(sp, g), 2)
 
 
 def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:

@@ -62,7 +62,7 @@ from sse_specialized.strength import (
     generate_yayog_week,
 )
 
-logger = logging.getLogger("hs.api.specialized")
+logger = logging.getLogger("hs.api.v1_specialized")
 
 router = APIRouter(prefix="/v1/specialized", tags=["specialized"])
 
@@ -102,25 +102,41 @@ def _build_host_context(
     day = as_of_date or dt.date.today()
     policy = _load_policy(session)
     try:
-        decision = evaluate_day_for_host(session, settings, day)
+        decision = evaluate_day_for_host(session, day, settings)
         # P0 绝对不透出至宿主专项上下文；仅传递 P1-P4 客观负荷缩放与室内外决策
         notes = tuple(
-            r for r in decision.arbitration.reasons if "P0" not in r.upper()
+            r for r in decision.arbitration.arbitration_notes if "P0" not in r.upper()
         )
         ctx = SpecializedContext(
             as_of_date=day,
             volume_multiplier=float(decision.arbitration.volume_multiplier),
-            pace_power_multiplier=float(decision.arbitration.intensity_multiplier),
+            pace_power_multiplier=float(decision.arbitration.pace_power_multiplier),
             intensity_cap=decision.arbitration.intensity_cap,
             force_indoor_cardio=bool(decision.force_indoor),
             allow_stretching=True,
             blocked_modalities=("STRENGTH",) if decision.strength_forbidden else (),
             arbitration_notes=notes,
-            metadata={"sex": "male", "enable_p0": False},
+            metadata={
+                "sex": "male",
+                "enable_p0": False,
+                "host_priority": decision.host_priority.value,
+                "context_degraded": False,
+            },
         )
-    except Exception:
-        logger.debug("专项接口降级构建空日 Context（无历史遥测时正常）", exc_info=True)
-        ctx = SpecializedContext(as_of_date=day, metadata={"sex": "male", "enable_p0": False})
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "专项接口构建宿主上下文异常，启用 Fail-Safe 保守降级 (0.75x): %s", exc
+        )
+        ctx = SpecializedContext(
+            as_of_date=day,
+            volume_multiplier=0.75,
+            pace_power_multiplier=1.0,
+            intensity_cap="<= Z2",
+            allow_stretching=True,
+            blocked_modalities=("HIIT", "PROGRESS"),
+            arbitration_notes=("宿主生理上下文异常，已降级为保守 0.75x 负荷并禁用 HIIT/进阶",),
+            metadata={"sex": "male", "enable_p0": False, "context_degraded": True},
+        )
     return ctx, policy
 
 

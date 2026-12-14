@@ -31,7 +31,7 @@ from app.domain.training_profile import GOAL_LABELS, hr_zones_for
 from app.errors import AppError
 from app.schemas.api import DailyProposalConfirmResponse, DailyProposalResponse, UploadResult
 from app.schemas.domain import DailyReport, StrengthSet, TrainingSession
-from app.schemas.enums import AuditCategory, ErrorCode, SessionStatus, Sport
+from app.schemas.enums import AuditCategory, ErrorCode, PriorityLevel, SessionStatus, Sport
 from app.services.daily_plan_gate import (
     evaluate_daily_plan_gate,
     is_deload_week,
@@ -277,8 +277,20 @@ def _merge_sse_bridge_verdict(
 
     decision = verdict.decision
     has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
-    if has_wearable and bridge.arbitration.highest_priority == "P1":
+    if has_wearable and bridge.host_priority is PriorityLevel.REST:
         decision = CoachDecision.REST
+    elif (
+        has_wearable
+        and bridge.host_priority is PriorityLevel.REDUCE
+        and decision in (CoachDecision.MAINTAIN, CoachDecision.UPGRADE_MAKEUP)
+    ):
+        decision = CoachDecision.DOWNGRADE
+    elif (
+        has_wearable
+        and bridge.host_priority is PriorityLevel.MAINTAIN
+        and decision is CoachDecision.UPGRADE_MAKEUP
+    ):
+        decision = CoachDecision.MAINTAIN
     elif (
         bridge.force_indoor
         and inp.planned_session is not None
@@ -293,18 +305,26 @@ def _merge_sse_bridge_verdict(
         max_dur = min(max_dur, bridge.max_duration_min) if max_dur else bridge.max_duration_min
 
     reasons = list(verdict.reasons)
-    for note in [*bridge.arbitration.arbitration_notes, *bridge.policy_notes]:
+    for note in [
+        *bridge.acute_redline_triggers,
+        *bridge.arbitration.arbitration_notes,
+        *bridge.policy_notes,
+    ]:
         if note not in reasons:
             reasons.append(note)
 
     ev = dict(verdict.evidence)
     ev["sse"] = {
         "highest_priority": bridge.arbitration.highest_priority,
+        "host_priority": bridge.host_priority.value,
+        "progress_eligible": bridge.progress_eligible,
         "readiness_score": bridge.readiness.score,
         "readiness_zone": bridge.readiness.zone.value,
         "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
         "aerobic_acwr_28d": bridge.aerobic_acwr,
         "strength_acwr_28d": bridge.strength_acwr,
+        "concurrent_guardrails": list(bridge.concurrent_guardrails),
+        "acute_redline_triggers": list(bridge.acute_redline_triggers),
         "policy_notes": list(bridge.policy_notes),
     }
     return CoachRuleVerdict(

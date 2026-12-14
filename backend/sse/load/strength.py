@@ -163,6 +163,7 @@ def audit_structural_balance_8(
     proximal_hamstring_sets: float = 0.0,
     distal_hamstring_sets: float = 0.0,
     max_ratio: float = 2.0,
+    min_pair_sets: float = 0.0,
 ) -> StructuralBalanceAudit:
     """Contreras 8 大动作模式结构平衡审计（``>2:1`` 失衡检测 + 近/远端腘绳肌双轨校验）。"""
     imbalanced: list[str] = []
@@ -171,6 +172,8 @@ def audit_structural_balance_8(
         lv = float(pattern_sets.get(left, 0.0) or 0.0)
         rv = float(pattern_sets.get(right, 0.0) or 0.0)
         if lv == 0.0 and rv == 0.0:
+            continue
+        if (lv + rv) < min_pair_sets:
             continue
         if lv == 0.0 or rv == 0.0:
             if max(lv, rv) >= 2.0:

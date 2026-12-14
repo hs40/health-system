@@ -226,3 +226,32 @@ def test_specialized_guardrail_structured_409_and_422_errors(
     )
     assert bad_nerve.status_code == 409
     assert bad_nerve.json()["guardrail_code"] == "GR-03"
+
+
+def test_v1_specialized_host_context_fail_safe_on_error(
+    specialized_client: tuple[TestClient, Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.api.v1_specialized as mod
+
+    client, _ = specialized_client
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("simulated db telemetry failure")
+
+    monkeypatch.setattr(mod, "evaluate_day_for_host", _boom)
+    r = client.post(
+        "/api/v1/specialized/running/plan-generate",
+        json={
+            "goal_distance": "marathon",
+            "available_days_per_week": 6,
+            "weekly_distance_km": 100.0,
+            "vdot": 48.0,
+            "max_long_run_tolerant_hours": 2.5,
+            "total_weeks": 18,
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    # 降级时保守缩放至 0.75x，而非静默 100 km
+    assert body["sample_weeks"][0]["weekly_distance_km"] < 85.0

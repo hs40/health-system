@@ -37,6 +37,7 @@ class ArbitrationContext:
     hours_since_same_muscle_isometric: float | None = None
     mobility_dose_sec_per_side: int | None = None
     weekly_pattern_sets: dict[str, float] = field(default_factory=dict)
+    min_pair_sets: float = 0.0
     proximal_hamstring_sets: float = 0.0
     distal_hamstring_sets: float = 0.0
     hq_ratio_pct: float | None = None
@@ -248,9 +249,9 @@ def arbitrate(
             main_blocks_cleared=True,
         )
 
-    # ---- P2：急性准备度、环境、飞行、单调性/周增幅、动作安全护栏 ----
+    # ---- P2：急性准备度（仅 ORANGE 45–64 减量；YELLOW 65–79 维持原计划）----
     p2_hits: list[str] = []
-    if readiness.zone in (ReadinessZone.ORANGE, ReadinessZone.YELLOW):
+    if readiness.zone is ReadinessZone.ORANGE:
         p2_hits.append(f"P2 准备度调节 ({readiness.zone.value}, {readiness.score:.1f})")
     if c.acwr_ratio is not None and 1.50 <= c.acwr_ratio < 2.00:
         vol_mult = min(vol_mult, 0.70)
@@ -353,6 +354,7 @@ def arbitrate(
             c.weekly_pattern_sets,
             proximal_hamstring_sets=c.proximal_hamstring_sets,
             distal_hamstring_sets=c.distal_hamstring_sets,
+            min_pair_sets=c.min_pair_sets,
         )
         p3_hits.extend(sb.warnings)
 

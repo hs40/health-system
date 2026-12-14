@@ -1,4 +1,4 @@
-"""只读影子对比 CLI：历史 470 天旧规则（v1.3.0 口径）vs 新版 sse_bridge（v2.1.0 双轨 + ln rMSSD）。
+"""只读影子对比 CLI：历史 470 天旧规则（v1.3.0 口径）vs 新版 sse_bridge（v2.2.0 双轨 + ln rMSSD）。
 
 严禁写库！用于上线前核查优先级迁移矩阵、逐日触发原因差异与高风险日清单。
 用法：
@@ -145,7 +145,7 @@ def run_shadow_diff(
         )
         if bridge.readiness.data_tier is DataTier.TIER_0_SUBJECTIVE_ONLY:
             tier0_skipped += 1
-        new_p = bridge.arbitration.highest_priority
+        new_p = _LEGACY_TO_P[bridge.host_priority]
         matrix[f"{legacy_p}->{new_p}"] += 1
 
         entry = {
@@ -153,12 +153,18 @@ def run_shadow_diff(
             "legacy_priority": legacy_p,
             "legacy_host_level": legacy.priority.value,
             "new_priority": new_p,
+            "sse_core_priority": bridge.arbitration.highest_priority,
             "readiness_score": bridge.readiness.score,
             "parasympathetic_saturation": bridge.readiness.parasympathetic_saturation,
             "aerobic_acwr_28d": bridge.aerobic_acwr,
             "strength_acwr_28d": bridge.strength_acwr,
             "legacy_rules": legacy.triggered_rules,
-            "new_notes": bridge.arbitration.arbitration_notes,
+            "new_notes": [
+                *bridge.acute_redline_triggers,
+                *bridge.arbitration.arbitration_notes,
+            ],
+            "concurrent_guardrails": bridge.concurrent_guardrails,
+            "acute_redline_triggers": bridge.acute_redline_triggers,
             "in_activity_env": bridge.in_activity_env,
         }
         if legacy_p != new_p or bridge.readiness.parasympathetic_saturation:
@@ -180,7 +186,7 @@ def run_shadow_diff(
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="Shadow diff CLI: Legacy v1.3.0 vs sse_bridge v2.1.0")
+    ap = argparse.ArgumentParser(description="Shadow diff CLI: Legacy v1.3.0 vs sse_bridge v2.2.0")
     ap.add_argument("--limit", type=int, default=470, help="最多对比最近多少天（默认 470）")
     ap.add_argument("--from", dest="date_from", type=str, default=None, help="起始日期 YYYY-MM-DD")
     ap.add_argument("--to", dest="date_to", type=str, default=None, help="结束日期 YYYY-MM-DD")

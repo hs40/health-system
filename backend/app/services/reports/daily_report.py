@@ -314,6 +314,8 @@ def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[s
 
     risk.evidence["sse"] = {
         "highest_priority": sse_prio,
+        "host_priority": bridge.host_priority.value,
+        "progress_eligible": bridge.progress_eligible,
         "readiness_score": bridge.readiness.score,
         "readiness_zone": bridge.readiness.zone.value,
         "data_tier": bridge.readiness.data_tier.value,
@@ -325,6 +327,8 @@ def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[s
         "strength_acwr_28d": bridge.strength_acwr,
         "in_activity_env": bridge.in_activity_env,
         "arbitration_notes": list(bridge.arbitration.arbitration_notes),
+        "concurrent_guardrails": list(bridge.concurrent_guardrails),
+        "acute_redline_triggers": list(bridge.acute_redline_triggers),
         "policy_notes": list(bridge.policy_notes),
         "blocked_modalities": list(bridge.arbitration.blocked_modalities),
         "volume_multiplier": bridge.arbitration.volume_multiplier,
@@ -333,18 +337,17 @@ def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[s
     }
 
     has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
-    dual_high_acwr = any(
-        v is not None and v >= 1.50 for v in (bridge.aerobic_acwr, bridge.strength_acwr)
-    )
-    if has_wearable and sse_prio == "P1" and risk.priority is not PriorityLevel.REST:
-        risk.priority = PriorityLevel.REST
-        if "SSE-P1" not in risk.triggered_rules:
-            risk.triggered_rules.append("SSE-P1")
-        risk.reasons.extend(bridge.arbitration.arbitration_notes)
+    if has_wearable and bridge.host_priority is PriorityLevel.REST:
+        if risk.priority is not PriorityLevel.REST:
+            risk.priority = PriorityLevel.REST
+            if "SSE-P1" not in risk.triggered_rules:
+                risk.triggered_rules.append("SSE-P1")
+            risk.reasons.extend(
+                bridge.acute_redline_triggers or bridge.arbitration.arbitration_notes
+            )
     elif (
         has_wearable
-        and sse_prio == "P2"
-        and (dual_high_acwr or bridge.readiness.score < 65.0)
+        and bridge.host_priority is PriorityLevel.REDUCE
         and risk.priority in (PriorityLevel.MAINTAIN, PriorityLevel.PROGRESS)
     ):
         risk.priority = PriorityLevel.REDUCE
@@ -352,7 +355,20 @@ def _apply_sse_bridge_to_risk(risk, bridge: HostBridgeDecision, advisory: list[s
         risk.intensity_reduced = True
         if "SSE-P2" not in risk.triggered_rules:
             risk.triggered_rules.append("SSE-P2")
-        risk.reasons.extend(bridge.arbitration.arbitration_notes)
+        risk.reasons.extend(
+            n for n in bridge.arbitration.arbitration_notes if not n.startswith("CR-")
+        )
+    elif (
+        has_wearable
+        and bridge.host_priority is PriorityLevel.MAINTAIN
+        and risk.priority is PriorityLevel.PROGRESS
+    ):
+        # YELLOW (65–79) 或未达进阶条件：维持原计划，仅关闭进阶加量
+        risk.priority = PriorityLevel.MAINTAIN
+
+    for cr_note in bridge.concurrent_guardrails:
+        if cr_note not in advisory:
+            advisory.append(cr_note)
 
     if bridge.readiness.parasympathetic_saturation:
         msg = "SSE 双轨 HRV 识别为副交感神经饱和（Parasympathetic Saturation），避免假红旗误判"

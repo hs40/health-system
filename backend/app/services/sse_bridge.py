@@ -18,22 +18,25 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db.models import AthleteProfileRow
+from app.schemas.enums import PriorityLevel
 from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
 from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
 from sse.arbitration import ArbitrationContext, arbitrate
-from sse.baseline import compute_ln_rmssd, compute_ln_rmssd_rr_ratio
+from sse.baseline import compute_ln_rmssd, compute_ln_rmssd_rr_ratio, z_score
 from sse.environment import evaluate_environment
 from sse.readiness import ReadinessContext, assess_readiness
 from sse.schemas import (
     ArbitrationResult,
     AthleteProfile,
     DailyTelemetry,
+    DataTier,
     EnvironmentAdjustment,
     EnvironmentInput,
     PrimaryGoal,
     ReadinessState,
+    ReadinessZone,
     Sex,
     SportModality,
     TrainingLevel,
@@ -88,6 +91,10 @@ class HostBridgeDecision:
     ln_rmssd_rr_ratio_baseline_mean: float | None = None
     in_activity_env: dict[str, Any] | None = None
     policy_notes: list[str] = field(default_factory=list)
+    host_priority: PriorityLevel = PriorityLevel.MAINTAIN
+    progress_eligible: bool = False
+    concurrent_guardrails: list[str] = field(default_factory=list)
+    acute_redline_triggers: list[str] = field(default_factory=list)
 
 
 def evaluate_host_arbitration(
@@ -99,6 +106,7 @@ def evaluate_host_arbitration(
     hr_rest_bpm: int = 52,
     lthr_bpm: int | None = None,
     hrv_rmssd_ms: float | None = None,
+    hrv_low_upper: float | None = None,
     ln_rmssd_baseline_mean: float | None = None,
     ln_rmssd_baseline_std: float | None = None,
     ln_rmssd_rr_ratio_baseline_mean: float | None = None,
@@ -114,10 +122,12 @@ def evaluate_host_arbitration(
     monotony_7d: float | None = None,
     resistance_cv_pct: float | None = None,
     weekly_pattern_sets: dict[str, float] | None = None,
+    min_pair_sets: float = 0.0,
     env_input: EnvironmentInput | None = None,
     in_activity_env: dict[str, Any] | None = None,
     is_night_shift_today: bool = False,
     is_night_shift_yesterday: bool = False,
+    alcohol_prev: bool = False,
     planned_time_hhmm: str | None = None,
     planned_modality: SportModality = SportModality.RUNNING,
     primary_goal: PrimaryGoal = PrimaryGoal.BODY_COMP_HEALTH,
@@ -173,6 +183,7 @@ def evaluate_host_arbitration(
         resistance_cv_pct=resistance_cv_pct,
         planned_modality=planned_modality,
         weekly_pattern_sets=dict(weekly_pattern_sets or {}),
+        min_pair_sets=min_pair_sets,
     )
     arb = arbitrate(
         profile, telemetry, readiness, env_adj, arb_ctx, enable_p0=False
@@ -180,10 +191,75 @@ def evaluate_host_arbitration(
     if arb.highest_priority == "P0":
         raise RuntimeError("宿主桥接层严禁透出 P0 裁决")
 
+    # ---- 单维度急性红线兜底（防高加权分稀释单项崩盘，含 Rountree 复合判据）----
+    acute_redlines: list[str] = []
+    if sleep_hours is not None and sleep_hours < 5.0:
+        acute_redlines.append(f"ACUTE-SLEEP-HOURS ({sleep_hours:.2f}h < 5.0h)")
+    if sleep_score is not None and sleep_score < 50:
+        acute_redlines.append(f"ACUTE-SLEEP-SCORE ({sleep_score:.0f} < 50)")
+    if body_battery_morning is not None and body_battery_morning < 35:
+        acute_redlines.append(f"ACUTE-BODY-BATTERY ({body_battery_morning:.0f} < 35)")
+
+    rhr_delta = (
+        float(rhr_bpm - rhr_baseline_mean)
+        if (rhr_bpm is not None and rhr_baseline_mean is not None)
+        else None
+    )
+    ln_z = (
+        z_score(
+            ln_val,
+            ln_rmssd_baseline_mean,
+            ln_rmssd_baseline_std or 0.15,
+            lower_is_better=False,
+            std_floor=0.05,
+        )
+        if (ln_val is not None and ln_rmssd_baseline_mean is not None)
+        else None
+    )
+    if rhr_delta is not None and rhr_delta >= 10.0:
+        acute_redlines.append(f"ACUTE-RHR-SPIKE (+{rhr_delta:.1f} >= +10 bpm)")
+    elif rhr_delta is not None and rhr_delta >= 5.0 and (
+        (hrv_rmssd_ms is not None and hrv_low_upper is not None and hrv_rmssd_ms < hrv_low_upper)
+        or (ln_z is not None and ln_z < -1.5)
+    ):
+        acute_redlines.append(
+            f"ACUTE-ROUNTREE-RHR-HRV (RHR +{rhr_delta:.1f} >= +5 bpm 且 HRV 偏低)"
+        )
+
+    # ---- 宿主 PriorityLevel 严格映射（与 sse P3 CR 解耦）----
+    concurrent_guardrails = [n for n in arb.arbitration_notes if n.startswith("CR-")]
+    has_wearable = readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
+    progress_eligible = False
+
+    if arb.highest_priority == "P1" or acute_redlines:
+        host_prio = PriorityLevel.REST
+    elif (
+        readiness.zone is ReadinessZone.ORANGE
+        or (eff_acwr is not None and 1.50 <= eff_acwr < 2.00)
+        or (monotony_7d is not None and monotony_7d > 2.0)
+        or env_adj.volume_multiplier < 1.0
+    ):
+        host_prio = PriorityLevel.REDUCE
+    elif (
+        has_wearable
+        and readiness.zone is ReadinessZone.GREEN
+        and not readiness.parasympathetic_saturation
+        and not is_night_shift_today
+        and not is_night_shift_yesterday
+        and not alcohol_prev
+        and (aerobic_acwr is None or 0.80 <= aerobic_acwr <= 1.30)
+        and (strength_acwr is None or strength_acwr <= 1.30)
+    ):
+        host_prio = PriorityLevel.PROGRESS
+        progress_eligible = True
+    else:
+        # YELLOW (65–79) 及未达进阶条件的 GREEN 均正常维持原计划
+        host_prio = PriorityLevel.MAINTAIN
+
     # 叠加 PersonalPolicyOverlay（个人宿主策略）
     policy_notes: list[str] = []
     force_indoor = bool(env_adj.force_indoor_cardio)
-    strength_forbidden = arb.highest_priority == "P1"
+    strength_forbidden = host_prio is PriorityLevel.REST
     max_dur: int | None = None
 
     if (
@@ -214,8 +290,8 @@ def evaluate_host_arbitration(
         )
 
     logger.debug(
-        "sse_bridge %s -> prio=%s aer_acwr=%s str_acwr=%s indoor=%s str_forb=%s",
-        as_of_date, arb.highest_priority, aerobic_acwr, strength_acwr,
+        "sse_bridge %s -> host=%s sse=%s aer_acwr=%s str_acwr=%s indoor=%s str_forb=%s",
+        as_of_date, host_prio.value, arb.highest_priority, aerobic_acwr, strength_acwr,
         force_indoor, strength_forbidden,
     )
     return HostBridgeDecision(
@@ -232,6 +308,10 @@ def evaluate_host_arbitration(
         ln_rmssd_rr_ratio_baseline_mean=ln_rmssd_rr_ratio_baseline_mean,
         in_activity_env=in_activity_env,
         policy_notes=policy_notes,
+        host_priority=host_prio,
+        progress_eligible=progress_eligible,
+        concurrent_guardrails=concurrent_guardrails,
+        acute_redline_triggers=acute_redlines,
     )
 
 
@@ -261,9 +341,9 @@ def _extract_in_activity_env(session: Session, day: dt.date) -> dict[str, Any] |
     return None
 
 
-def _weekly_pattern_sets(session: Session, day: dt.date) -> dict[str, float]:
+def _rolling_28d_pattern_sets(session: Session, day: dt.date) -> dict[str, float]:
     out: dict[str, float] = {}
-    for row in load_range(session, day - dt.timedelta(days=6), day):
+    for row in load_range(session, day - dt.timedelta(days=27), day):
         for pat, sets in (row.strength_pattern_sets or {}).items():
             out[pat] = out.get(pat, 0.0) + float(sets or 0.0)
     return out
@@ -280,6 +360,7 @@ def evaluate_day_for_host(
     env_input: EnvironmentInput | None = None,
     is_night_shift_today: bool = False,
     is_night_shift_yesterday: bool = False,
+    alcohol_prev: bool = False,
     planned_time_hhmm: str | None = None,
     planned_modality: SportModality = SportModality.RUNNING,
 ) -> HostBridgeDecision:
@@ -358,6 +439,10 @@ def evaluate_day_for_host(
             float(sd_eff.hrv_last_night_avg)
             if (sd_eff and sd_eff.hrv_last_night_avg) else None
         ),
+        hrv_low_upper=(
+            float(sd_eff.hrv_low_upper)
+            if (sd_eff and sd_eff.hrv_low_upper is not None) else None
+        ),
         ln_rmssd_baseline_mean=ln_b.mean if (ln_b and ln_b.mature) else None,
         ln_rmssd_baseline_std=ln_b.std if (ln_b and ln_b.mature) else None,
         ln_rmssd_rr_ratio_baseline_mean=ln_rr_b.mean if (ln_rr_b and ln_rr_b.mature) else None,
@@ -377,11 +462,13 @@ def evaluate_day_for_host(
         aerobic_acwr=aer_acwr,
         strength_acwr=str_acwr,
         monotony_7d=monotony,
-        weekly_pattern_sets=_weekly_pattern_sets(session, day),
+        weekly_pattern_sets=_rolling_28d_pattern_sets(session, day),
+        min_pair_sets=12.0,
         env_input=eff_env,
         in_activity_env=in_act_env,
         is_night_shift_today=is_night_shift_today,
         is_night_shift_yesterday=is_night_shift_yesterday,
+        alcohol_prev=alcohol_prev,
         planned_time_hhmm=planned_time_hhmm,
         planned_modality=planned_modality,
         policy=policy,
