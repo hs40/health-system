@@ -685,7 +685,7 @@ def _seed_coach_env(sess: Session, *, good: bool) -> None:
         _std_row(
             D_DEC, resting_heart_rate=51 if good else 57, hrv_last_night_avg=62.0 if good else 42.0,
             hrv_status="BALANCED" if good else "LOW",
-            sleep_duration_sec=int((7.8 if good else 5.1) * 3600), sleep_score=86 if good else 56,
+            sleep_duration_sec=int((7.8 if good else 5.9) * 3600), sleep_score=86 if good else 56,
             body_battery_morning=85 if good else 48))
     q = grade(
         D_DEC, QualityLevel.ADJUSTMENT,

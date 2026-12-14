@@ -25,6 +25,7 @@ from app.schemas.enums import (
     Sport,
 )
 from app.services.plan_context import latest_plan12w, latest_weekly_plan
+from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.services.sse_bridge import evaluate_day_for_host
 from app.storage import raw_store
 from app.storage.audit_store import record as audit
@@ -98,13 +99,25 @@ def _evaluate_live_gate(
                 "quality_grade": live_q.grade.value, "quality_missing": live_q.missing,
             },
         )
-    planned, _, _, _ = week_day_context(session, day)
+    planned, night_today, night_yest, _ = week_day_context(session, day)
     planned_mod = (
         SportModality.STRENGTH
         if (planned is not None and planned.sport is Sport.STRENGTH)
         else SportModality.RUNNING
     )
-    bridge = evaluate_day_for_host(session, day, settings, planned_modality=planned_mod)
+    lifestyle = load_daily_lifestyle(session, day, settings)
+    raw_spo2 = lifestyle.get("spo2_lowest")
+    bridge = evaluate_day_for_host(
+        session,
+        day,
+        settings,
+        lifestyle=lifestyle,
+        is_night_shift_today=bool(night_today or lifestyle.get("night_shift_today")),
+        is_night_shift_yesterday=bool(night_yest or lifestyle.get("night_shift_prev")),
+        alcohol_prev=bool(lifestyle.get("alcohol_prev")),
+        spo2_lowest=int(raw_spo2) if raw_spo2 is not None else None,
+        planned_modality=planned_mod,
+    )
     has_wearable = bridge.readiness.data_tier is not DataTier.TIER_0_SUBJECTIVE_ONLY
     if has_wearable and bridge.host_priority is PriorityLevel.REST:
         return DailyPlanGateResult(force_recovery_day=True, upload_blocked=True)

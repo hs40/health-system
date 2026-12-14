@@ -259,7 +259,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     )
     loads = {
         r.date: float(r.combined or 0.0)
-        for r in load_range(session, day - dt.timedelta(days=56), day)
+        for r in load_range(session, day - dt.timedelta(days=84), day)
     }
     lm = load_metrics_on(loads, day)
     prof = effective_training_profile(session, settings)

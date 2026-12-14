@@ -160,7 +160,7 @@ def _step_duration(s: dict[str, Any]) -> float:
 def _repeat_group(order: int, repeat_count: int, sub_steps: list[dict[str, Any]]) -> dict[str, Any]:
     """构造 Garmin 间歇重复组（``RepeatGroupDTO``）。"""
     children = [
-        _step_from_dict(idx, _norm_kind(s.get("kind"), "interval"), s)
+        _step_from_dict(order + idx, _norm_kind(s.get("kind"), "interval"), s)
         for idx, s in enumerate(sub_steps, start=1)
     ]
     return {
@@ -189,9 +189,12 @@ def estimate_duration_sec(session: TrainingSession) -> int:
             )
             rest_sec = float(max(0, int(it.rest_sec)))
             if _is_per_side(it.exercise):
-                switch_sec = (
-                    float(min(15, max(10, int(it.rest_sec) // 4))) if rest_sec > 0 else 15.0
-                )
+                if _is_bulgarian_split_squat(it.exercise):
+                    switch_sec = 60.0
+                else:
+                    switch_sec = (
+                        float(min(15, max(10, int(it.rest_sec) // 4))) if rest_sec > 0 else 15.0
+                    )
                 per_set = work_sec * 2.0 + switch_sec + rest_sec
             else:
                 per_set = work_sec + rest_sec
@@ -202,13 +205,19 @@ def estimate_duration_sec(session: TrainingSession) -> int:
 
 
 _PER_SIDE_KWS = ("每侧", "每边", "左右各", "per side", "each side", "both sides")
+_BULGARIAN_KWS = ("保加利亚", "bulgarian")
 _ISO_HOLD_KWS = ("等长", "支撑", "hold")
 _ISO_SEC_RE = re.compile(r"(\d+)\s*(?:s|sec|秒)", re.IGNORECASE)
 
 
+def _is_bulgarian_split_squat(exercise: str) -> bool:
+    low = exercise.lower()
+    return any(kw in low for kw in _BULGARIAN_KWS)
+
+
 def _is_per_side(exercise: str) -> bool:
     low = exercise.lower()
-    return any(kw in low for kw in _PER_SIDE_KWS)
+    return any(kw in low for kw in _PER_SIDE_KWS) or _is_bulgarian_split_squat(exercise)
 
 
 def _isometric_hold_sec(exercise: str) -> float | None:
@@ -224,6 +233,7 @@ def _isometric_hold_sec(exercise: str) -> float | None:
 
 _DUAL_DUMBBELL_KWS = ("双哑铃", "双手哑铃", "两只哑铃", "double dumbbell", "dual dumbbell")
 _SINGLE_DUMBBELL_EXCL = ("单臂", "单手", "单哑铃", "single-arm", "one-arm", "高脚杯", "goblet")
+_SINGLE_HAND_LOAD_KWS = ("单哑铃", "单手", "单臂", "single dumbbell", "single-arm", "one-arm")
 
 
 def _is_dual_dumbbell(exercise: str) -> bool:
@@ -231,6 +241,11 @@ def _is_dual_dumbbell(exercise: str) -> bool:
     if any(ex in low for ex in _SINGLE_DUMBBELL_EXCL):
         return False
     return any(kw in low for kw in _DUAL_DUMBBELL_KWS)
+
+
+def _is_single_hand_dumbbell(exercise: str) -> bool:
+    low = exercise.lower()
+    return any(kw in low for kw in _SINGLE_HAND_LOAD_KWS)
 
 
 def _build_strength_step(
@@ -282,7 +297,12 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
 
     children: list[dict[str, Any]] = []
     if _is_per_side(it.exercise):
-        switch_sec = float(min(15, max(10, int(it.rest_sec) // 4))) if it.rest_sec > 0 else 15.0
+        if _is_bulgarian_split_squat(it.exercise):
+            switch_sec = 60.0
+        else:
+            switch_sec = (
+                float(min(15, max(10, int(it.rest_sec) // 4))) if it.rest_sec > 0 else 15.0
+            )
         children.append(_build_strength_step(
             order + 1, it, mapping,
             desc=f"{it.exercise}（左侧）", end_cond=end_cond, end_val=end_val,
@@ -304,8 +324,10 @@ def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
         if _is_dual_dumbbell(it.exercise):
             total_kg = round(float(it.load_kg) * 2.0, 2)
             wt_txt = f" @{it.load_kg:g}kg/只（合重{total_kg:g}kg）"
-        else:
+        elif _is_single_hand_dumbbell(it.exercise):
             wt_txt = f" @{it.load_kg:g}kg/只"
+        else:
+            wt_txt = f" @{it.load_kg:g}kg"
     else:
         wt_txt = " 自重"
     label = f"{it.exercise} {it.sets}×{it.reps}{wt_txt}"

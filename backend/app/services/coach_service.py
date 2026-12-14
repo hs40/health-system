@@ -96,7 +96,16 @@ def analyze_daily(
         )
     )
     yt = report.yesterday_training or {}
-    dur_min = float(yt.get("duration_min") or ((yt.get("duration_sec") or 0) / 60.0) or 45.0)
+    acts = yt.get("activities") or []
+    act_dur_min = (
+        sum(float(a.get("duration_sec") or 0) for a in acts if isinstance(a, dict)) / 60.0
+    )
+    dur_min = float(
+        act_dur_min
+        or yt.get("duration_min")
+        or ((yt.get("duration_sec") or 0) / 60.0)
+        or 45.0
+    )
     rec_weight = (report.recovery or {}).get("weight_kg")
     if rec_weight is None:
         rec_weight = latest_weight(session, day)
@@ -116,9 +125,10 @@ def analyze_daily(
         for n in (sse_ev or {}).get("concurrent_guardrails", [])
         if str(n).startswith("CR-")
     ]
+    is_p1_p2 = bool(report.risk and report.risk.priority.value in ("P1", "P2"))
     kb_hits = search_knowledge(
         settings.knowledge_db_path,
-        query="恢复" if report.risk.priority.value in ("P1", "P2") else "力量与耐力",
+        query="恢复" if is_p1_p2 else "力量与耐力",
         tags=("recovery", "strength" if has_str else "running", "nutrition"),
         codes=cr_codes,
         limit=3,

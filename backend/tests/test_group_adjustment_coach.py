@@ -982,3 +982,60 @@ def test_daily_plan_gate_no_report_quality_block_and_stale_report_bypass(
         gate_fresh = evaluate_daily_plan_gate(sess, day, s, require_confirmed_week=True)
         assert gate_fresh.blocked_reason is None
         assert gate_fresh.force_recovery_day is False
+
+
+def test_live_gate_forwards_night_shift_alcohol_and_spo2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """无日报走 _evaluate_live_gate 时，必须透传夜班/饮酒/SpO2 上下文至 evaluate_day_for_host。"""
+    import app.services.daily_plan_gate as gate_mod
+
+    s = make_settings(tmp_path)
+    day = dt.date(2026, 12, 14)
+    mon = day - dt.timedelta(days=day.weekday())
+    with mem_session() as sess:
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=day, resting_heart_rate=52, hrv_last_night_avg=62.0,
+                sleep_duration_sec=int(7.5 * 3600), sleep_score=84, body_battery_morning=80,
+            ),
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i), weekday=i,
+                    is_night_shift=((mon + dt.timedelta(days=i)) == day - dt.timedelta(days=1)),
+                    session=None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(WeeklyPlanRow(
+            week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1,
+        ))
+        sess.commit()
+
+        monkeypatch.setattr(
+            gate_mod,
+            "load_daily_lifestyle",
+            lambda *_a, **_kw: {
+                "night_shift_today": False,
+                "night_shift_prev": True,
+                "alcohol_prev": True,
+                "spo2_lowest": 79,
+            },
+        )
+        captured: dict = {}
+        orig_eval = gate_mod.evaluate_day_for_host
+
+        def spy_eval(*args, **kwargs):
+            captured.update(kwargs)
+            return orig_eval(*args, **kwargs)
+
+        monkeypatch.setattr(gate_mod, "evaluate_day_for_host", spy_eval)
+        gate_mod.evaluate_daily_plan_gate(sess, day, s)
+        assert captured["is_night_shift_yesterday"] is True
+        assert captured["alcohol_prev"] is True
+        assert captured["spo2_lowest"] == 79

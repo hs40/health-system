@@ -745,6 +745,31 @@ def test_monthly_report_and_plan12w(db_session, monkeypatch) -> None:
     )
     assert analyze_monthly(db_session, MONTH, SETTINGS).long_term_adjustment == "转入基础期"
 
+    # Web UI 运行时 LLM 配置必须透传给 analyze_monthly 的 LlmAdapter
+    from app.adapters.llm import LlmAdapter
+    from app.storage.config_store import save_llm_config
+
+    save_llm_config(
+        db_session,
+        provider="custom",
+        base_url="https://custom.llm.local/v1",
+        model_daily="m-daily",
+        model_reasoning="m-reason",
+        api_key="sk-test-runtime",
+    )
+    db_session.commit()
+    seen_runtime: list[object] = []
+    orig_init = LlmAdapter.__init__
+
+    def spy_init(self, settings, *, runtime=None):
+        seen_runtime.append(runtime)
+        orig_init(self, settings, runtime=runtime)
+
+    monkeypatch.setattr(LlmAdapter, "__init__", spy_init)
+    analyze_monthly(db_session, MONTH, SETTINGS)
+    assert seen_runtime and seen_runtime[0] is not None
+    assert getattr(seen_runtime[0], "base_url", None) == "https://custom.llm.local/v1"
+
     # 12 周计划结构、跨季重评、冬季权重与最新查询
     p1 = plan_service.generate_plan12w(db_session, SETTINGS, start_date=dt.date(2026, 10, 14))
     assert p1.start_date == dt.date(2026, 10, 12) and len(p1.weeks) == 13

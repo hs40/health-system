@@ -334,3 +334,58 @@ def test_dual_dumbbell_weight_doubles_single_hand_load() -> None:
     assert weights == [8.0, 6.0, 8.0, 10.0, 8.0]
     assert "合重8kg" in rgs[0]["description"]
     assert "10kg" in rgs[3]["description"] and "合重" not in rgs[3]["description"]
+
+
+def test_running_repeat_group_unique_step_order_bulgarian_60s_and_barbell_label() -> None:
+    """跑步间歇 stepOrder 全局唯一递增、保加利亚分腿蹲换侧休 60s、杠铃文案无 /只。"""
+    from app.domain.prescription import estimate_duration_sec
+
+    run_ts = TrainingSession(
+        id="run-repeat-order",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.RUNNING,
+        name="间歇重复组编号测试",
+        duration_min=35,
+        warmup=[{"name": "热身慢跑", "duration_sec": 300}],
+        main=[
+            {
+                "repeat": 4,
+                "steps": [
+                    {"kind": "interval", "name": "400m 快跑", "distance_m": 400, "hr_zone": 4},
+                    {"kind": "recovery", "name": "慢走恢复", "duration_sec": 60, "hr_zone": 1},
+                ],
+            }
+        ],
+        cooldown=[{"name": "冷身慢跑", "duration_sec": 300}],
+    )
+    run_w = to_garmin_workout(run_ts)
+    run_steps = run_w["workoutSegments"][0]["workoutSteps"]
+    orders: list[int] = []
+    for st in run_steps:
+        orders.append(st["stepOrder"])
+        for ch in st.get("workoutSteps") or []:
+            orders.append(ch["stepOrder"])
+    assert orders == [1, 2, 3, 4, 5]
+
+    str_ts = TrainingSession(
+        id="str-bulgarian-barbell",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.STRENGTH,
+        name="保加利亚与杠铃文案",
+        duration_min=None,
+        strength=[
+            StrengthSet(exercise="保加利亚分腿蹲", sets=3, reps=8, load_kg=10.0, rest_sec=90),
+            StrengthSet(exercise="杠铃深蹲", sets=3, reps=5, load_kg=80.0, rest_sec=180),
+            StrengthSet(exercise="单臂哑铃划船", sets=3, reps=10, load_kg=8.0, rest_sec=60),
+        ],
+    )
+    str_w = to_garmin_workout(str_ts)
+    str_steps = str_w["workoutSegments"][0]["workoutSteps"]
+    bulg_rg, squat_rg, row_rg = str_steps
+    # 保加利亚分腿蹲拆为左/换侧60s/右/组休90s
+    assert len(bulg_rg["workoutSteps"]) == 4
+    assert bulg_rg["workoutSteps"][1]["endConditionValue"] == 60.0
+    assert str_w["estimatedDurationInSecs"] == estimate_duration_sec(str_ts)
+    # 杠铃深蹲 -> @80kg；单臂哑铃划船 -> @8kg/只
+    assert "@80kg" in squat_rg["description"] and "kg/只" not in squat_rg["description"]
+    assert "@8kg/只" in row_rg["description"]

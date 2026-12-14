@@ -1001,3 +1001,50 @@ def test_analyze_daily_uses_real_body_weight_for_nutrition(
     ).to_prompt_dict()
     assert sent["deterministic_nutrition"] == exp_62_5
     assert sent["deterministic_nutrition"] != exp_70_0
+
+
+def test_analyze_daily_aggregates_yesterday_activities_duration_and_handles_none_risk(
+    db_session, test_settings, monkeypatch
+) -> None:
+    """昨日活动列表含 95 min 跑步时营养引擎拿到 95.0 min，且 report.risk=None 不抛异常。"""
+    from app.db.models import DailyReportRow
+    from app.schemas.domain import StandardDaily
+    from app.storage.standard_store import upsert_standard
+    from sse.nutrition import NutritionInput, build_nutrition_plan
+    from sse.schemas import SportModality
+
+    upsert_standard(
+        db_session,
+        StandardDaily(
+            date=D_PRIV, resting_heart_rate=52, hrv_last_night_avg=60.0,
+            sleep_duration_sec=26000, sleep_score=80, body_battery_morning=78, weight_kg=70.0,
+        ),
+    )
+    db_session.commit()
+    report = generate_daily(db_session, D_PRIV, test_settings)
+    report.yesterday_training = {
+        "date": (D_PRIV - dt.timedelta(days=1)).isoformat(),
+        "activities": [{"sport": "running", "name": "长跑", "duration_sec": 5700}],
+    }
+    row = db_session.exec(select(DailyReportRow).where(DailyReportRow.date == D_PRIV)).first()
+    assert row is not None
+    row.payload = report.model_dump(mode="json")
+    db_session.add(row)
+    db_session.commit()
+
+    captured: dict = {}
+
+    def fake_chat_json(self, messages, **_kw):
+        captured["messages"] = messages
+        return {"summary": "s", "over_under": "o", "suggestions": [], "cautions": []}
+
+    monkeypatch.setattr("app.services.coach_service.resolve_daily_risk", lambda *_a, **_kw: None)
+    monkeypatch.setattr(LlmAdapter, "chat_json", fake_chat_json)
+    analyze_daily(db_session, D_PRIV, test_settings)
+
+    content = captured["messages"][1]["content"]
+    sent = json.loads(content[content.index("{") : content.rindex("}") + 1])
+    exp_95 = build_nutrition_plan(
+        NutritionInput(body_mass_kg=70.0, modality=SportModality.RUNNING, duration_min=95.0)
+    ).to_prompt_dict()
+    assert sent["deterministic_nutrition"] == exp_95

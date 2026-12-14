@@ -30,6 +30,7 @@ from app.services.reports.goal_progress import load_goal_progress
 from app.services.reports.lifestyle_context import load_weekly_lifestyle
 from app.services.reports.report_store import _persist_monthly, _persist_weekly
 from app.storage.audit_store import record as audit
+from app.storage.config_store import effective_llm_config
 from app.storage.derived_store import load_range
 from app.storage.standard_store import load_standard_range
 
@@ -304,7 +305,7 @@ def analyze_monthly(
         "请输出 JSON，字段：deviation(string，目标偏离判断)、"
         "corrections(string[]，纠正建议)、adjustment(string，整体长期调整结论)。"
     )
-    data = LlmAdapter(settings).chat_json(
+    data = LlmAdapter(settings, runtime=effective_llm_config(session, settings)).chat_json(
         [{"role": "system", "content": MONTHLY_SYSTEM}, {"role": "user", "content": ask}],
         model=model, required_keys=("deviation", "corrections", "adjustment"),
     )

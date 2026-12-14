@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 from app.config import Settings, get_settings
-from app.db.models import AthleteProfileRow, BaselineRow, StandardDailyRow, TrainingLoadRow
+from app.db.models import AthleteProfileRow, StandardDailyRow, TrainingLoadRow
 from app.db.session import engine
 from app.domain import load as load_domain
 from app.domain.load.sports import running as run_mod
@@ -23,6 +23,7 @@ from app.domain.training_profile import effective_lthr_bpm
 from app.storage import raw_store
 from app.storage.activity_source import load_fit_messages, load_laps
 from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
+from app.storage.derived_store import all_latest_baselines
 from sse.load.calibration import DailyCalibrationSample, VlCalibrationResult, calibrate_vl_to_hrss
 
 
@@ -81,13 +82,8 @@ def run_calibration(session: Session, settings: Settings) -> VlCalibrationResult
     by_day_std = {r.date: r for r in dailies}
     by_day_load = {r.date: r for r in loads}
 
-    # 基线参考（优先 ln_rmssd / rhr）
-    baselines = {
-        r.metric: r
-        for r in session.exec(
-            select(BaselineRow).order_by(BaselineRow.version.desc())  # type: ignore[attr-defined]
-        ).all()
-    }
+    # 基线参考（优先 ln_rmssd / rhr，严格取最新 version）
+    baselines = all_latest_baselines(session)
     ln_base = baselines.get("ln_rmssd")
     rhr_base = baselines.get("resting_heart_rate")
 
