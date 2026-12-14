@@ -163,3 +163,66 @@ def test_prescription_strength_ignores_text_main_when_strength_present() -> None
     assert ex["exerciseName"] == "GOBLET_SQUAT"
     assert ex["weightValue"] == 10.0
     assert all(st.get("description") != "文本占位" for st in steps)
+
+
+def test_garmin_bridge_specificity_and_bilateral_isometric_steps() -> None:
+    """回归：哑铃推举不被杠铃覆盖、窄距俯卧撑不被通用覆盖、死虫走 HIP_STABILITY、每侧拆左右步。"""
+    db_press = map_exercise("站姿双哑铃肩上推举")
+    assert db_press.garmin_category == "SHOULDER_PRESS"
+    assert db_press.garmin_exercise_name == "DUMBBELL_SHOULDER_PRESS"
+    assert db_press.has_watch_animation is True
+
+    narrow_pu = map_exercise("窄距上斜俯卧撑 / 仰卧哑铃臂屈伸（补三头）")
+    assert narrow_pu.garmin_category == "PUSH_UP"
+    assert narrow_pu.garmin_exercise_name == "CLOSE_HANDS_PUSH_UP"
+
+    dead_bug = map_exercise("死虫式核心抗伸展（每侧）")
+    assert dead_bug.garmin_category == "HIP_STABILITY"
+    assert dead_bug.garmin_exercise_name == "DEAD_BUG"
+    assert is_valid_garmin_key(dead_bug.garmin_category, dead_bug.garmin_exercise_name)
+
+    ts = TrainingSession(
+        id="str-bilateral-iso",
+        date=dt.date(2026, 12, 14),
+        sport=Sport.STRENGTH,
+        name="每侧与等长计时校验课",
+        duration_min=20,
+        strength=[
+            StrengthSet(exercise="死虫式核心抗伸展（每侧）", sets=3, reps=12, rest_sec=60),
+            StrengthSet(exercise="基础侧桥支撑（每侧 20s 等长）", sets=2, reps=20, rest_sec=60),
+        ],
+    )
+    workout = to_garmin_workout(ts)
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    assert len(steps) == 2
+
+    rg_dead = steps[0]
+    assert rg_dead["type"] == "RepeatGroupDTO"
+    assert len(rg_dead["workoutSteps"]) == 3
+    d_left, d_right, d_rest = rg_dead["workoutSteps"]
+    assert d_left["description"].endswith("（左侧）")
+    assert d_right["description"].endswith("（右侧）")
+    assert d_left["category"] == "HIP_STABILITY" and d_left["exerciseName"] == "DEAD_BUG"
+    assert d_left["endCondition"]["conditionTypeKey"] == "reps"
+    assert d_left["endConditionValue"] == 12.0
+    assert d_rest["stepType"]["stepTypeKey"] == "rest" and d_rest["endConditionValue"] == 60.0
+
+    rg_plank = steps[1]
+    assert rg_plank["type"] == "RepeatGroupDTO"
+    assert len(rg_plank["workoutSteps"]) == 3
+    p_left, p_right, p_rest = rg_plank["workoutSteps"]
+    assert p_left["description"].endswith("（左侧）")
+    assert p_right["description"].endswith("（右侧）")
+    assert p_left["category"] == "PLANK" and p_left["exerciseName"] == "SIDE_PLANK"
+    assert p_left["endCondition"]["conditionTypeKey"] == "time"
+    assert p_left["endConditionValue"] == 20.0
+    assert p_right["endCondition"]["conditionTypeKey"] == "time"
+    assert p_right["endConditionValue"] == 20.0
+    assert p_rest["stepType"]["stepTypeKey"] == "rest" and p_rest["endConditionValue"] == 60.0
+
+    seen_orders: list[int] = []
+    for st in steps:
+        seen_orders.append(st["stepOrder"])
+        for ch in st.get("workoutSteps") or []:
+            seen_orders.append(ch["stepOrder"])
+    assert seen_orders == list(range(1, len(seen_orders) + 1))

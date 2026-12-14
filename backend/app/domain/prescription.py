@@ -6,6 +6,7 @@ Garmin 协议映射：步骤类型 warmup=1, cooldown=2, interval=3, recovery=4,
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.domain import rule_registry as rr
@@ -166,30 +167,62 @@ def estimate_duration_sec(session: TrainingSession) -> int:
     return int(sum(_step_duration(s) for grp in groups for s in grp))
 
 
-def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
-    """构造 Garmin 原生力量 RepeatGroupDTO（reps 次数、category/exerciseName、kg 与组休）。"""
-    mapping = map_exercise(it.exercise)
-    ex_step: dict[str, Any] = {
-        "type": "ExecutableStepDTO",
-        "stepOrder": order + 1,
-        "stepType": _step_type_dto("interval"),
-        "endCondition": dict(_COND_REPS),
-        "endConditionValue": float(max(1, int(it.reps))),
-        "targetType": dict(_NO_TARGET),
-        "category": mapping.garmin_category,
-        "description": it.exercise,
-    }
-    if mapping.garmin_exercise_name:
-        ex_step["exerciseName"] = mapping.garmin_exercise_name
-    if it.load_kg is not None and float(it.load_kg) > 0:
-        ex_step["weightValue"] = round(float(it.load_kg), 2)
-        ex_step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
+_PER_SIDE_KWS = ("每侧", "每边", "左右各", "per side", "each side", "both sides")
+_ISO_HOLD_KWS = ("等长", "支撑", "hold")
+_ISO_SEC_RE = re.compile(r"(\d+)\s*(?:s|sec|秒)", re.IGNORECASE)
 
-    children: list[dict[str, Any]] = [ex_step]
+
+def _is_per_side(exercise: str) -> bool:
+    low = exercise.lower()
+    return any(kw in low for kw in _PER_SIDE_KWS)
+
+
+def _isometric_hold_sec(exercise: str) -> float | None:
+    low = exercise.lower()
+    if not any(kw in low for kw in _ISO_HOLD_KWS):
+        return None
+    m = _ISO_SEC_RE.search(exercise)
+    if not m:
+        return None
+    sec = int(m.group(1))
+    return float(sec) if sec > 0 else None
+
+
+def _strength_repeat_group(order: int, it: StrengthSet) -> dict[str, Any]:
+    """构造 Garmin 原生力量 RepeatGroupDTO（reps/等长计时、单双侧拆分、kg 与组休）。"""
+    mapping = map_exercise(it.exercise)
+    hold_sec = _isometric_hold_sec(it.exercise)
+    end_cond = dict(_COND_TIME if hold_sec is not None else _COND_REPS)
+    end_val = hold_sec if hold_sec is not None else float(max(1, int(it.reps)))
+    side_descs = (
+        (f"{it.exercise}（左侧）", f"{it.exercise}（右侧）")
+        if _is_per_side(it.exercise)
+        else (it.exercise,)
+    )
+
+    children: list[dict[str, Any]] = []
+    for idx, desc in enumerate(side_descs, start=1):
+        ex_step: dict[str, Any] = {
+            "type": "ExecutableStepDTO",
+            "stepOrder": order + idx,
+            "stepType": _step_type_dto("interval"),
+            "endCondition": dict(end_cond),
+            "endConditionValue": end_val,
+            "targetType": dict(_NO_TARGET),
+            "category": mapping.garmin_category,
+            "description": desc,
+        }
+        if mapping.garmin_exercise_name:
+            ex_step["exerciseName"] = mapping.garmin_exercise_name
+        if it.load_kg is not None and float(it.load_kg) > 0:
+            ex_step["weightValue"] = round(float(it.load_kg), 2)
+            ex_step["weightUnit"] = dict(_WEIGHT_UNIT_KG)
+        children.append(ex_step)
+
     if it.rest_sec > 0:
         children.append({
             "type": "ExecutableStepDTO",
-            "stepOrder": order + 2,
+            "stepOrder": order + len(children) + 1,
             "stepType": _step_type_dto("rest"),
             "endCondition": dict(_COND_TIME),
             "endConditionValue": float(it.rest_sec),

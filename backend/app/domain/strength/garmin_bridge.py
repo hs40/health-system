@@ -106,13 +106,26 @@ _CURATED_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("floor press", "地板卧推"), "BENCH_PRESS/DUMBBELL_FLOOR_PRESS"),
     (("bench press", "平板卧推", "卧推"), "BENCH_PRESS/BARBELL_BENCH_PRESS"),
     (
+        (
+            "dumbbell shoulder press", "overhead dumbbell press",
+            "双哑铃肩上推举", "哑铃肩上推举", "哑铃过顶推举", "哑铃推举",
+        ),
+        "SHOULDER_PRESS/DUMBBELL_SHOULDER_PRESS",
+    ),
+    (
         ("overhead barbell press", "strict press", "站姿杠铃推举", "站姿推举", "推举"),
         "SHOULDER_PRESS/BARBELL_SHOULDER_PRESS",
     ),
-    (("dumbbell shoulder press", "哑铃推举"), "SHOULDER_PRESS/DUMBBELL_SHOULDER_PRESS"),
     (("pike push-up", "派克俯卧撑", "倒立撑", "handstand"), "PUSH_UP/PIKE_PUSH_UP"),
     (
-        ("diamond", "narrow triceps push-up", "钻石", "窄距俯卧撑", "三头俯卧撑"),
+        (
+            "close hands push-up", "close-grip push-up", "narrow push-up",
+            "窄距上斜俯卧撑", "窄距俯卧撑",
+        ),
+        "PUSH_UP/CLOSE_HANDS_PUSH_UP",
+    ),
+    (
+        ("diamond", "narrow triceps push-up", "钻石", "三头俯卧撑"),
         "PUSH_UP/DIAMOND_PUSH_UP",
     ),
     (("clap", "explosive", "拍掌俯卧撑", "爆发俯卧撑", "俯卧弹"), "PUSH_UP/EXPLOSIVE_PUSH_UP"),
@@ -131,7 +144,7 @@ _CURATED_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("side plank", "侧平板", "侧桥"), "PLANK/SIDE_PLANK"),
     (("mountain climber", "登山跑"), "PLANK/MOUNTAIN_CLIMBER"),
     (("rollout", "ab wheel", "健腹轮", "滑动展体"), "CORE/KNEELING_AB_WHEEL"),
-    (("dead bug", "死虫"), "CORE/DEAD_BUG"),
+    (("dead bug", "死虫"), "HIP_STABILITY/DEAD_BUG"),
     (("plank", "前平板", "平板支撑"), "PLANK/PLANK"),
     (("russian twist", "俄式转体"), "CORE/RUSSIAN_TWIST"),
     (("bicycle", "空中自行车", "仰卧单车"), "CRUNCH/BICYCLE_CRUNCH"),
@@ -301,12 +314,13 @@ def map_exercise(
             match_level="exact",
         )
 
-    # 2. 先查策展别名表（仅保留在官方白名单中出现的键）
+    # 2. 先查策展别名表（仅保留在官方白名单中出现的键；窄距等明确变式不被泛化默认动作覆盖）
     candidates: list[tuple[int, float, dict[str, Any]]] = []
     for kws, key in _CURATED_ALIASES:
         if any(kw in combined_low for kw in kws) and key in entries:
             e = entries[key]
-            candidates.append((1 if e["has_detail"] else 0, 1.0, e))
+            prio = 2 if key == "PUSH_UP/CLOSE_HANDS_PUSH_UP" else (1 if e["has_detail"] else 0)
+            candidates.append((prio, 1.0, e))
 
     # 3. 检查 garminconnect.exercises.resolve/find 与全量 token 匹配（优先 has_detail=True）
     if name_en:
