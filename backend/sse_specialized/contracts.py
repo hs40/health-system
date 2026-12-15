@@ -53,6 +53,17 @@ class SpecializedContext:
     arbitration_notes: tuple[str, ...] = ()
     metadata: dict[str, Any] = field(default_factory=dict)
 
+    def is_p1_rest(self) -> bool:
+        """统一判定当前核心仲裁是否处于 P1/REST 熔断态。"""
+        host_prio = str(self.metadata.get("host_priority") or "").strip().upper()
+        sse_prio = str(self.metadata.get("sse_priority") or "").strip().upper()
+        return (
+            self.volume_multiplier <= 0.0
+            or (self.intensity_cap or "").strip().upper() == "REST"
+            or host_prio in ("P1", "REST")
+            or sse_prio in ("P1", "REST")
+        )
+
 
 class SpecializedPluginProtocol(Protocol):
     """专项模块（running / strength / hiit / mobility）统一只读协议。"""

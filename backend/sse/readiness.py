@@ -210,7 +210,7 @@ def assess_readiness(
         (
             telemetry.rhr_bpm is not None
             and c.rhr_baseline_mean is not None
-            and telemetry.rhr_bpm - c.rhr_baseline_mean > 5.0
+            and telemetry.rhr_bpm - c.rhr_baseline_mean >= 5.0
             and (c.consecutive_rhr_elevated_days >= 3 or c.hooper_low_fatigue_days >= 3)
         )
         or (
@@ -220,7 +220,7 @@ def assess_readiness(
         )
     ):
         ot_class = OtClassification.ENDURANCE_OT
-        notes.append("连续 >=3 天晨脉 >+5 bpm 或次最大心率 >+7 bpm：触发耐力过度训练拦截")
+        notes.append("连续 >=3 天晨脉 >=+5 bpm 或次最大心率 >+7 bpm：触发耐力过度训练拦截")
     elif c.hooper_low_fatigue_days > 7 or c.performance_drop_pct >= 10.0:
         ot_class = OtClassification.NFOR
         notes.append("持续高疲劳 >7 天或性能下降 >=10%：判定 NFOR 风险")

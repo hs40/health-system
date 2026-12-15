@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     # —— Garmin 官方动作库（每周自动增量更新，写入持久化目录）——
     exercise_catalog_dir: Path = Path("./data/exercise_catalog")
     exercise_catalog_sync_cron: str = "0 4 * * 0"  # 每周日 04:00
+    # —— 存储防膨胀周维护（WAL 截断 + 超期审计/覆盖文件清理）——
+    storage_maintenance_cron: str = "30 3 * * 0"  # 每周日 03:30
 
     # —— 钉钉群机器人（日报推送，2026-10-26）——
     # webhook 为空 = 功能禁用（前端按钮显示但禁用；定时任务跳过推送）。
@@ -144,6 +146,17 @@ class Settings(BaseSettings):
     def llm_ready(self) -> bool:
         """LLM 是否已配置可用（Key 非空）。"""
         return self._secret_present(self.llm_api_key)
+
+    @property
+    def qweather_ready(self) -> bool:
+        """和风天气是否已配置可用（host + JWT 凭据 + Ed25519 私钥文件存在）。"""
+        return bool(
+            self.qweather_api_host
+            and self.qweather_jwt_kid
+            and self.qweather_jwt_iss
+            and self.qweather_jwt_sub
+            and self.qweather_private_key_path.is_file()
+        )
 
     @property
     def sqlite_url(self) -> str:

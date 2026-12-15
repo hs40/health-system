@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import signal
+import sqlite3
 import time
 from collections.abc import Callable
 from typing import Any
@@ -20,6 +21,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from sqlmodel import select
 
+from app.adapters.garmin import prune_superseded
 from app.config import get_settings
 from app.db.models import DailyReportRow
 from app.db.session import init_db, session_scope
@@ -33,6 +35,7 @@ from app.schemas.enums import AuditCategory
 from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
 from app.services.dingtalk_service import push_daily_report
+from app.services.environment_service import fetch_environment
 from app.services.exercise_catalog_sync import sync_exercise_catalog
 from app.services.fit_backfill import run_backfill
 from app.services.knowledge_service import search_knowledge
@@ -41,6 +44,7 @@ from app.services.plan_service import generate_plan12w, latest_weekly_plan, uplo
 from app.services.recovery_service import report_fault
 from app.services.report_service import analyze_monthly, generate_monthly, generate_weekly
 from app.services.sse_bridge import evaluate_day_for_host
+from app.storage.audit_store import prune_audit_jsonl
 from app.storage.audit_store import record as audit
 from app.storage.standard_store import get_standard
 
@@ -185,6 +189,14 @@ def _run_downstream(session, target, settings, out: dict, sync) -> None:
     if ok:
         out["steps"]["analysis"] = "ok"
         out["analysis_summary"] = analysis.get("summary")
+
+    if getattr(settings, "qweather_ready", False):
+        try:
+            env = fetch_environment(session, target, settings)
+            out["steps"]["environment"] = "ok" if env.available else "unavailable"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("拉取当日实时天气失败（不阻断后续链路）: %s", exc)
+            out["steps"]["environment"] = f"failed: {exc}"
 
     ok, ts = _run_step(
         session, out, "plan", lambda: build_today_plan(session, target, settings), day=target
@@ -356,6 +368,34 @@ def run_exercise_catalog_sync_job() -> dict:
     )
 
 
+def run_storage_maintenance_job() -> dict:
+    """每周低峰存储维护：SQLite WAL 截断 + 超期审计 JSONL（>90d）与覆盖原始文件（>30d）清理。"""
+
+    def _work(_target: dt.date) -> dict:
+        settings = get_settings()
+        wal_res: tuple[int, int, int] | None = None
+        if settings.db_path.exists():
+            conn = sqlite3.connect(settings.db_path, timeout=30.0)
+            try:
+                row = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                if row is not None:
+                    wal_res = (int(row[0]), int(row[1]), int(row[2]))
+            finally:
+                conn.close()
+        audit_removed = prune_audit_jsonl(settings.audit_dir, keep_days=90)
+        superseded_removed = prune_superseded(settings.raw_data_dir / "garmin", keep_days=30)
+        out = {
+            "ok": True,
+            "wal_checkpoint": wal_res,
+            "audit_removed": audit_removed,
+            "superseded_removed": superseded_removed,
+        }
+        logger.info("存储周维护完成: %s", out)
+        return out
+
+    return _run_isolated_job("storage_maintenance", "存储周维护", _work)
+
+
 def run_monthly_job() -> dict:
     """月任务：上月月报 + 长期目标偏离分析。"""
     settings = get_settings()
@@ -416,6 +456,11 @@ def build_scheduler() -> BackgroundScheduler:
             "exercise_catalog_sync",
             run_exercise_catalog_sync_job,
             settings.exercise_catalog_sync_cron,
+        ),
+        (
+            "storage_maintenance",
+            run_storage_maintenance_job,
+            settings.storage_maintenance_cron,
         ),
     )
     for job_id, fn, cron in jobs:

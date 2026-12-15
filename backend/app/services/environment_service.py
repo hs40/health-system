@@ -56,8 +56,10 @@ def fetch_environment(
         )
         upsert_environment(session, env)
         return env
-    result = adapter.current(loc.lat, loc.lon) if day == dt.date.today() else None
-    if result is None or not result.available:
+    if day == dt.date.today():
+        # 当日严禁调用或回退到 adapter.daily() 未来预报，仅按计划生成当刻实时实况判断
+        result = adapter.current(loc.lat, loc.lon)
+    else:
         result = _pick_daily(adapter.daily(loc.lat, loc.lon, days=10), day)
     env = (
         _normalize(day, loc, result.data, result.available)

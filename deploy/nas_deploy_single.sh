@@ -142,6 +142,23 @@ for i in $(seq 1 60); do
 done
 if [ "$OK" = "1" ]; then
   echo "健康检查通过 ✅"
+  log "5.1 清理过期旧镜像（保留当前版本与最近 1 个回滚版本）"
+  # 列出按创建时间倒序排列的 ghcr.io/hs40/health-system 镜像，跳过当前 $TAG 与最近 1 个旧版
+  KEPT_PREV=0
+  while IFS= read -r ref; do
+    [ -z "$ref" ] && continue
+    if [ "$ref" = "$IMAGE" ]; then
+      continue
+    fi
+    if [ "$KEPT_PREV" -lt 1 ]; then
+      KEPT_PREV=$((KEPT_PREV + 1))
+      echo "  保留回滚镜像: $ref"
+      continue
+    fi
+    echo "  移除旧镜像: $ref"
+    "$DOCKER" rmi "$ref" >/dev/null 2>&1 || true
+  done < <("$DOCKER" images "ghcr.io/hs40/health-system" --format "{{.Repository}}:{{.Tag}}" | grep -v ':<none>$' || true)
+  "$DOCKER" image prune -f --filter "until=168h" >/dev/null 2>&1 || true
 else
   echo "健康检查未通过 ⚠️  请查看：$COMPOSE -f docker-compose.single.yml logs --tail=120"
 fi

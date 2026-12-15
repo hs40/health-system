@@ -64,9 +64,7 @@ def generate_running_macro_plan(
         total_weeks=req.total_weeks,
     )
     vol_mult = ctx.volume_multiplier if ctx else 1.0
-    is_p1_rest = ctx is not None and (
-        vol_mult <= 0.0 or (ctx.intensity_cap or "").strip().upper() == "REST"
-    )
+    is_p1_rest = ctx is not None and ctx.is_p1_rest()
     if is_p1_rest:
         rest_sessions = [
             RunSessionSpec(

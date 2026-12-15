@@ -320,14 +320,14 @@ def test_evaluate_day_for_host_single_day_rhr_plus5_not_p1_vs_3days_p1(tmp_path:
         assert res_1d.readiness.ot_classification is OtClassification.NONE
         assert res_1d.host_priority is not PriorityLevel.REST
 
-        # 改为连续 3 日 RHR=56 (+6 bpm > +5 bpm) -> 触发 ENDURANCE_OT & P1
+        # 改为连续 3 日 RHR=55 (恰好 +5.0 bpm >= +5.0 bpm) -> 触发 ENDURANCE_OT & P1 且放行拉伸
         for offset in (2, 1, 0):
             d_i = day - dt.timedelta(days=offset)
             upsert_standard(
                 sess,
                 StandardDaily(
                     date=d_i,
-                    resting_heart_rate=56,
+                    resting_heart_rate=55,
                     hrv_last_night_avg=62.0,
                     sleep_duration_sec=8 * 3600,
                     sleep_score=85,
@@ -340,3 +340,4 @@ def test_evaluate_day_for_host_single_day_rhr_plus5_not_p1_vs_3days_p1(tmp_path:
         assert res_3d.readiness.ot_classification is OtClassification.ENDURANCE_OT
         assert res_3d.arbitration.highest_priority == "P1"
         assert res_3d.host_priority is PriorityLevel.REST
+        assert res_3d.arbitration.allow_stretching is True

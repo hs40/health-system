@@ -690,3 +690,29 @@ def test_v502_phase1_core_readiness_and_arbitration_fixes(monkeypatch: pytest.Mo
     assert plank_rx.main_blocks[0].exercise_id == "bw_plank"
     assert "hold" in plank_rx.main_blocks[0].reps_or_duration
     assert "reps" not in plank_rx.main_blocks[0].reps_or_duration
+
+    # 10. 连续 3 日静息心率 >= +5.0 bpm 精确边界（55.0 -> ENDURANCE_OT，54.9 -> NONE）且 P1 放行拉伸
+    rhr_ctx = ReadinessContext(
+        rhr_baseline_mean=50.0,
+        rhr_baseline_std=2.0,
+        consecutive_rhr_elevated_days=3,
+    )
+    rd_55 = assess_readiness(
+        DailyTelemetry(telemetry_date=D0, rhr_bpm=55.0, sleep_score=85.0),
+        rhr_ctx,
+    )
+    assert rd_55.ot_classification is OtClassification.ENDURANCE_OT
+    arb_p1 = arbitrate(
+        AthleteProfile(),
+        DailyTelemetry(telemetry_date=D0, rhr_bpm=55.0, sleep_score=85.0),
+        rd_55,
+        enable_p0=False,
+    )
+    assert arb_p1.highest_priority == "P1"
+    assert arb_p1.allow_stretching is True
+
+    rd_549 = assess_readiness(
+        DailyTelemetry(telemetry_date=D0, rhr_bpm=54.9, sleep_score=85.0),
+        rhr_ctx,
+    )
+    assert rd_549.ot_classification is OtClassification.NONE

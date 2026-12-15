@@ -259,11 +259,19 @@ def test_v1_specialized_host_context_fail_safe_on_error(
 
 def test_ops_health_reports_sse_and_knowledge_deps(
     specialized_client: tuple[TestClient, Session],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import app as app_pkg
+
+    monkeypatch.setenv("APP_VERSION", "v5.0.4")
+    assert app_pkg.resolve_version() == "5.0.4"
+
     client, _ = specialized_client
     r = client.get("/api/ops/health")
     assert r.status_code == 200
-    names = {d["name"]: d for d in r.json()["deps"]}
+    body = r.json()
+    assert body["version"] == app_pkg.__version__
+    names = {d["name"]: d for d in body["deps"]}
     assert "sse" in names and names["sse"]["ok"] is True
     assert "vl_calibration" in names
     assert "knowledge_fts" in names
@@ -417,7 +425,10 @@ def test_v502_specialized_core_gates_409_and_catalog_aliases(
         assert r_ns.status_code == 409
         assert r_ns.json()["guardrail_code"] == "CORE-ARBITRATION-GATE"
 
-    # 4. 注入今日红灯（sleep=3.5h, bb=20 -> P1/REST）-> 6 个处方端点全部返回 409
+    # 4. 注入今日红灯（sleep=3.5h, bb=20 -> P1/REST）
+    #    - 4 个力量端点 + 1 个 HIIT 端点必须返回 409 (CORE-ARBITRATION-GATE)
+    #    - 跑步专项端点返回 200 且全周清零 0.0 km + 7 天全为 OFF
+    #    - 拉伸放松（MOBILITY）allow_stretching=True 放行 200；GR-02 禁拉，GR-03 409
     sess.add(
         StandardDailyRow(
             date=today,
@@ -460,12 +471,53 @@ def test_v502_specialized_core_gates_409_and_catalog_aliases(
             "/api/v1/specialized/hiit/profile-and-prescribe",
             {"profile": {"mas_mps": 4.2}, "work_sec": 30, "intensity_pct_mas": 110.0},
         ),
-        (
-            "/api/v1/specialized/mobility/diagnose-and-prescribe",
-            {"injury_id": "plantar_fasciitis", "hours_since_injury": 120.0},
-        ),
     ]
     for url, payload in gate_cases:
         resp = client.post(url, json=payload)
         assert resp.status_code == 409, f"{url} expected 409, got {resp.status_code}"
         assert resp.json()["guardrail_code"] == "CORE-ARBITRATION-GATE"
+
+    r_run_p1 = client.post(
+        "/api/v1/specialized/running/plan-generate",
+        json={
+            "goal_distance": "marathon",
+            "available_days_per_week": 5,
+            "weekly_distance_km": 65.0,
+            "total_weeks": 18,
+            "vdot": 50.0,
+        },
+    )
+    assert r_run_p1.status_code == 200
+    run_body = r_run_p1.json()
+    assert run_body["sample_weeks"][0]["weekly_distance_km"] == 0.0
+    assert len(run_body["sample_weeks"][0]["sessions"]) == 7
+    assert all(
+        s["run_type"] == "OFF" and s["distance_km"] == 0.0
+        for s in run_body["sample_weeks"][0]["sessions"]
+    )
+
+    r_mob_ok = client.post(
+        "/api/v1/specialized/mobility/diagnose-and-prescribe",
+        json={"injury_id": "plantar_fasciitis", "hours_since_injury": 120.0},
+    )
+    assert r_mob_ok.status_code == 200
+    assert r_mob_ok.json()["allow_stretching"] is True
+
+    r_mob_gr02 = client.post(
+        "/api/v1/specialized/mobility/diagnose-and-prescribe",
+        json={"injury_id": "plantar_fasciitis", "hours_since_injury": 48.0},
+    )
+    assert r_mob_gr02.status_code == 200
+    assert r_mob_gr02.json()["allow_stretching"] is False
+    assert r_mob_gr02.json()["guardrail_triggered"] == "GR-02"
+
+    r_mob_gr03 = client.post(
+        "/api/v1/specialized/mobility/diagnose-and-prescribe",
+        json={
+            "injury_id": "plantar_fasciitis",
+            "hours_since_injury": 120.0,
+            "nerve_or_pinch_red_flag": True,
+        },
+    )
+    assert r_mob_gr03.status_code == 409
+    assert r_mob_gr03.json()["guardrail_code"] == "GR-03"

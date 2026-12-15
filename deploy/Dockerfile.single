@@ -33,13 +33,15 @@
 # ---------- Stage 1：运行时 ----------
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1 \
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION} \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     TZ=Asia/Shanghai
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        tzdata curl nginx supervisor ca-certificates \
+        tzdata nginx supervisor ca-certificates \
     && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/* \
@@ -47,17 +49,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app/backend
 
-# 依赖层（利用层缓存）
-COPY backend/pyproject.toml ./
-RUN pip install --upgrade pip setuptools wheel
-
 # 应用代码、独立运动科学内核、运维脚本与迁移配置
+COPY backend/pyproject.toml ./
 COPY backend/app ./app
 COPY backend/sse ./sse
 COPY backend/sse_specialized ./sse_specialized
 COPY backend/scripts ./scripts
 COPY backend/alembic.ini ./
-RUN pip install -e .
+RUN pip install --no-cache-dir --no-compile -e .
 
 # secrets/ 不打入镜像——运行时通过 compose 卷挂载（./secrets:/app/secrets:ro）。
 
@@ -90,6 +89,6 @@ RUN nginx -t -c /etc/nginx/nginx.conf > /tmp/nginx-t.log 2>&1 || true; \
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-    CMD curl -fsS http://127.0.0.1/api/ops/health || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1/api/ops/health', timeout=3)" || exit 1
 
 CMD ["/app/entrypoint.sh"]

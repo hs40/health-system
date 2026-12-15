@@ -97,6 +97,33 @@ def is_outdoor_gps_activity(activity: dict[str, Any]) -> bool:
 
 # 最近 N 天允许被云端覆盖（旧版留痕 _superseded/），更早历史冻结
 RAW_REFRESH_WINDOW_DAYS = 5
+SUPERSEDED_RETENTION_DAYS = 30
+
+
+def prune_superseded(
+    raw_root: Path, *, keep_days: int = SUPERSEDED_RETENTION_DAYS, today: dt.date | None = None
+) -> int:
+    """清理 ``<raw_root>/_superseded/`` 中超过 ``keep_days`` 天的旧版覆盖备份。"""
+    root = raw_root / "_superseded"
+    if not root.exists() or keep_days <= 0:
+        return 0
+    cutoff = (today or dt.date.today()) - dt.timedelta(days=keep_days)
+    removed = 0
+    for p in root.rglob("*"):
+        if not p.is_file():
+            continue
+        file_day: dt.date | None = None
+        try:
+            file_day = dt.date.fromisoformat(p.name[:10])
+        except ValueError:
+            try:
+                file_day = dt.date.fromtimestamp(p.stat().st_mtime)
+            except OSError:
+                continue
+        if file_day < cutoff:
+            p.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 @dataclass(slots=True)
@@ -281,6 +308,7 @@ class GarminAdapter:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, dst)
         self._write_payload(dataset, day, payload)
+        prune_superseded(self.raw_root, keep_days=30, today=today)
         return "superseded", old
 
     # ---- 同步 ----
@@ -457,6 +485,7 @@ class GarminAdapter:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, dst)
         path.write_bytes(payload)
+        prune_superseded(self.raw_root, keep_days=30)
         return "superseded"
 
     # ---- 标准化 ----

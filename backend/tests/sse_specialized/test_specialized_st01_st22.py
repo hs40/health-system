@@ -108,6 +108,10 @@ class TestS1RunningST01ToST06:
             55.0, days_off=42, has_lower_xt=False, weight_pre_kg=70.0, weight_cur_kg=74.0
         )
         assert 44.0 <= cb_vdot <= 51.0
+        # Spec §6.2 精确停训复出断言：VDOT 50, 75d, 下肢交叉, 70->73.5kg -> 42.86
+        assert comeback_vdot(
+            50.0, days_off=75, has_lower_xt=True, weight_pre_kg=70.0, weight_cur_kg=73.5
+        ) == pytest.approx(42.86, abs=0.05)
         # 跑步机坡度表 + ACSM 域外反解：+3% 坡度平路等效配速比 0% 更快（sec/km 更小）
         flat_eq = lookup_treadmill_equivalent_pace(12.0, 0.0)
         incline_eq = lookup_treadmill_equivalent_pace(12.0, 3.0)
@@ -683,3 +687,26 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
     assert acute_no_hrs.allow_stretching is False
     assert acute_no_hrs.guardrail_triggered == "GR-02"
     assert acute_no_hrs.allowed_stretch_types == []
+
+    # 11. S1 Running metadata={"host_priority": "REST"} 兜底清零（即使 volume_multiplier=0.75）
+    rest_ctx = SpecializedContext(
+        as_of_date=dt.date(2026, 12, 15),
+        volume_multiplier=0.75,
+        intensity_cap="<= Z2",
+        metadata={"host_priority": "REST"},
+    )
+    rest_plan = generate_running_macro_plan(
+        RunningPlanRequest(
+            goal_distance="marathon",
+            available_days_per_week=5,
+            weekly_distance_km=60.0,
+            total_weeks=18,
+            vdot=50.0,
+        ),
+        ctx=rest_ctx,
+    )
+    assert rest_plan.sample_weeks[0].weekly_distance_km == 0.0
+    assert len(rest_plan.sample_weeks[0].sessions) == 7
+    assert all(
+        s.run_type == "OFF" and s.distance_km == 0.0 for s in rest_plan.sample_weeks[0].sessions
+    )

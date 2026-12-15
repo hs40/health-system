@@ -1039,3 +1039,125 @@ def test_live_gate_forwards_night_shift_alcohol_and_spo2(
         assert captured["is_night_shift_yesterday"] is True
         assert captured["alcohol_prev"] is True
         assert captured["spo2_lowest"] == 79
+
+
+def test_realtime_weather_cold_snow_indoor_and_high_temp_advisory_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """当日仅调 adapter.current()（禁回退 daily）；低温/降雪切 indoorCardio，高温仅提示。"""
+    from app.adapters.weather import LocationInfo, WeatherAdapter, WeatherResult
+    from app.domain.environment_rules import ConstraintKind, evaluate_environment
+    from app.services import daily_coach_service as dc_svc
+    from app.services.environment_service import fetch_environment
+    from app.storage.environment_store import upsert_environment
+    from app.storage.standard_store import upsert_standard
+
+    pem = tmp_path / "qweather.pem"
+    pem.write_text("dummy-key", encoding="utf-8")
+    s = make_settings(tmp_path, qweather_private_key_path=pem)
+    today = dt.date.today()
+    mon = today - dt.timedelta(days=today.weekday())
+
+    calls = {"current": 0, "daily": 0}
+    current_payload: dict = {"data": {"now": {"temp": "2.0", "text": "多云"}}, "available": True}
+
+    def fake_resolve(self, _loc=None):
+        return LocationInfo(location_id="loc1", name="测试区", lat="30.5", lon="117.0")
+
+    def fake_current(self, _lat, _lon):
+        calls["current"] += 1
+        return WeatherResult(
+            available=bool(current_payload["available"]),
+            data=dict(current_payload["data"]),
+        )
+
+    def fake_daily(self, _lat, _lon, days=10):
+        calls["daily"] += 1
+        raise AssertionError("当日严禁调用 adapter.daily() 未来预报")
+
+    monkeypatch.setattr(WeatherAdapter, "resolve_training_location", fake_resolve)
+    monkeypatch.setattr(WeatherAdapter, "current", fake_current)
+    monkeypatch.setattr(WeatherAdapter, "daily", fake_daily)
+
+    with mem_session() as sess:
+        # 1. 即使 current() 不可用，当日也严禁回退调用 daily()
+        current_payload["available"] = False
+        env_unavail = fetch_environment(sess, today, s)
+        assert env_unavail.available is False
+        assert calls["current"] == 1
+        assert calls["daily"] == 0
+
+        # 准备今日健康基线（常态维持区间）+ 原定室外跑步课表
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=today,
+                resting_heart_rate=52,
+                hrv_last_night_avg=62.0,
+                sleep_duration_sec=int(7.2 * 3600),
+                sleep_score=74,
+                body_battery_morning=70,
+            ),
+        )
+        run_today = TrainingSession(
+            id=f"s-run-{today.isoformat()}",
+            date=today,
+            sport=Sport.RUNNING,
+            name="有氧轻松跑 45min",
+            target_hr_zone="Z2",
+            duration_min=45,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i),
+                    weekday=i,
+                    session=run_today if (mon + dt.timedelta(days=i)) == today else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(
+            WeeklyPlanRow(
+                week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1
+            )
+        )
+        sess.commit()
+
+        # 2. 07:30 实时多云 2.0℃ -> 懒加载 current() 并切换为 indoorCardio
+        current_payload["available"] = True
+        current_payload["data"] = {"now": {"temp": "2.0", "text": "多云"}}
+        prop_cold = dc_svc.generate_daily_proposal(sess, today, s, use_llm=False)
+        assert calls["daily"] == 0
+        assert prop_cold.decision == CD.WEATHER_SWAP.value
+        assert prop_cold.proposed_session is not None
+        assert prop_cold.proposed_session.sport is Sport.INDOOR_CARDIO
+
+        # 3. 实时降雪 6.0℃ -> 切换为 indoorCardio
+        env_snow = fetch_environment(sess, today, s)
+        env_snow.temp_c = 6.0
+        env_snow.weather_text = "小雪"
+        env_snow.is_snow = True
+        upsert_environment(sess, env_snow)
+        prop_snow = dc_svc.generate_daily_proposal(sess, today, s, use_llm=False)
+        assert prop_snow.decision == CD.WEATHER_SWAP.value
+        assert prop_snow.proposed_session is not None
+        assert prop_snow.proposed_session.sport is Sport.INDOOR_CARDIO
+
+        # 4. 实时高温 35.0℃ -> 仅 TEMP_HIGH_ADVISORY 生活提示，维持原跑步课表
+        env_hot = env_snow.model_copy(
+            update={"temp_c": 35.0, "weather_text": "晴", "is_snow": False, "is_rain": False}
+        )
+        upsert_environment(sess, env_hot)
+        env_dec = evaluate_environment(
+            temp_c=35.0, is_rain=False, is_snow=False, weather_available=True
+        )
+        assert env_dec.indoor_required is False
+        assert [c.kind for c in env_dec.constraints] == [ConstraintKind.TEMP_HIGH_ADVISORY]
+
+        prop_hot = dc_svc.generate_daily_proposal(sess, today, s, use_llm=False)
+        assert prop_hot.decision == CD.MAINTAIN.value
+        assert prop_hot.proposed_session is not None
+        assert prop_hot.proposed_session.sport is Sport.RUNNING
+        assert calls["daily"] == 0

@@ -52,3 +52,22 @@ def record(
         with p.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     return event_id
+
+
+def prune_audit_jsonl(
+    audit_dir: Path, *, keep_days: int = 90, today: dt.date | None = None
+) -> int:
+    """清理超过 ``keep_days`` 天的审计 ``YYYY-MM-DD.jsonl`` 文件，返回删除数量。"""
+    if not audit_dir.exists() or keep_days <= 0:
+        return 0
+    cutoff = (today or dt.date.today()) - dt.timedelta(days=keep_days)
+    removed = 0
+    for p in audit_dir.glob("*.jsonl"):
+        try:
+            day = dt.date.fromisoformat(p.stem)
+        except ValueError:
+            continue
+        if day < cutoff:
+            p.unlink(missing_ok=True)
+            removed += 1
+    return removed

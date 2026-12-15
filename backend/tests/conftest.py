@@ -38,6 +38,7 @@ def mem_session() -> Session:
 
 def make_settings(tmp_path: Path, **kw: Any) -> Settings:
     """创建隔离在 tmp_path 下的 Settings（忽略 .env）。"""
+    kw.setdefault("qweather_private_key_path", tmp_path / "missing_qweather.pem")
     return Settings(  # type: ignore[call-arg]
         _env_file=None,
         raw_data_dir=tmp_path / "raw",

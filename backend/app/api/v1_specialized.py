@@ -133,11 +133,14 @@ def _build_host_context(
                 ]
             )
         )
+        is_rest = decision.host_priority is PriorityLevel.REST
         ctx = SpecializedContext(
             as_of_date=day,
-            volume_multiplier=float(decision.arbitration.volume_multiplier),
-            pace_power_multiplier=float(decision.arbitration.pace_power_multiplier),
-            intensity_cap=decision.arbitration.intensity_cap,
+            volume_multiplier=0.0 if is_rest else float(decision.arbitration.volume_multiplier),
+            pace_power_multiplier=(
+                0.0 if is_rest else float(decision.arbitration.pace_power_multiplier)
+            ),
+            intensity_cap="REST" if is_rest else decision.arbitration.intensity_cap,
             force_indoor_cardio=bool(decision.force_indoor),
             allow_stretching=bool(decision.arbitration.allow_stretching),
             blocked_modalities=blocked_mods,
@@ -169,13 +172,13 @@ def _build_host_context(
 
 
 def _enforce_core_gate(ctx: SpecializedContext, *, modality: str) -> None:
-    is_p1_rest = (
-        ctx.volume_multiplier <= 0.0
-        or (ctx.intensity_cap or "").strip().upper() == "REST"
-        or ctx.metadata.get("host_priority") == PriorityLevel.REST.value
-        or ctx.metadata.get("sse_priority") == "P1"
-    )
-    if is_p1_rest:
+    if modality == "MOBILITY":
+        if not ctx.allow_stretching:
+            raise CoreArbitrationGateError(
+                "核心仲裁当前禁止拉伸与关节松解（allow_stretching=False）。"
+            )
+        return
+    if ctx.is_p1_rest():
         raise CoreArbitrationGateError(
             f"核心仲裁触发 P1/REST 熔断，禁止下发 {modality} 高强专项处方。"
         )
@@ -185,8 +188,6 @@ def _enforce_core_gate(ctx: SpecializedContext, *, modality: str) -> None:
         )
     if modality == "HIIT" and "HIIT" in ctx.blocked_modalities:
         raise CoreArbitrationGateError("核心仲裁或降级保护当前禁止 HIIT 处方。")
-    if modality == "MOBILITY" and not ctx.allow_stretching:
-        raise CoreArbitrationGateError("核心仲裁当前禁止拉伸与关节松解。")
 
 
 def _has_strength_within_24h(session: Session, day: dt.date) -> bool:

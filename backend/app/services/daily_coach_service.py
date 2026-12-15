@@ -38,6 +38,7 @@ from app.services.daily_plan_gate import (
     week_day_context,
     yesterday_training_context,
 )
+from app.services.environment_service import fetch_environment
 from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import (
     confirm_and_save_session,
@@ -264,7 +265,13 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     lm = load_metrics_on(loads, day)
     prof = effective_training_profile(session, settings)
     weather_indoor, weather_reason = False, None
-    if (env := get_environment(session, day)) is not None:
+    env = get_environment(session, day)
+    if (env is None or not env.available) and getattr(settings, "qweather_ready", False):
+        try:
+            env = fetch_environment(session, day, settings)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("懒加载实时天气失败（跳过环境约束）: %s", exc)
+    if env is not None:
         env_dec = evaluate_environment(
             temp_c=env.temp_c, is_rain=env.is_rain,
             is_snow=env.is_snow, weather_available=env.available,
@@ -462,6 +469,10 @@ def _merge_sse_bridge_verdict(
         strength_forbidden=strength_forbidden,
         strength_forbidden_reason=strength_reason,
         makeup_candidate=verdict.makeup_candidate,
+        weather_swap=bool(
+            decision is CoachDecision.WEATHER_SWAP
+            or (verdict.weather_swap and decision is not CoachDecision.REST)
+        ),
     )
 
 

@@ -50,7 +50,7 @@ def _inspect_sqlite(db_path: Path) -> tuple[set[str], str | None]:
         conn.close()
 
 
-def _backup_sqlite(db_path: Path, *, keep_backups: int = 5) -> Path:
+def _backup_sqlite(db_path: Path, *, keep_backups: int = 3) -> Path:
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
     backup_path = db_path.parent / f"{db_path.name}.pre-migrate-{stamp}.bak"
     src = sqlite3.connect(db_path)
@@ -68,7 +68,7 @@ def _backup_sqlite(db_path: Path, *, keep_backups: int = 5) -> Path:
     return backup_path
 
 
-def backup_and_upgrade(db_path: Path | None = None, *, keep_backups: int = 5) -> dict:
+def backup_and_upgrade(db_path: Path | None = None, *, keep_backups: int = 3) -> dict:
     """检查并在需要时备份后迁移至 Alembic head。"""
     target = Path(db_path) if db_path is not None else Path(get_settings().db_path)
     target.parent.mkdir(parents=True, exist_ok=True)

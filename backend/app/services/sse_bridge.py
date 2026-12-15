@@ -435,7 +435,7 @@ def evaluate_day_for_host(
     if rhr_b is not None and rhr_b.mature:
         for offset in range(3):
             v = rhr_by_day.get(day - dt.timedelta(days=offset))
-            if v is not None and v - float(rhr_b.mean) > 5.0:
+            if v is not None and v - float(rhr_b.mean) >= 5.0:
                 consec_rhr_elev += 1
             else:
                 break
