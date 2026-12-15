@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.db.models import DailyReportRow, MonthlyReportRow, WeeklyReportRow
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.domain.dates import week_start as _week_start_of
 from app.errors import AppError
 from app.schemas.api import (
@@ -51,8 +52,14 @@ def generate_daily_endpoint(
     day: date | None = Query(default=None, alias="date"),
     session: Session = Depends(get_session),
 ) -> DailyReport:
-    """由已入库的标准化数据生成日报（不触发外部同步）。"""
-    return generate_daily(session, day or dt.date.today(), get_settings())
+    """由已入库的标准化数据生成日报（当日联动刷新实时天气与建议课表）。"""
+    from app.services.daily_coach_service import refresh_today_weather_and_proposal
+
+    settings = get_settings()
+    target = day or local_today(settings)
+    report = generate_daily(session, target, settings)
+    refresh_today_weather_and_proposal(session, target, settings)
+    return report
 
 
 @router.post("/daily/analyze")
@@ -201,7 +208,7 @@ def update_plan12w_night_shifts(
 @router.get("/daily/push-enabled")
 def daily_push_enabled() -> dict:
     """是否已配置钉钉 webhook。"""
-    return {"enabled": bool(get_settings().dingtalk_webhook)}
+    return {"enabled": get_settings().dingtalk_ready}
 
 
 @router.post("/daily/push")

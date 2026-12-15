@@ -78,6 +78,16 @@ export function SystemConfigSection() {
   })
 
   const d = cfg.data
+  const llmDirty = Boolean(
+    d && (
+      f.provider !== d.llm.provider
+      || f.baseUrl.trim() !== d.llm.base_url
+      || f.modelDaily.trim() !== d.llm.model_daily
+      || f.modelReasoning.trim() !== d.llm.model_reasoning
+      || f.apiKeyInput.trim() !== ''
+      || f.clearKey
+    ),
+  )
   const llmFields = d ? ([
     ['baseUrl', 'API Base URL（OpenAI 兼容）', 'https://api.deepseek.com/v1', 'text'],
     ['apiKeyInput', `API Key（${d.llm.has_api_key ? `已配置 ${d.llm.api_key_masked ?? '***'}` : '未配置'}）`, d.llm.has_api_key ? '留空保持现有密钥不变' : '输入 API Key', 'password'],
@@ -192,7 +202,15 @@ export function SystemConfigSection() {
 
           <div className="flex flex-wrap items-center gap-2">
             <button className="hs-btn hs-btn-primary" onClick={() => save.mutate()} disabled={save.isPending || testLlm.isPending}>{save.isPending ? '保存中…' : '保存运行配置'}</button>
-            <button className="hs-btn" onClick={() => testLlm.mutate()} disabled={save.isPending || testLlm.isPending}>{testLlm.isPending ? '测试中…' : '测试当前模型连通性'}</button>
+            <button
+              className="hs-btn"
+              onClick={() => testLlm.mutate()}
+              disabled={save.isPending || testLlm.isPending || llmDirty}
+              title={llmDirty ? '大模型配置有未保存修改，请先保存后再测试连通性' : '测试当前已保存的大模型连通性'}
+            >
+              {testLlm.isPending ? '测试中…' : '测试当前模型连通性'}
+            </button>
+            {llmDirty && <span className="text-xs" style={{ color: 'var(--hs-p2)' }}>大模型参数已修改，请先保存后再测试</span>}
           </div>
           {notice && <p className="text-xs hs-text-2">{notice}</p>}
           {testNotice && <p className={`text-xs ${testNotice.ok ? 'hs-text-2' : 'hs-text-p1'}`}>{testNotice.text}</p>}

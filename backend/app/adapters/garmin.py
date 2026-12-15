@@ -524,7 +524,13 @@ class GarminAdapter:
         )
 
     def standardize_activities(
-        self, day: dt.date, sd: StandardDaily | None = None, *, body_weight_kg: float | None = None
+        self,
+        day: dt.date,
+        sd: StandardDaily | None = None,
+        *,
+        body_weight_kg: float | None = None,
+        max_hr: int | None = None,
+        rest_hr: int | None = None,
     ) -> load_domain.DailyLoad:
         """当日活动 → 负荷（逐活动先标准化再按类型汇总）。"""
         raw = self.read_raw("activities", day)
@@ -539,8 +545,8 @@ class GarminAdapter:
         return compute_day(
             raw,
             day,
-            max_hr=load_domain.hr_mod.MAX_HR,
-            rest_hr=load_domain.hr_mod.REST_HR_BASELINE,
+            max_hr=max_hr if max_hr is not None else self.settings.hr_max_bpm,
+            rest_hr=rest_hr if rest_hr is not None else self.settings.hr_rest_bpm,
             body_weight_kg=body_weight_kg if body_weight_kg is not None else sd.weight_kg,
             laps_by_activity=laps_by_activity,
         )

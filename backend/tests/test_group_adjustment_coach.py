@@ -451,8 +451,9 @@ def test_coach_v2_weather_swap_indoor_cardio_and_guardrails() -> None:
         target_hr_zone="Z2", duration_min=45,
         strength=[StrengthSet(exercise="深蹲", sets=3, reps=12, load_kg=4.0, rest_sec=75)])
     v_con = _eval_c(prof, planned_session=p_str, yesterday_sport=Sport.STRENGTH.value)
-    assert v_con.decision is CD.DOWNGRADE and v_con.strength_forbidden
-    assert Sport.STRENGTH.value not in v_con.allowed_sports
+    assert v_con.decision is CD.MAINTAIN and not v_con.strength_forbidden
+    assert Sport.STRENGTH.value in v_con.allowed_sports
+    assert any("昨日已进行力量训练" in r for r in v_con.reasons)
     v_hir = _eval_c(prof, planned_session=p_str, yesterday_sport=Sport.RUNNING.value,
         yesterday_high_intensity_run=True)
     assert v_hir.strength_forbidden and not val_fn(p_str, v_hir, prof.dumbbell_weights_kg)[0]
@@ -1054,7 +1055,14 @@ def test_realtime_weather_cold_snow_indoor_and_high_temp_advisory_only(
 
     pem = tmp_path / "qweather.pem"
     pem.write_text("dummy-key", encoding="utf-8")
-    s = make_settings(tmp_path, qweather_private_key_path=pem)
+    s = make_settings(
+        tmp_path,
+        qweather_api_host="test.qweatherapi.com",
+        qweather_jwt_kid="kid",
+        qweather_jwt_iss="iss",
+        qweather_jwt_sub="sub",
+        qweather_private_key_path=pem,
+    )
     today = dt.date.today()
     mon = today - dt.timedelta(days=today.weekday())
 
@@ -1134,22 +1142,15 @@ def test_realtime_weather_cold_snow_indoor_and_high_temp_advisory_only(
         assert prop_cold.proposed_session is not None
         assert prop_cold.proposed_session.sport is Sport.INDOOR_CARDIO
 
-        # 3. 实时降雪 6.0℃ -> 切换为 indoorCardio
-        env_snow = fetch_environment(sess, today, s)
-        env_snow.temp_c = 6.0
-        env_snow.weather_text = "小雪"
-        env_snow.is_snow = True
-        upsert_environment(sess, env_snow)
+        # 3. 实时降雪 6.0℃ -> 现拉 current() 并切换为 indoorCardio
+        current_payload["data"] = {"now": {"temp": "6.0", "text": "小雪"}}
         prop_snow = dc_svc.generate_daily_proposal(sess, today, s, use_llm=False)
         assert prop_snow.decision == CD.WEATHER_SWAP.value
         assert prop_snow.proposed_session is not None
         assert prop_snow.proposed_session.sport is Sport.INDOOR_CARDIO
 
         # 4. 实时高温 35.0℃ -> 仅 TEMP_HIGH_ADVISORY 生活提示，维持原跑步课表
-        env_hot = env_snow.model_copy(
-            update={"temp_c": 35.0, "weather_text": "晴", "is_snow": False, "is_rain": False}
-        )
-        upsert_environment(sess, env_hot)
+        current_payload["data"] = {"now": {"temp": "35.0", "text": "晴"}}
         env_dec = evaluate_environment(
             temp_c=35.0, is_rain=False, is_snow=False, weather_available=True
         )
@@ -1161,3 +1162,162 @@ def test_realtime_weather_cold_snow_indoor_and_high_temp_advisory_only(
         assert prop_hot.proposed_session is not None
         assert prop_hot.proposed_session.sport is Sport.RUNNING
         assert calls["daily"] == 0
+
+        # 5. 缓存已有 available=True, temp_c=15.0 时，再次 generate_daily_proposal(today)
+        #    仍必须现拉 adapter.current()（2.0℃）并切 WEATHER_SWAP + indoorCardio
+        stale_env = fetch_environment(sess, today, s).model_copy(
+            update={"temp_c": 15.0, "weather_text": "多云", "is_snow": False, "is_rain": False}
+        )
+        upsert_environment(sess, stale_env)
+        current_payload["data"] = {"now": {"temp": "2.0", "text": "阴"}}
+        before_calls = calls["current"]
+        prop_refreshed = dc_svc.generate_daily_proposal(sess, today, s, use_llm=False)
+        assert calls["current"] == before_calls + 1
+        assert prop_refreshed.decision == CD.WEATHER_SWAP.value
+        assert prop_refreshed.proposed_session is not None
+        assert prop_refreshed.proposed_session.sport is Sport.INDOOR_CARDIO
+        assert calls["daily"] == 0
+
+
+def test_sync_and_daily_generate_refresh_unconfirmed_proposal(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """v5.0.5: sync 与 daily/generate 联动刷新当日实时天气与未确认建议课表。"""
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from app.adapters.weather import LocationInfo, WeatherAdapter, WeatherResult
+    from app.db.models import DailyPlanProposalRow, WeeklyPlanRow
+    from app.db.session import get_session
+    from app.domain.dates import local_today
+    from app.main import app
+    from app.schemas.api import WeeklyPlan, WeekPlanDay
+    from app.services import daily_coach_service as dc_svc
+    from app.services.report_service import generate_daily
+    from app.storage.standard_store import upsert_standard
+
+    pem = tmp_path / "qweather.pem"
+    pem.write_text("dummy-key", encoding="utf-8")
+    s = make_settings(
+        tmp_path,
+        qweather_api_host="test.qweatherapi.com",
+        qweather_jwt_kid="kid",
+        qweather_jwt_iss="iss",
+        qweather_jwt_sub="sub",
+        qweather_private_key_path=pem,
+    )
+    today = local_today(s)
+    mon = today - dt.timedelta(days=today.weekday())
+    temp_box = {"temp": "15.0", "text": "晴"}
+
+    monkeypatch.setattr(
+        WeatherAdapter,
+        "resolve_training_location",
+        lambda self, _loc=None: LocationInfo(
+            location_id="loc1", name="测试区", lat="30.5", lon="117.0"
+        ),
+    )
+    monkeypatch.setattr(
+        WeatherAdapter,
+        "current",
+        lambda self, _lat, _lon: WeatherResult(
+            available=True, data={"now": {"temp": temp_box["temp"], "text": temp_box["text"]}}
+        ),
+    )
+    monkeypatch.setattr(
+        WeatherAdapter,
+        "daily",
+        lambda self, _lat, _lon, days=10: (_ for _ in ()).throw(
+            AssertionError("当日严禁调用 adapter.daily()")
+        ),
+    )
+    monkeypatch.setattr("app.api.ops.get_settings", lambda: s)
+    monkeypatch.setattr("app.api.reports.get_settings", lambda: s)
+
+    from sqlmodel import Session, SQLModel, create_engine
+
+    engine = create_engine(s.sqlite_url, connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(engine)
+
+    with Session(engine) as sess:
+        upsert_standard(
+            sess,
+            StandardDaily(
+                date=today,
+                resting_heart_rate=52,
+                hrv_last_night_avg=62.0,
+                sleep_duration_sec=int(7.2 * 3600),
+                sleep_score=76,
+                body_battery_morning=74,
+            ),
+        )
+        run_today = TrainingSession(
+            id=f"s-run-{today.isoformat()}",
+            date=today,
+            sport=Sport.RUNNING,
+            name="有氧轻松跑 45min",
+            target_hr_zone="Z2",
+            duration_min=45,
+        )
+        wp = WeeklyPlan(
+            week_start=mon,
+            days=[
+                WeekPlanDay(
+                    date=mon + dt.timedelta(days=i),
+                    weekday=i,
+                    session=run_today if (mon + dt.timedelta(days=i)) == today else None,
+                )
+                for i in range(7)
+            ],
+        )
+        sess.add(
+            WeeklyPlanRow(
+                week_start=mon, payload=wp.model_dump(mode="json"), status="confirmed", version=1
+            )
+        )
+        sess.commit()
+
+        def _fake_run_daily(session, target, settings, refresh=False):
+            fake_sync = SimpleNamespace(status="ok", written=1, skipped=0, missing=0, errors=[])
+            return fake_sync, generate_daily(session, target, settings)
+
+        monkeypatch.setattr("app.api.ops.run_daily", _fake_run_daily)
+        app.dependency_overrides[get_session] = lambda: sess
+        try:
+            client = TestClient(app)
+            # 1) POST /api/reports/daily/generate 在 2.0℃ 实况下自动刷新为 WEATHER_SWAP
+            temp_box["temp"] = "2.0"
+            r1 = client.post(f"/api/reports/daily/generate?date={today.isoformat()}")
+            assert r1.status_code == 200
+            p1 = dc_svc.get_daily_proposal(sess, today)
+            assert p1 is not None and p1.decision == CD.WEATHER_SWAP.value
+            assert (
+                p1.proposed_session is not None
+                and p1.proposed_session.sport is Sport.INDOOR_CARDIO
+            )
+
+            # 2) POST /api/ops/sync 在 18.0℃ 实况下自动刷新未确认建议课表为 MAINTAIN + RUNNING
+            temp_box["temp"] = "18.0"
+            r2 = client.post(
+                "/api/ops/sync",
+                json={"mode": "incremental", "date": today.isoformat(), "refresh": True},
+            )
+            assert r2.status_code == 200
+            p2 = dc_svc.get_daily_proposal(sess, today)
+            assert p2 is not None and p2.decision == CD.MAINTAIN.value
+            assert p2.proposed_session is not None and p2.proposed_session.sport is Sport.RUNNING
+
+            # 3) 若建议已 confirmed，不再覆盖
+            row = sess.get(DailyPlanProposalRow, p2.id)
+            assert row is not None
+            row.status = "confirmed"
+            sess.add(row)
+            sess.commit()
+            temp_box["temp"] = "1.0"
+            r3 = client.post(f"/api/reports/daily/generate?date={today.isoformat()}")
+            assert r3.status_code == 200
+            p3 = dc_svc.get_daily_proposal(sess, today)
+            assert p3 is not None and p3.id == p2.id and p3.status == "confirmed"
+        finally:
+            app.dependency_overrides.clear()

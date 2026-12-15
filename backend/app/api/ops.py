@@ -176,9 +176,14 @@ def retry_task(task_id: str, session: Session = Depends(get_session)) -> dict:
 
 @router.post("/sync")
 def trigger_sync(req: SyncRequest, session: Session = Depends(get_session)) -> dict:
-    """手动触发同步：Garmin 同步 → 标准化 → 日报。"""
-    target = dt.date.fromisoformat(req.date) if req.date else dt.date.today()
-    sync, report = run_daily(session, target, get_settings(), refresh=req.refresh)
+    """手动触发同步：Garmin 同步 → 标准化 → 日报（当日联动刷新实时天气与建议课表）。"""
+    from app.domain.dates import local_today
+    from app.services.daily_coach_service import refresh_today_weather_and_proposal
+
+    settings = get_settings()
+    target = dt.date.fromisoformat(req.date) if req.date else local_today(settings)
+    sync, report = run_daily(session, target, settings, refresh=req.refresh)
+    refresh_today_weather_and_proposal(session, target, settings)
     return {
         "accepted": True,
         "mode": req.mode,
@@ -373,7 +378,13 @@ def update_runtime_config(
         "equipment_tier", "has_pullup_bar", "pullup_stage", "pullup_hang_sec",
         "age", "sex", "lthr_bpm", "lt_pace_sec_per_km",
     )
-    profile_updates = {k: v for k in profile_keys if (v := getattr(req, k)) is not None}
+    nullable_profile_keys = {"lthr_bpm", "lt_pace_sec_per_km"}
+    profile_updates = {
+        k: getattr(req, k)
+        for k in profile_keys
+        if (k in nullable_profile_keys and k in req.model_fields_set)
+        or getattr(req, k) is not None
+    }
     if profile_updates:
         save_profile_settings(session, **profile_updates)
     return _build_config_response(session)

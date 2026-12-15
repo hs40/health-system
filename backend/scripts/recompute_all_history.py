@@ -11,7 +11,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from sqlmodel import Session, create_engine, delete, select
+from sqlmodel import Session, delete, select
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -26,6 +26,7 @@ from app.db.models import (  # noqa: E402
     TrainingLoadRow,
     WeeklyReportRow,
 )
+from app.db.session import get_engine  # noqa: E402
 from app.domain.algo_version import ACWR_VERSION  # noqa: E402
 from app.schemas.domain import StandardDaily  # noqa: E402
 from app.services import benchmark_service, report_service  # noqa: E402
@@ -78,7 +79,7 @@ def recompute_all_history(
     if full_rebuild:
         session.exec(delete(AcwrRow))
         session.exec(delete(TrainingLoadRow))
-        session.commit()
+        session.flush()
 
     load_count = 0
     for idx, day in enumerate(act_dates, start=1):
@@ -86,11 +87,12 @@ def recompute_all_history(
         if compute_day_load(session, day, sd, settings) is not None:
             load_count += 1
         if idx % batch_size == 0:
-            session.commit()
-    session.commit()
+            session.flush()
+    session.flush()
 
     all_loads = load_range(session, dt.date.min, dt.date.max)
     if not all_loads:
+        session.commit()
         out: dict[str, object] = {
             "load_rows": 0,
             "acwr_rows": 0,
@@ -167,7 +169,7 @@ def recompute_all_history(
             session.add(existing)
         acwr_count += 1
         if (idx + 1) % batch_size == 0:
-            session.commit()
+            session.flush()
     session.commit()
 
     result: dict[str, object] = {
@@ -236,15 +238,19 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    engine = create_engine(settings.sqlite_url)
+    engine = get_engine()
     with Session(engine) as session:
-        summary = recompute_all_history(
-            session,
-            settings,
-            full_rebuild=args.full_rebuild,
-            include_reports=args.include_reports,
-            batch_size=args.batch_size,
-        )
+        try:
+            summary = recompute_all_history(
+                session,
+                settings,
+                full_rebuild=args.full_rebuild,
+                include_reports=args.include_reports,
+                batch_size=args.batch_size,
+            )
+        except Exception:
+            session.rollback()
+            raise
     print(f"重算完成: {summary}")
     return 0 if not summary.get("errors_count") else 1
 

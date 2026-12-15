@@ -40,6 +40,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         code = body.error.code ?? code
         message = body.error.message ?? message
         detail = body.error.detail ?? {}
+      } else if (body?.guardrail_code) {
+        code = String(body.guardrail_code)
+        message = String(body.message ?? message)
+        detail = {
+          guardrail_code: body.guardrail_code,
+          severity: body.severity ?? null,
+          safe_fallback: body.safe_fallback ?? null,
+        }
+      } else if (Array.isArray(body?.detail)) {
+        code = 'E_VALIDATION'
+        const msgs = body.detail
+          .map((item: { loc?: unknown[]; msg?: string }) => {
+            const loc = Array.isArray(item?.loc) ? item.loc.slice(1).join('.') : ''
+            return loc ? `${loc}: ${item?.msg ?? ''}` : String(item?.msg ?? '')
+          })
+          .filter(Boolean)
+        message = msgs.join('；') || '参数校验失败'
+        detail = { errors: body.detail }
+      } else if (typeof body?.detail === 'string') {
+        message = body.detail
       }
     } catch { /* 非 JSON 响应 */ }
     throw new ApiError(res.status, code, message, detail, echoed)

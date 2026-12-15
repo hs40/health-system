@@ -44,17 +44,22 @@ export default function MonthlyPage() {
   const series = useLoadSeries(start, end)
   const rec = useRecoverySeries(start, end)
 
-  const generate = useActionMutation<MonthlyReport>({
-    mutationFn: () => api.post(`/api/reports/monthly/generate?month=${month}`, {}),
-    onSuccess: () => invalidateReport(qc, 'monthly', month),
+  const [actionErr, setActionErr] = useState<string | null>(null)
+  const generate = useActionMutation<MonthlyReport, string>({
+    mutationFn: (targetMonth) => api.post(`/api/reports/monthly/generate?month=${targetMonth}`, {}),
+    onSuccess: (res, targetMonth) => { setActionErr(null); invalidateReport(qc, 'monthly', res.month || targetMonth) },
+    onError: (e) => setActionErr(`生成月报失败：[${e.code}] ${e.message}`),
   })
-  const analyze = useActionMutation<MonthlyReport>({
-    mutationFn: () => api.post(`/api/reports/monthly/analyze?month=${month}`, {}),
-    invalidate: [['monthly', month]],
+  const analyze = useActionMutation<MonthlyReport, string>({
+    mutationFn: (targetMonth) => api.post(`/api/reports/monthly/analyze?month=${targetMonth}`, {}),
+    onSuccess: (res, targetMonth) => { setActionErr(null); qc.invalidateQueries({ queryKey: ['monthly', res.month || targetMonth] }) },
+    onError: (e) => setActionErr(`阶段评估分析失败：[${e.code}] ${e.message}`),
   })
 
   const r = report.data
-  const notFound = report.error instanceof ApiError && report.error.status === 404
+  const err = report.error as ApiError | null
+  const notFound = err instanceof ApiError && err.status === 404
+  const errorText = actionErr || (err && !notFound ? `[${err.code}] ${err.message}` : null)
   const review = (r?.review ?? {}) as Record<string, unknown>
   const gp = (r?.goal_progress ?? {}) as Record<string, unknown>
   const deltaMonth = (gp['delta_vs_prev_month'] ?? {}) as Record<string, number | null>
@@ -74,12 +79,13 @@ export default function MonthlyPage() {
       onChange={setMonth}
       marked={markedSet(index.data?.items)}
       notice={gen.due ? undefined : `将于 ${gen.text} 生成`}
+      errorText={errorText}
       isLoading={report.isLoading}
       showEmpty={notFound}
       emptyTitle={`${month} 月报尚未生成`}
       emptyText={gen.due ? '已过生成时点，可立即生成。' : `将于 ${gen.text} 自动生成；现在也可手动生成。`}
       generating={generate.isPending || analyze.isPending}
-      onGenerate={() => generate.mutate()}
+      onGenerate={() => generate.mutate(month)}
       hasReport={Boolean(r)}
       tiers={MONTHLY_TIERS}
       detail={detail}
@@ -167,7 +173,7 @@ export default function MonthlyPage() {
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>尚未生成长期目标偏离分析。</span>
-                  <button className="hs-btn" onClick={() => analyze.mutate()} disabled={analyze.isPending || generate.isPending}>
+                  <button className="hs-btn" onClick={() => analyze.mutate(month)} disabled={analyze.isPending || generate.isPending}>
                     {analyze.isPending ? '分析中…' : '生成阶段评估'}
                   </button>
                 </div>

@@ -169,7 +169,14 @@ def save_dumbbell_config(
     return patch
 
 
+_PROFILE_NULLABLE_KEYS = {"lthr_bpm", "lt_pace_sec_per_km", "vo2max_field"}
+
+
 def save_profile_settings(session: Session, **fields: Any) -> dict[str, Any]:
-    """合并保存用户体质/器材/乳酸阈值配置项到 ``system_config``。"""
-    clean = {k: v for k, v in fields.items() if k in _PROFILE_ALLOWED_KEYS and v is not None}
+    """合并保存用户体质/器材/乳酸阈值配置项到 ``system_config``（允许显式置空可空字段）。"""
+    clean = {
+        k: v
+        for k, v in fields.items()
+        if k in _PROFILE_ALLOWED_KEYS and (v is not None or k in _PROFILE_NULLABLE_KEYS)
+    }
     return _patch_profile(session, clean)

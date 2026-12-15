@@ -231,7 +231,9 @@ class WeatherAdapter:
                 lat=s.qweather_lat,
                 lon=s.qweather_lon,
             )
-        candidates = self.lookup_city(target, adm="安庆", number=3)
+        if not target:
+            return None
+        candidates = self.lookup_city(target, number=3)
         if not candidates:
             return None
         exact = [c for c in candidates if target.endswith(c.name)]

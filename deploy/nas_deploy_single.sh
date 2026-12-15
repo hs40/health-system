@@ -78,7 +78,7 @@ if ! "$DOCKER" pull "$IMAGE"; then
 fi
 
 log "2. 准备数据目录"
-mkdir -p data/raw data/db data/audit data/garmin_tokens data/derived data/exercise_catalog
+mkdir -p data/raw data/db data/audit data/garmin_tokens data/derived data/exercise_catalog data/knowledge
 
 log "2.1 FIT 逐秒明细自检"
 # 运动训练详情的「心率区间」「时间—心率」两张图只读
@@ -104,12 +104,28 @@ log "3. 检查端口并清理旧容器"
 # 升级场景下旧容器 hs-app 正占用 PORT，这是预期情况（稍后会重建它）。
 # 但若端口被「外部进程」占用，则不能先删容器再报错——那会让服务无谓中断。
 # 故先做归属判断，再决定是否删除。
-if netstat -tln 2>/dev/null | grep -qE "[:.]${PORT}[[:space:]]"; then
+port_listening() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -tln 2>/dev/null | grep -qE "[:.]${PORT}[[:space:]]"
+  else
+    netstat -tln 2>/dev/null | grep -qE "[:.]${PORT}[[:space:]]"
+  fi
+}
+
+show_port_listeners() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -tln 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true
+  else
+    netstat -tln 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true
+  fi
+}
+
+if port_listening; then
   if "$DOCKER" inspect hs-app >/dev/null 2>&1; then
     echo "  端口 ${PORT} 由现有 hs-app 容器占用，将重建该容器"
   else
     echo "错误：宿主端口 ${PORT} 被其它进程占用（非 hs-app）。请改用 HS_APP_PORT=<其他端口> 重试。"
-    netstat -tln 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true
+    show_port_listeners
     exit 1
   fi
 fi
@@ -118,9 +134,9 @@ fi
 "$DOCKER" rm -f hs-app >/dev/null 2>&1 || true
 
 # 删除后确认端口确实释放（防止 TIME_WAIT / socket 残留）
-if netstat -tln 2>/dev/null | grep -qE "[:.]${PORT}[[:space:]]"; then
+if port_listening; then
   echo "错误：旧容器已删除，但端口 ${PORT} 仍被占用，请排查："
-  netstat -tln 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true
+  show_port_listeners
   exit 1
 fi
 echo "  端口 ${PORT} 空闲，可绑定"
@@ -175,3 +191,6 @@ echo
 echo
 echo "访问地址：http://<NAS_IP>:${PORT}/"
 echo "提醒：若 NAS 防火墙为「默认拒绝」，需放行 TCP ${PORT}（来源 192.168.2.0/24）。"
+if [ "$OK" != "1" ]; then
+  exit 1
+fi

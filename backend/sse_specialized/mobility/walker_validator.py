@@ -54,6 +54,16 @@ def validate_stretch_prescription(
             safe_alternatives=[],
         )
 
+    if stretch_type is StretchType.BALLISTIC:
+        return StretchValidationResult(
+            allowed=False,
+            stretch_type=stretch_type,
+            context=context,
+            guardrail_code="GR-01",
+            reason="全局严禁弹振式拉伸（Ballistic Stretching），防止牵张反射撕裂风险（GR-01）。",
+            safe_alternatives=[StretchType.DYNAMIC, StretchType.ACTIVE],
+        )
+
     if is_hypermobile and stretch_type in {
         StretchType.STATIC,
         StretchType.PASSIVE,
@@ -154,12 +164,17 @@ def route_mobility_diagnosis(req: MobilityDiagnosisRequest) -> MobilityPrescript
         plan.walker_top5_stretches = [
             stretch_by_id[sid] for sid in top_ids if sid in stretch_by_id
         ]
-        # 亚急性期限制（72h <= h < 336h）仅允许 static / active
-        if req.hours_since_injury is not None and 72.0 <= req.hours_since_injury < 336.0:
-            plan.allowed_stretch_types = [StretchType.STATIC, StretchType.ACTIVE]
-            plan.forbidden_stretch_types = [
-                t for t in StretchType if t not in SUBACUTE_ALLOWED
+        # 亚急性期（72h <= h < 336h 或 subacute_injury）：与现有允许集取交集，保留 Beighton 护栏
+        if (
+            (req.hours_since_injury is not None and 72.0 <= req.hours_since_injury < 336.0)
+            or req.timing_context is StretchTimingContext.SUBACUTE_INJURY
+        ):
+            plan.allowed_stretch_types = [
+                t for t in plan.allowed_stretch_types if t in SUBACUTE_ALLOWED
             ]
+            for ft in StretchType:
+                if ft not in SUBACUTE_ALLOWED and ft not in plan.forbidden_stretch_types:
+                    plan.forbidden_stretch_types.append(ft)
             plan.stage = "subacute_72h_to_14d"
 
         # 训前热身（pre_warmup）：剔除静态/被动/PNF/等长/弹振拉伸（GR-04）
@@ -185,8 +200,9 @@ def route_mobility_diagnosis(req: MobilityDiagnosisRequest) -> MobilityPrescript
         if not v_res.allowed:
             plan.warnings.append(v_res.reason)
             plan.guardrail_triggered = v_res.guardrail_code
-            if v_res.guardrail_code == "GR-04":
+            if v_res.guardrail_code in ("GR-01", "GR-04", "GR-HYPER", "GR-08"):
                 plan.walker_top5_stretches = []
+            if v_res.guardrail_code == "GR-04":
                 plan.recommended_drills.insert(
                     0,
                     "GR-04 动态激活替代：改用开合跳、蜘蛛爬、高抬腿或 AIS (<2s) 主动动态热身",

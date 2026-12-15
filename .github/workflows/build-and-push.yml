@@ -15,6 +15,10 @@ on:
     branches: [main]
     tags: ['v*']
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -72,7 +76,6 @@ jobs:
         #
         # 重生成有个坑：在**已有** lock 上跑 `npm install --package-lock-only`
         # 只会回报 "up to date"，不会补条目。必须先删 lock 再全新解析。
-        # 校验：backend/tests/test_deploy_config.py::TestLockPlatformCoverage。
         run: npm ci --no-audit --no-fund
         working-directory: frontend
 
@@ -138,8 +141,8 @@ jobs:
             type=semver,pattern={{raw}}
             # 每次构建 → "sha-<短哈希>"
             type=sha,prefix=sha-,format=short
-            # 每次构建 → "latest"（仅 main 和 tag 触发，PR 不触发）
-            type=raw,value=latest
+            # 仅默认主分支或语义化发版 tag 更新 latest，避免旧分支/非标准构建覆盖 latest
+            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push
         uses: docker/build-push-action@v6

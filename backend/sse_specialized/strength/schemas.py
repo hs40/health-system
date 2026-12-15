@@ -90,12 +90,11 @@ class BarbellNLPStateInput(BaseModel):
                 "爆发翻（Power Clean）单组超过 3 次会引发疲劳形变（PC_02），仅限 1–3 次/组。",
                 safe_fallback="改为 5 组 × 3 次",
             )
-        if (
-            self.goodmorning_weight_kg is not None
-            and self.squat_1rm_or_work_kg is not None
-            and (
-                self.goodmorning_weight_kg > 100.0
-                or self.goodmorning_weight_kg > self.squat_1rm_or_work_kg * 0.35
+        if self.goodmorning_weight_kg is not None and (
+            self.goodmorning_weight_kg > 100.0
+            or (
+                self.squat_1rm_or_work_kg is not None
+                and self.goodmorning_weight_kg > self.squat_1rm_or_work_kg * 0.35
             )
         ):
             raise GuardrailViolationError(

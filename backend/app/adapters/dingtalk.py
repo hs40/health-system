@@ -36,8 +36,10 @@ class DingTalkClient:
     """钉钉群机器人客户端（markdown 消息）。"""
 
     def __init__(self, settings: Settings, *, client: httpx.Client | None = None) -> None:
-        self.webhook = settings.dingtalk_webhook
-        self.secret = settings.dingtalk_secret
+        wh = settings.dingtalk_webhook
+        sec = settings.dingtalk_secret
+        self.webhook = wh.get_secret_value().strip() if wh is not None else ""
+        self.secret = sec.get_secret_value().strip() if sec is not None else ""
         self._client = client
 
     @property

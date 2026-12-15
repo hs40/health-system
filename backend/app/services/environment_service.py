@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app.adapters.weather import WeatherAdapter, WeatherResult
 from app.config import Settings
 from app.db.models import EnvironmentDailyRow
+from app.domain.dates import local_today
 from app.schemas.domain import EnvironmentDaily
 from app.storage.environment_store import get_environment, upsert_environment
 
@@ -56,7 +57,7 @@ def fetch_environment(
         )
         upsert_environment(session, env)
         return env
-    if day == dt.date.today():
+    if day == local_today(settings):
         # 当日严禁调用或回退到 adapter.daily() 未来预报，仅按计划生成当刻实时实况判断
         result = adapter.current(loc.lat, loc.lon)
     else:

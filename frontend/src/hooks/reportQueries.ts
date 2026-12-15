@@ -65,12 +65,15 @@ export function useRecoverySeries(
     hrv: useMemo(() => mapPts(hrvQ.data?.points), [hrvQ.data, n]),
     bodyBattery: useMemo(() => mapPts(bbQ.data?.points), [bbQ.data, n]),
     sleep: useMemo(
-      () =>
-        (sleepQ.data?.points ?? []).map((p) => ({
+      () => {
+        const pts = sleepQ.data?.points ?? []
+        const arr = n ? pts.slice(-n) : pts
+        return arr.map((p) => ({
           date: p.date,
           value: p.value !== null ? Math.round((p.value / 3600) * 10) / 10 : null,
-        })),
-      [sleepQ.data],
+        }))
+      },
+      [sleepQ.data, n],
     ),
   }
 }

@@ -50,6 +50,24 @@ def _inspect_sqlite(db_path: Path) -> tuple[set[str], str | None]:
         conn.close()
 
 
+def _table_columns(db_path: Path, table: str) -> set[str]:
+    conn = sqlite3.connect(db_path)
+    try:
+        return {
+            str(r[1])
+            for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+    finally:
+        conn.close()
+
+
+def _detect_unversioned_baseline(db_path: Path, tables: set[str], head_rev: str | None) -> str:
+    """对缺少 alembic_version 的存量库按表字段反推真实基线 revision。"""
+    if "training_load" in tables and "aerobic_trimp" in _table_columns(db_path, "training_load"):
+        return head_rev or "head"
+    return "d4e5f6a7b8c9"
+
+
 def _backup_sqlite(db_path: Path, *, keep_backups: int = 3) -> Path:
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
     backup_path = db_path.parent / f"{db_path.name}.pre-migrate-{stamp}.bak"
@@ -92,14 +110,18 @@ def backup_and_upgrade(db_path: Path | None = None, *, keep_backups: int = 3) ->
         logger.info("已备份数据库至 %s", backup_file)
 
         if current_rev is None and "standard_daily" in tables:
-            # 历史库通过 SQLModel.metadata.create_all() 建表且未记录 alembic_version
-            command.stamp(cfg, "head")
-            return {
-                "migrated": False,
-                "stamped": "head",
-                "head": head_rev,
-                "backup": str(backup_file),
-            }
+            # 历史库通过 SQLModel.metadata.create_all() 建表且未记录 alembic_version：
+            # 按 PRAGMA table_info 判定真实基线版本，避免误 stamp head 跳过后续迁移
+            detected_rev = _detect_unversioned_baseline(target, tables, head_rev)
+            command.stamp(cfg, detected_rev)
+            stamped_from = detected_rev
+            if detected_rev == head_rev:
+                return {
+                    "migrated": False,
+                    "stamped": "head",
+                    "head": head_rev,
+                    "backup": str(backup_file),
+                }
 
     command.upgrade(cfg, "head")
     logger.info("数据库迁移至 head=%s 完成", head_rev)

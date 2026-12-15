@@ -187,12 +187,16 @@ function MessagesDrawerBody({ onOpenLink }: { onOpenLink: (link: string) => void
   const [err, setErr] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({})
   const list = useQuery<{ items: MsgItem[]; unread_count: number }>({ queryKey: ['messages', 'drawer'], queryFn: () => api.get('/api/messages'), retry: false })
-  const markOne = useActionMutation<unknown, string>({ mutationFn: (id) => api.post(`/api/messages/${id}/read`), invalidate: [['messages']], onError: (e) => setErr(e.message) })
+  const markGroup = useActionMutation<unknown, { key: string; ids: string[] }>({
+    mutationFn: ({ ids }) => Promise.all(ids.map((id) => api.post(`/api/messages/${id}/read`))),
+    invalidate: [['messages']],
+    onError: (e) => setErr(e.message),
+  })
   const markAll = useActionMutation<{ updated: number }>({ mutationFn: () => api.post('/api/messages/read-all'), invalidate: [['messages']], onError: (e) => setErr(e.message) })
 
   const items = list.data?.items ?? []
   const unread = list.data?.unread_count ?? 0
-  const busy = markOne.isPending || markAll.isPending
+  const busy = markGroup.isPending || markAll.isPending
   const groupMap = new Map<string, { key: string; head: MsgItem; all: MsgItem[] }>()
   for (const m of items.slice(0, 60)) {
     const key = `${m.importance}::${m.title}`
@@ -248,9 +252,19 @@ function MessagesDrawerBody({ onOpenLink }: { onOpenLink: (link: string) => void
                   {m.link && (
                     <button className="text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-ink-3)' }} aria-label={`查看详情：${m.title}`} onClick={() => onOpenLink(m.link)}>查看详情</button>
                   )}
-                  {!m.is_read && (
-                    <button className="text-[var(--hs-fs-micro)] font-semibold" style={{ color: 'var(--hs-accent-ink)' }} aria-label={`标记已读：${m.title}`} onClick={() => { setErr(null); markOne.mutate(m.message_id) }} disabled={busy}>
-                      {markOne.isPending && markOne.variables === m.message_id ? '处理中…' : '标记已读'}
+                  {anyUnread && (
+                    <button
+                      className="text-[var(--hs-fs-micro)] font-semibold"
+                      style={{ color: 'var(--hs-accent-ink)' }}
+                      aria-label={`标记已读：${m.title}`}
+                      onClick={() => {
+                        setErr(null)
+                        const unreadIds = g.all.filter((x) => !x.is_read).map((x) => x.message_id)
+                        markGroup.mutate({ key: g.key, ids: unreadIds })
+                      }}
+                      disabled={busy}
+                    >
+                      {markGroup.isPending && markGroup.variables?.key === g.key ? '处理中…' : '标记已读'}
                     </button>
                   )}
                 </div>

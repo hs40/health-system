@@ -16,6 +16,11 @@ _settings = get_settings()
 engine = create_engine(_settings.sqlite_url, echo=False, connect_args={"check_same_thread": False})
 
 
+def get_engine() -> Engine:
+    """返回全局 SQLite WAL 引擎。"""
+    return engine
+
+
 @event.listens_for(Engine, "connect")
 def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:  # type: ignore[no-untyped-def]
     """开启 WAL、外键约束、15s busy_timeout 与 synchronous=NORMAL。"""

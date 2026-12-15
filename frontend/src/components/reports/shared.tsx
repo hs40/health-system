@@ -20,6 +20,9 @@ export interface SeriesDay {
 export const ACWR_STATE_LABEL: Record<string, string> = {
   undertraining: '偏低（不足）',
   sweet_spot: '适宜区间',
+  caution: '注意区',
+  yellow_flag: '黄旗预警',
+  red_flag: '红旗拦截',
   elevated: '偏高',
   danger: '过高',
   not_available: '不可计算',

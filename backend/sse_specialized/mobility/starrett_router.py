@@ -138,8 +138,8 @@ def run_starrett_5step_funnel(req: MobilityDiagnosisRequest) -> MobilityPrescrip
             "category_3_terminal_6",
         ]
         allow_flossing = True
-        allowed_types = list(StretchType)
-        forbidden_types = []
+        allowed_types = [t for t in StretchType if t is not StretchType.BALLISTIC]
+        forbidden_types = [StretchType.BALLISTIC]
 
     return MobilityPrescriptionPlan(
         allow_stretching=True,

@@ -148,10 +148,8 @@ def _pick_makeup(missed: list[dict[str, Any]], *, allow_str: bool) -> dict[str, 
 
 
 def _strength_guard(inp: CoachRuleInput) -> tuple[bool, str | None]:
-    if inp.yesterday_sport == Sport.STRENGTH.value:
-        return True, "力量防失眠护栏：昨日已进行力量训练，今日禁止连续安排力量"
     if inp.yesterday_high_intensity_run:
-        return True, "力量防失眠护栏：昨日为高强度跑步，今日禁止安排力量训练"
+        return True, "力量护栏：昨日为高强度跑步，今日不宜安排力量训练"
     return False, None
 
 
@@ -237,10 +235,15 @@ def evaluate_daily_adjustment(
         mk: dict[str, Any] | None = None, wx: bool = False, np_: bool = False,
         s_forb: bool = sf, s_rsn: str | None = sr,
     ) -> CoachRuleVerdict:
+        final_rs = list(rs)
+        if inp.yesterday_sport == Sport.STRENGTH.value:
+            note = "提醒：昨日已进行力量训练，今日可错开目标肌群并注意组间恢复"
+            if note not in final_rs:
+                final_rs.append(note)
         return CoachRuleVerdict(
             decision=dec, readiness_score=score, readiness_grade=grade, max_hr_zone=z,
-            max_duration_min=hi, min_duration_min=lo, allowed_sports=sp, reasons=rs, evidence=ev,
-            makeup_candidate=mk, weather_swap=wx, night_shift_protected=np_,
+            max_duration_min=hi, min_duration_min=lo, allowed_sports=sp, reasons=final_rs,
+            evidence=ev, makeup_candidate=mk, weather_swap=wx, night_shift_protected=np_,
             strength_forbidden=s_forb, strength_forbidden_reason=s_rsn,
         )
 

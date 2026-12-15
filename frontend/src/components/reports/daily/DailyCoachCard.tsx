@@ -98,21 +98,25 @@ export function DailyCoachCard({ day, onConfirmed }: { day: string; onConfirmed?
     if (base) setEdit({ name: base.name, sport: base.sport, duration: base.duration_min ?? 45, zone: base.target_hr_zone ?? '' })
   }, [proposal?.id, proposal?.proposed_session, proposal?.original_session])
 
-  const generate = useActionMutation<DailyProposalResponse>({
-    mutationFn: () => api.post(`/api/coach/daily-proposal/generate?date=${day}&use_llm=true`, {}),
+  const generate = useActionMutation<DailyProposalResponse, string>({
+    mutationFn: (targetDay) => api.post(`/api/coach/daily-proposal/generate?date=${targetDay}&use_llm=true`, {}),
     setStatus: (m) => setActionMsg(m), successMsg: '已生成最新调课建议（仅建议态，尚未写入佳明课程库）',
-    errorPrefix: '生成失败', invalidate: [['dailyProposal', day]],
-    onSuccess: (res) => qc.setQueryData(['dailyProposal', day], res),
+    errorPrefix: '生成失败',
+    onSuccess: (res, targetDay) => {
+      const keyDay = res.date || targetDay
+      qc.setQueryData(['dailyProposal', keyDay], res)
+      qc.invalidateQueries({ queryKey: ['dailyProposal', keyDay] })
+    },
   })
 
-  const confirm = useActionMutation<DailyProposalConfirmResponse, { action: 'confirm_proposed' | 'keep_original'; edited_session?: TrainingSession | null }>({
-    mutationFn: ({ action, edited_session }) => {
-      if (!proposal) throw new Error('暂无可确认的建议')
-      return api.post(`/api/coach/daily-proposal/${proposal.id}/confirm`, { action, edited_session: edited_session ?? null, sync_garmin: true })
-    },
-    setStatus: (m) => setActionMsg(m), errorPrefix: '确认失败', invalidate: [['dailyProposal', day]],
-    onSuccess: (res) => {
-      qc.setQueryData(['dailyProposal', day], res.proposal)
+  const confirm = useActionMutation<DailyProposalConfirmResponse, { proposalId: string; targetDay: string; action: 'confirm_proposed' | 'keep_original'; edited_session?: TrainingSession | null }>({
+    mutationFn: ({ proposalId, action, edited_session }) =>
+      api.post(`/api/coach/daily-proposal/${proposalId}/confirm`, { action, edited_session: edited_session ?? null, sync_garmin: true }),
+    setStatus: (m) => setActionMsg(m), errorPrefix: '确认失败',
+    onSuccess: (res, vars) => {
+      const keyDay = res.proposal?.date || vars.targetDay
+      qc.setQueryData(['dailyProposal', keyDay], res.proposal)
+      qc.invalidateQueries({ queryKey: ['dailyProposal', keyDay] })
       setEditing(false)
       const g = res.garmin_upload
       setActionMsg(`${g ? `佳明课程库：${g.status}${g.garmin_workout_id ? `（ID ${g.garmin_workout_id}）` : ''}${g.message ? ` · ${g.message}` : ''}` : '已确认本地课表'}（仅入库，不排手表日历、不删旧课程）`)
@@ -139,7 +143,7 @@ export function DailyCoachCard({ day, onConfirmed }: { day: string; onConfirmed?
           </div>
           {actionMsg && <p className="mt-1 text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p1)' }}>{actionMsg}</p>}
         </div>
-        <button className="hs-btn hs-btn-primary shrink-0" onClick={() => generate.mutate()} disabled={busy}>
+        <button className="hs-btn hs-btn-primary shrink-0" onClick={() => generate.mutate(day)} disabled={busy}>
           {generate.isPending ? '生成中…' : '生成调课建议'}
         </button>
       </section>
@@ -151,7 +155,7 @@ export function DailyCoachCard({ day, onConfirmed }: { day: string; onConfirmed?
       id="sec-daily-coach"
       title="今日动态调课建议"
       hint="本地规则护栏先校验恢复与负荷，再生成调课建议；确认后仅同步至佳明课程库（不排手表日历）"
-      right={<button className="hs-btn" onClick={() => generate.mutate()} disabled={busy}>{generate.isPending ? '生成中…' : proposal ? '重新生成建议' : '生成调课建议'}</button>}
+      right={<button className="hs-btn" onClick={() => generate.mutate(day)} disabled={busy}>{generate.isPending ? '生成中…' : proposal ? '重新生成建议' : '生成调课建议'}</button>}
     >
       {proposalQ.isLoading && <div className="hs-skeleton h-16" />}
       {proposalQ.error && !notFound && (
@@ -213,12 +217,12 @@ export function DailyCoachCard({ day, onConfirmed }: { day: string; onConfirmed?
             <button
               className="hs-btn hs-btn-primary"
               disabled={busy}
-              onClick={() => confirm.mutate(editing ? { action: 'confirm_proposed', edited_session: buildEditedSession() } : { action: 'confirm_proposed' })}
+              onClick={() => confirm.mutate(editing ? { proposalId: proposal.id, targetDay: day, action: 'confirm_proposed', edited_session: buildEditedSession() } : { proposalId: proposal.id, targetDay: day, action: 'confirm_proposed' })}
             >
               {confirm.isPending ? '同步中…' : editing ? '保存微调并同步课程库' : '一键确认并同步佳明课程库'}
             </button>
             {proposal.original_session && proposal.decision.toUpperCase() !== 'MAINTAIN' && (
-              <button className="hs-btn" disabled={busy} onClick={() => confirm.mutate({ action: 'keep_original' })}>按原计划同步课程库</button>
+              <button className="hs-btn" disabled={busy} onClick={() => confirm.mutate({ proposalId: proposal.id, targetDay: day, action: 'keep_original' })}>按原计划同步课程库</button>
             )}
             {(proposal.proposed_session || proposal.original_session) && (
               <button className="hs-btn" disabled={busy} onClick={() => setEditing((v) => !v)}>{editing ? '取消微调' : '手动微调'}</button>

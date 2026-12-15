@@ -55,7 +55,7 @@ from app.schemas.enums import AuditCategory  # noqa: E402
 from app.storage.audit_store import record as audit  # noqa: E402
 from app.storage.standard_store import upsert_standard  # noqa: E402
 
-AUDIT_DIR = ROOT / "data" / "audit"
+AUDIT_DIR = get_settings().audit_dir
 
 
 def resolve_days(days: int, since: str | None, until: str | None) -> list[dt.date]:
@@ -102,7 +102,11 @@ def main(argv: list[str]) -> int:
 
     settings = get_settings()
     adapter = GarminAdapter(settings)
-    window = len(days) if args.force else RAW_REFRESH_WINDOW_DAYS
+    window = (
+        max(1, (dt.date.today() - min(days)).days + 1)
+        if args.force
+        else RAW_REFRESH_WINDOW_DAYS
+    )
     cutoff = dt.date.today() - dt.timedelta(days=RAW_REFRESH_WINDOW_DAYS - 1)
     print(f"[plan] {days[0]} ~ {days[-1]}（{len(days)} 天）")
     if args.force:

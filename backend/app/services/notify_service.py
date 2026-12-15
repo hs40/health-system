@@ -91,7 +91,7 @@ def notify_strategy_change(
     return send_message(
         session, category=MessageCategory.STRATEGY_VERSION, importance=importance,
         title=f"{type_label}：{version_number}", body="\n".join(lines),
-        ref_type="strategy_version", ref_id=version_id, link=f"/strategy/versions/{version_id}",
+        ref_type="strategy_version", ref_id=version_id, link="/ops",
     )
 
 

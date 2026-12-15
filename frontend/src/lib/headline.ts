@@ -38,6 +38,10 @@ export function buildHeadline(d: DailyReport): Headline {
       reasons.push(`ACWR ${acwr.toFixed(2)} 超过 1.5 上限，负荷快速累积`)
       return { verdict: '负荷偏高，建议降量', tone: 'warn', reasons }
     }
+    if (acwr >= 1.3) {
+      reasons.push(`ACWR ${acwr.toFixed(2)} 位于 1.30–1.49 注意区，需控制增量并观察恢复`)
+      return { verdict: '负荷注意区，控量观察', tone: 'warn', reasons }
+    }
     if (acwr < 0.8) {
       reasons.push(`ACWR ${acwr.toFixed(2)} 低于 0.8，训练刺激不足`)
       return { verdict: '训练不足，可适度加量', tone: 'default', reasons }

@@ -44,12 +44,13 @@ from app.domain.verify import (  # noqa: E402
 )
 from app.services.verify_service import code_fingerprint  # noqa: E402
 
-RAW = ROOT / "data" / "raw"
+_SETTINGS = get_settings()
+RAW = _SETTINGS.raw_data_dir
 GARMIN_RAW = RAW / "garmin"
 FIT_DIR = GARMIN_RAW / "fit"
 JSONL_DIR = GARMIN_RAW / "fit_jsonl"
 ACTIVITY_DIR = GARMIN_RAW / "activities"
-AUDIT_DIR = ROOT / "data" / "audit"
+AUDIT_DIR = _SETTINGS.audit_dir
 
 TZ_OFFSET = dt.timedelta(hours=8)
 

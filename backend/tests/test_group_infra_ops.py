@@ -467,15 +467,16 @@ def test_dingtalk_markdown_and_app_base_url(monkeypatch) -> None:
     assert "ACWR：不可计算" in text2 and "今日安排：无计划 / 休息" in text2
     assert "http://" not in text2
 
-    # APP_BASE_URL 默认公网域名 + .env.example 锁定
+    # APP_BASE_URL 默认脱敏占位地址 + .env.example 锁定（禁止硬编码个人域名或旧内网 IP）
     monkeypatch.delenv("APP_BASE_URL", raising=False)
     default_s = _plain_settings()
-    assert default_s.app_base_url == NEW_BASE and "192.168.2.10" not in default_s.app_base_url
-    assert f"APP_BASE_URL={NEW_BASE}" in _read(".env.example")
+    assert default_s.app_base_url == "http://localhost:18080"
+    assert "192.168.2.10" not in default_s.app_base_url
+    assert "APP_BASE_URL=http://localhost:18080" in _read(".env.example")
     _, link_text = build_daily_markdown(
         _sample_report(), plan_name=None, base_url=default_s.app_base_url
     )
-    assert f"[查看完整报告]({NEW_BASE}/reports/daily?date=2026-10-26)" in link_text
+    assert "[查看完整报告](http://localhost:18080/reports/daily?date=2026-10-26)" in link_text
     assert "192.168.2.10" not in link_text
 
 

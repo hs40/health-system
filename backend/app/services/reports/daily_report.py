@@ -37,6 +37,7 @@ from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.services.reports.report_store import _persist
 from app.services.sse_bridge import HostBridgeDecision, evaluate_day_for_host
 from app.storage import raw_store
+from app.storage.config_store import effective_training_profile
 from app.storage.derived_store import load_acwr, load_range, upsert_baselines
 from app.storage.standard_store import get_standard, load_standard_range
 from app.storage.task_state import blocking_recompute_task
@@ -148,8 +149,15 @@ def persist_conflicts(session: Session, day: dt.date, conflicts: list[DataConfli
 
 
 def _week_plan(session: Session, day: dt.date) -> list[WeekPlanDay] | None:
-    wp = latest_weekly_plan(session, _week_start_of(day), confirmed_only=True)
-    return wp.days if wp and wp.days else None
+    ws = _week_start_of(day)
+    wp = latest_weekly_plan(session, ws, confirmed_only=True)
+    days: list[WeekPlanDay] = list(wp.days) if (wp and wp.days) else []
+    if day.weekday() == 0:
+        prev_wp = latest_weekly_plan(session, ws - dt.timedelta(days=7), confirmed_only=True)
+        if prev_wp and prev_wp.days:
+            seen = {d.date for d in days}
+            days = [d for d in prev_wp.days if d.date not in seen] + days
+    return days or None
 
 
 def _day_actual_summary(settings: Settings, day: dt.date) -> str | None:
@@ -493,9 +501,10 @@ def generate_daily(
     hrv_b = baselines.get("hrv_last_night_avg")
     eff_weight = sd.weight_kg if sd.weight_kg is not None else latest_weight(session, day)
 
+    prof = effective_training_profile(session, settings)
     report = DailyReport(
         date=day, yesterday_training=yest_train, load=load, acwr=acwr_snap,
-        hr_params=hr_mod.params().to_dict(),
+        hr_params=hr_mod.params(max_hr=prof.max_hr, rest_hr=prof.rest_hr).to_dict(),
         sleep={
             "duration_sec": sd.sleep_duration_sec,
             "start_ts": sd.sleep_start_ts.isoformat() if sd.sleep_start_ts else None,

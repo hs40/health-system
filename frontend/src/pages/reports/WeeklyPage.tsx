@@ -36,13 +36,17 @@ export default function WeeklyPage() {
   const gen = weeklyGenState(activeWeek)
   const series = useLoadSeries(activeWeek, weekEnd)
   const rec = useRecoverySeries(activeWeek, weekEnd)
-  const generate = useActionMutation<WeeklyReport>({
-    mutationFn: () => api.post(`/api/reports/weekly/generate?week_start=${activeWeek}`, {}),
-    onSuccess: () => invalidateReport(qc, 'weekly', activeWeek),
+  const [actionErr, setActionErr] = useState<string | null>(null)
+  const generate = useActionMutation<WeeklyReport, string>({
+    mutationFn: (targetWeek) => api.post(`/api/reports/weekly/generate?week_start=${targetWeek}`, {}),
+    onSuccess: (res, targetWeek) => { setActionErr(null); invalidateReport(qc, 'weekly', res.week_start || targetWeek) },
+    onError: (e) => setActionErr(`生成周报失败：[${e.code}] ${e.message}`),
   })
 
   const r = report.data
-  const notFound = report.error instanceof ApiError && report.error.status === 404
+  const err = report.error as ApiError | null
+  const notFound = err instanceof ApiError && err.status === 404
+  const errorText = actionErr || (err && !notFound ? `[${err.code}] ${err.message}` : null)
   const review = (r?.review ?? {}) as Record<string, unknown>
   const load = (r?.load ?? {}) as Record<string, unknown>
   const recovery = (r?.recovery ?? {}) as Record<string, unknown>
@@ -76,12 +80,13 @@ export default function WeeklyPage() {
       onChange={setWeekStart}
       marked={markedSet(index.data?.items)}
       notice={gen.due ? undefined : `将于 ${gen.text} 生成`}
+      errorText={errorText}
       isLoading={report.isLoading}
-      showEmpty={notFound || Boolean(report.error && !r)}
+      showEmpty={notFound}
       emptyTitle="本期周报尚未生成"
       emptyText={gen.due ? '已过生成时点，可以立即生成这一周的周报。' : `该周的周报将于 ${gen.text} 自动生成；现在也可以手动生成。`}
       generating={generate.isPending}
-      onGenerate={() => generate.mutate()}
+      onGenerate={() => generate.mutate(activeWeek)}
       hasReport={Boolean(r)}
       tiers={WEEKLY_TIERS}
       detail={detail}

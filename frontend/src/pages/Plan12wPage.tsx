@@ -354,7 +354,7 @@ export default function Plan12wPage() {
                     const open = openWeeks.includes(w.week_start)
                     const [phaseLabel, phaseTone] = PHASE[w.phase] ?? [w.phase, 'neutral' as Tone]
                     return (
-                      <Fragment key={w.week_index}>
+                      <Fragment key={w.week_start}>
                         <tr
                           className="cursor-pointer transition hover:bg-[var(--hs-surface-2)]"
                           style={{ borderBottom: '1px solid var(--hs-border)', background: isCurrent ? 'var(--hs-accent-soft)' : open ? 'var(--hs-surface-2)' : undefined }}
@@ -565,6 +565,7 @@ function WeekDays({ weekStart, weekMeta, schedule }: { weekStart: string; weekMe
   const isScheduleConfirmed = isDeclared && schedule.confirmedWeeks.includes(weekStart)
 
   const q = useQuery<WeeklyPlan, ApiError>({ queryKey: ['plan12w', 'week', weekStart], queryFn: () => api.get(`/api/plan/weekly/${weekStart}`), retry: false })
+  useEffect(() => { setDays(null); setExpandedDay(null); setMsg(null); setSyncResult(null) }, [weekStart])
   useEffect(() => { if (q.data) setDays((q.data.days ?? []).map((item) => ({ ...item }))) }, [q.data])
 
   const weekKeys = [['plan12w', 'week', weekStart], ['weeklyPlan']]
@@ -586,7 +587,7 @@ function WeekDays({ weekStart, weekMeta, schedule }: { weekStart: string; weekMe
   const confirm = useActionMutation<WeeklyPlan>({
     mutationFn: () => api.post(`/api/plan/weekly/${weekStart}/confirm`, {}),
     setStatus, successMsg: (res) => res.propagation_note || '已保存为最终周计划并传导至每日训练计划', errorPrefix: '确认失败',
-    invalidate: [...weekKeys, ['plan12w'], ['dailyProposal'], ['report', 'daily']],
+    invalidate: [...weekKeys, ['plan12w'], ['dailyProposal'], ['daily']],
   })
   const unlock = useActionMutation<WeeklyPlan>({
     mutationFn: () => api.post(`/api/plan/weekly/${weekStart}/unlock`, {}),

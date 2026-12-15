@@ -49,14 +49,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app/backend
 
-# 应用代码、独立运动科学内核、运维脚本与迁移配置
+# 先仅拷贝 pyproject.toml 安装第三方依赖（保留 Docker 层缓存）
 COPY backend/pyproject.toml ./
+RUN python -c "import tomllib, subprocess, sys; deps = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-cache-dir', '--no-compile', 'setuptools>=75', *deps])"
+
+# 再拷贝应用代码、独立运动科学内核、运维脚本与迁移配置（无网络注册 editable 包）
 COPY backend/app ./app
 COPY backend/sse ./sse
 COPY backend/sse_specialized ./sse_specialized
 COPY backend/scripts ./scripts
 COPY backend/alembic.ini ./
-RUN pip install --no-cache-dir --no-compile -e .
+RUN pip install --no-cache-dir --no-compile --no-deps --no-build-isolation -e .
 
 # secrets/ 不打入镜像——运行时通过 compose 卷挂载（./secrets:/app/secrets:ro）。
 

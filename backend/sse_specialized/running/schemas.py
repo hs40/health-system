@@ -47,8 +47,10 @@ class RunningWeekPlan(BaseModel):
 
     @model_validator(mode="after")
     def enforce_17_running_guardrails(self) -> RunningWeekPlan:
+        if sorted(s.day_index for s in self.sessions) != list(range(7)):
+            raise ValueError("RunningWeekPlan sessions must cover day_index 0..6 exactly once.")
         # R-01: 周高质量硬课 <= 3
-        hard_days = [s.day_index for s in self.sessions if s.is_sos_or_hard]
+        hard_days = sorted(s.day_index for s in self.sessions if s.is_sos_or_hard)
         if len(hard_days) > 3:
             raise ValueError("R-01 violation: hard/SOS sessions per week cannot exceed 3.")
         # R-02: 严禁背靠背连续硬课
@@ -174,7 +176,7 @@ class RunningMacroValidator:
                 RunningMethodology.PFITZINGER_18W, RunningMethodology.PFITZINGER_12W
             ):
                 for rtype, min_gap in (("VO2MAX", 5), ("LT", 4), ("LONG", 4)):
-                    idxs = [s.day_index for s in w.sessions if s.run_type == rtype]
+                    idxs = sorted(s.day_index for s in w.sessions if s.run_type == rtype)
                     for a, b in zip(idxs, idxs[1:], strict=False):
                         if b - a < min_gap:
                             raise GuardrailViolationError(

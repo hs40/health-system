@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import logging
 import signal
@@ -25,6 +26,7 @@ from app.adapters.garmin import prune_superseded
 from app.config import get_settings
 from app.db.models import DailyReportRow
 from app.db.session import init_db, session_scope
+from app.domain.dates import local_now, local_today
 from app.domain.fault_classifier import FaultKind
 from app.domain.sleep import SLEEP_COMPLETE, should_defer, sleep_state
 from app.domain.strength import catalog as exercise_catalog
@@ -85,6 +87,8 @@ def _run_step(
     try:
         return True, fn()
     except Exception as e:  # noqa: BLE001
+        with contextlib.suppress(Exception):
+            session.rollback()
         out["steps"][step] = f"failed: {e}"
         if record_fault and day is not None:
             _record_step_fault(session, step=step, day=day, exc=e)
@@ -99,7 +103,7 @@ def _run_isolated_job(
     record_fault: bool = False,
 ) -> dict:
     """独立定时任务公共包装：统一 ``log_context``、兜底异常捕获与可选 Fault 登记。"""
-    target = dt.date.today()
+    target = local_today(get_settings())
     try:
         with log_context(task_id=task_id, date=target):
             return fn(target)
@@ -271,24 +275,24 @@ def _run_daily_core(session, target, settings, now, *, retry: bool) -> dict:
 def run_daily_job(day: dt.date | None = None, *, now: dt.datetime | None = None) -> dict:
     """日任务（07:30）：同步；若睡眠未结束则延后下游。"""
     settings = get_settings()
-    target = day or dt.date.today()
+    target = day or local_today(settings)
     with log_context(task_id="daily", date=target), session_scope() as session:
         logger.info("日任务开始")
-        return _run_daily_core(session, target, settings, now or dt.datetime.now(), retry=False)
+        return _run_daily_core(session, target, settings, now or local_now(settings), retry=False)
 
 
 def run_sleep_retry_job(*, now: dt.datetime | None = None) -> dict:
     """睡眠补同步（08:30–11:30 每小时 + 12:00 兜底）。"""
     settings = get_settings()
-    target = dt.date.today()
+    target = local_today(settings)
     with log_context(task_id="sleep_retry", date=target), session_scope() as session:
-        return _run_daily_core(session, target, settings, now or dt.datetime.now(), retry=True)
+        return _run_daily_core(session, target, settings, now or local_now(settings), retry=True)
 
 
 def run_weekly_job(today: dt.date | None = None) -> dict:
     """周任务（默认周一 00:00）：生成上周周报 + 滚动生成本周与下周计划草稿。"""
     settings = get_settings()
-    base_day = today or dt.date.today()
+    base_day = today or local_today(settings)
     this_monday = base_day - dt.timedelta(days=base_day.weekday())
     next_monday = this_monday + dt.timedelta(days=7)
     out: dict = {"week_start": this_monday.isoformat(), "steps": {}}
@@ -399,7 +403,7 @@ def run_storage_maintenance_job() -> dict:
 def run_monthly_job() -> dict:
     """月任务：上月月报 + 长期目标偏离分析。"""
     settings = get_settings()
-    prev_last = dt.date.today().replace(day=1) - dt.timedelta(days=1)
+    prev_last = local_today(settings).replace(day=1) - dt.timedelta(days=1)
     month = f"{prev_last.year:04d}-{prev_last.month:02d}"
     out: dict = {"month": month, "steps": {}}
 
@@ -496,7 +500,7 @@ def main() -> None:
         while _running:
             time.sleep(5)
     finally:
-        sched.shutdown(wait=False)
+        sched.shutdown(wait=True)
         logger.info("调度器已退出")
 
 

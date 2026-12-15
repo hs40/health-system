@@ -55,12 +55,31 @@ export default function DailyPage() {
   })
   const todayPlanDay = useMemo(() => (weeklyPlan.data?.days ?? []).find((d) => d.date === day) ?? null, [weeklyPlan.data, day])
 
-  const invalidate = () => invalidateReport(qc, 'daily', day)
-  const runSync = useActionMutation({ mutationFn: () => api.post('/api/ops/sync', { mode: 'incremental', date: day, refresh: true }), onSuccess: invalidate })
-  const runAnalyze = useActionMutation({ mutationFn: () => api.post(`/api/reports/daily/analyze?date=${day}`, {}), onSuccess: invalidate })
-  const runGenerate = useActionMutation({ mutationFn: () => api.post(`/api/reports/daily/generate?date=${day}`, {}), onSuccess: invalidate })
-  const pushDing = useActionMutation<{ ok: boolean; error?: string | null }>({
-    mutationFn: () => api.post(`/api/reports/daily/push?date=${day}`, {}),
+  const [actionErr, setActionErr] = useState<string | null>(null)
+  const invalidate = (targetDay: string = day) => {
+    setActionErr(null)
+    invalidateReport(qc, 'daily', targetDay)
+    qc.invalidateQueries({ queryKey: ['dailyProposal', targetDay] })
+    qc.invalidateQueries({ queryKey: ['loadSeries'] })
+    qc.invalidateQueries({ queryKey: ['series'] })
+  }
+  const runSync = useActionMutation<unknown, string>({
+    mutationFn: (targetDay) => api.post('/api/ops/sync', { mode: 'incremental', date: targetDay, refresh: true }),
+    onSuccess: (_res, targetDay) => invalidate(targetDay),
+    onError: (e) => setActionErr(`同步失败：[${e.code}] ${e.message}`),
+  })
+  const runAnalyze = useActionMutation<unknown, string>({
+    mutationFn: (targetDay) => api.post(`/api/reports/daily/analyze?date=${targetDay}`, {}),
+    onSuccess: (_res, targetDay) => invalidate(targetDay),
+    onError: (e) => setActionErr(`分析失败：[${e.code}] ${e.message}`),
+  })
+  const runGenerate = useActionMutation<unknown, string>({
+    mutationFn: (targetDay) => api.post(`/api/reports/daily/generate?date=${targetDay}`, {}),
+    onSuccess: (_res, targetDay) => invalidate(targetDay),
+    onError: (e) => setActionErr(`生成失败：[${e.code}] ${e.message}`),
+  })
+  const pushDing = useActionMutation<{ ok: boolean; error?: string | null }, string>({
+    mutationFn: (targetDay) => api.post(`/api/reports/daily/push?date=${targetDay}`, {}),
     onSuccess: (res) => setPushMsg(res.ok ? '已推送至钉钉群' : `推送失败：${res.error ?? '未知错误'}`),
     onError: (e) => setPushMsg(`推送失败：${e.message}`),
   })
@@ -104,10 +123,10 @@ export default function DailyPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <DateNav mode="daily" value={day} onChange={setDay} marked={markedSet(index.data?.items)} />
-              <button className="hs-btn" onClick={() => runSync.mutate()} disabled={isBusy}>{runSync.isPending ? '同步中…' : '同步数据'}</button>
+              <button className="hs-btn" onClick={() => runSync.mutate(day)} disabled={isBusy}>{runSync.isPending ? '同步中…' : '同步数据'}</button>
               <button
                 className="hs-btn"
-                onClick={() => { setPushMsg(null); pushDing.mutate() }}
+                onClick={() => { setPushMsg(null); pushDing.mutate(day) }}
                 disabled={isBusy || !pushEnabled.data?.enabled}
                 title={pushEnabled.data?.enabled ? '把当前日报推送到钉钉群' : '未配置 DINGTALK_WEBHOOK'}
               >
@@ -117,13 +136,14 @@ export default function DailyPage() {
           </header>
 
           {pushMsg && <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-3)' }}>{pushMsg}</p>}
+          {actionErr && <p className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-p1)' }}>{actionErr}</p>}
           {isLoading && <DailySkeletonBlock />}
 
           {notFound && (
             <Section title="这一天还没有日报">
               <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-3)' }}>{day} 的报告尚未生成。可先「同步数据」从 Garmin 拉取，或直接生成。</p>
               <div className="flex gap-2">
-                <button className="hs-btn hs-btn-primary" onClick={() => runGenerate.mutate()} disabled={isBusy}>{runGenerate.isPending ? '生成中…' : '生成该日报告'}</button>
+                <button className="hs-btn hs-btn-primary" onClick={() => runGenerate.mutate(day)} disabled={isBusy}>{runGenerate.isPending ? '生成中…' : '生成该日报告'}</button>
               </div>
             </Section>
           )}
@@ -133,9 +153,9 @@ export default function DailyPage() {
           {data && headline && (
             <>
               <TierLabel id="tier-top">顶部 · 当日结论</TierLabel>
-              <DailyHeadlineSection report={data} headline={headline} weekPlanDay={todayPlanDay} weekPlanStatus={weeklyPlan.data?.status ?? null} busy={isBusy} onReanalyze={() => runAnalyze.mutate()} />
+              <DailyHeadlineSection report={data} headline={headline} weekPlanDay={todayPlanDay} weekPlanStatus={weeklyPlan.data?.status ?? null} busy={isBusy} onReanalyze={() => runAnalyze.mutate(day)} />
               <DailyLifestyleCard report={data} />
-              <DailyCoachCard day={day} onConfirmed={invalidate} />
+              <DailyCoachCard day={day} onConfirmed={() => invalidate(day)} />
 
               <TierLabel>中部 · 训练与恢复回顾</TierLabel>
               <Section id="sec-training" title="前一日运动训练回顾" hint="训练内容、分类型负荷与 ACWR（点击图上任意点看当日明细）">
@@ -193,7 +213,7 @@ export default function DailyPage() {
               </Section>
 
               <TierLabel id="tier-bottom">底部 · 详细追溯</TierLabel>
-              <DailyAppendixSection report={data} busy={isBusy} onGenerateAnalysis={() => runAnalyze.mutate()} onShowSource={() => setShowSource(true)} />
+              <DailyAppendixSection report={data} busy={isBusy} onGenerateAnalysis={() => runAnalyze.mutate(day)} onShowSource={() => setShowSource(true)} />
             </>
           )}
         </div>

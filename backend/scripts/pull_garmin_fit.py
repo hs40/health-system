@@ -46,7 +46,13 @@ from typing import Any
 
 import fitdecode
 
-TARGET_ROOT = Path(__file__).resolve().parents[2] / "data" / "raw" / "garmin"
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app.config import get_settings  # noqa: E402
+
+TARGET_ROOT = get_settings().raw_data_dir / "garmin"
 MANIFEST_PATH = TARGET_ROOT / "asset_manifest.json"
 FIT_DIR = TARGET_ROOT / "fit"
 REPORT_DIR = TARGET_ROOT / "_pull_reports"

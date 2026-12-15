@@ -69,6 +69,8 @@ def banister_trimp_1s(
         if isinstance(item, Mapping):
             t_raw = item.get("t_sec", item.get("t"))
             h_raw = item.get("hr_bpm", item.get("hr", item.get("heart_rate")))
+        elif hasattr(item, "t_sec") and hasattr(item, "hr_bpm"):
+            t_raw, h_raw = item.t_sec, item.hr_bpm
         else:
             t_raw, h_raw = item[0], item[1]
         if t_raw is None or h_raw is None:
@@ -153,10 +155,12 @@ def manzi_itrimp(
         return 0.0
     pts: list[tuple[float, float]] = []
     for item in hr_samples:
-        t_raw, h_raw = (
-            (item.get("t_sec", item.get("t")), item.get("hr_bpm", item.get("hr")))
-            if isinstance(item, Mapping) else (item[0], item[1])
-        )
+        if isinstance(item, Mapping):
+            t_raw, h_raw = item.get("t_sec", item.get("t")), item.get("hr_bpm", item.get("hr"))
+        elif hasattr(item, "t_sec") and hasattr(item, "hr_bpm"):
+            t_raw, h_raw = item.t_sec, item.hr_bpm
+        else:
+            t_raw, h_raw = item[0], item[1]
         if t_raw is not None and h_raw is not None and 30.0 <= float(h_raw) <= 230.0:
             pts.append((float(t_raw), float(h_raw)))
     if len(pts) < 2:

@@ -53,38 +53,55 @@ if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/n
   case "$ans" in [Yy]*) ;; *) die "已取消。请先 docker compose down。" ;; esac
 fi
 
-# ---------------- 1. SQLite WAL checkpoint ----------------
-log "1/3 SQLite WAL checkpoint（保证单文件一致）"
+# ---------------- 1. SQLite 在线安全快照 ----------------
+log "1/3 SQLite 在线安全备份（绝不删除运行中 WAL/SHM）"
 PY=""
 for c in backend/.venv/Scripts/python backend/.venv/bin/python python python3; do
   if [ -x "$c" ] || command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
 done
-if [ -n "$PY" ] && [ -f "$DATA_DIR/db/health.db" ]; then
-  "$PY" - "$DATA_DIR/db/health.db" <<'PYEOF'
+TMP_DB_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DB_DIR"' EXIT
+SAFE_DB="$TMP_DB_DIR/health.db"
+if [ -f "$DATA_DIR/db/health.db" ]; then
+  [ -n "$PY" ] || die "存在 health.db 但未找到 python，无法执行 SQLite 在线备份"
+  "$PY" - "$DATA_DIR/db/health.db" "$SAFE_DB" <<'PYEOF'
 import sqlite3, sys
-db = sys.argv[1]
-con = sqlite3.connect(db)
+src_path, dst_path = sys.argv[1], sys.argv[2]
+src = sqlite3.connect(src_path, timeout=30.0)
+dst = sqlite3.connect(dst_path)
 try:
-    row = con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    print(f"  checkpoint: {row}")
+    src.backup(dst)
+    chk = dst.execute("PRAGMA quick_check").fetchone()
+    if not chk or chk[0] != "ok":
+        raise RuntimeError(f"backup quick_check failed: {chk}")
+    print(f"  sqlite online backup ok: {dst_path}")
 finally:
-    con.close()
+    dst.close()
+    src.close()
 PYEOF
-else
-  echo "  跳过（未找到 python 或 health.db）"
 fi
-# 清理可能残留的 WAL/SHM（checkpoint 后已并入主库）
-rm -f "$DATA_DIR/db/health.db-wal" "$DATA_DIR/db/health.db-shm" 2>/dev/null || true
 
 # ---------------- 2. 打包 ----------------
 log "2/3 打包 data/ → $TARBALL"
 mkdir -p "$OUT_DIR"
-# 以 data 为根打包（解压后即 data/...），排除临时/备份目录
-tar -czf "$TARBALL" \
-  --exclude='data/db/health.db-wal' \
-  --exclude='data/db/health.db-shm' \
-  --exclude='data.bak-*' \
-  "$DATA_DIR"
+# 以 data 为根打包（解压后即 data/...），排除动态 DB/WAL/SHM，替换为安全备份的 health.db
+if [ -f "$SAFE_DB" ]; then
+  mkdir -p "$TMP_DB_DIR/data/db"
+  mv "$SAFE_DB" "$TMP_DB_DIR/data/db/health.db"
+  tar -czf "$TARBALL" \
+    --exclude='data/db/health.db' \
+    --exclude='data/db/health.db-wal' \
+    --exclude='data/db/health.db-shm' \
+    --exclude='data.bak-*' \
+    "$DATA_DIR" \
+    -C "$TMP_DB_DIR" data/db/health.db
+else
+  tar -czf "$TARBALL" \
+    --exclude='data/db/health.db-wal' \
+    --exclude='data/db/health.db-shm' \
+    --exclude='data.bak-*' \
+    "$DATA_DIR"
+fi
 ls -lh "$TARBALL" | awk '{print "  产物：" $9 " (" $5 ")"}'
 
 # ---------------- 3. 可选：scp 到 NAS ----------------

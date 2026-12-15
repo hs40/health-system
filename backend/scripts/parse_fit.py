@@ -20,6 +20,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 
+from app.config import get_settings  # noqa: E402
 from app.parsers.fit import (  # noqa: E402
     FitCrossCheckError,
     FitParseError,
@@ -28,10 +29,11 @@ from app.parsers.fit import (  # noqa: E402
     write_jsonl_gz,
 )
 
-FIT_DIR = ROOT / "data" / "raw" / "garmin" / "fit"
-JSONL_DIR = ROOT / "data" / "raw" / "garmin" / "fit_jsonl"
+_GARMIN_RAW = get_settings().raw_data_dir / "garmin"
+FIT_DIR = _GARMIN_RAW / "fit"
+JSONL_DIR = _GARMIN_RAW / "fit_jsonl"
 INDEX_PATH = JSONL_DIR / "_index.json"
-REPORT_DIR = ROOT / "data" / "raw" / "garmin" / "_parse_reports"
+REPORT_DIR = _GARMIN_RAW / "_parse_reports"
 BATCH = 5000
 
 

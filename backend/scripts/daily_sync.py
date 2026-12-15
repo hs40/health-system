@@ -51,7 +51,13 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
-LOG_DIR = ROOT / "data" / "logs"
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app.config import get_settings  # noqa: E402
+
+_SETTINGS = get_settings()
+LOG_DIR = _SETTINGS.audit_dir.parent / "logs"
 LAST_PATH = LOG_DIR / "daily-last.json"
 
 STEP_TIMEOUT_SEC = 3600
@@ -91,8 +97,8 @@ STEPS_VERIFY: tuple[Step, ...] = (
 STEPS_WEEKLY: tuple[Step, ...] = (
     Step(
         "verify_health_full",
-        "云端校验（健康全量 473 天）",
-        ("verify_cloud.py", "--scope", "health", "--full"),
+        "本地与云端一致性校验（全量）",
+        ("verify_sync.py", "--online"),
     ),
     Step("md_report", "更新同步状态文档", ("render_status_doc.py", "--profile", "weekly")),
 )

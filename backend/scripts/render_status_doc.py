@@ -35,9 +35,12 @@ BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 
-RAW = ROOT / "data" / "raw"
+from app.config import get_settings  # noqa: E402
+
+_SETTINGS = get_settings()
+RAW = _SETTINGS.raw_data_dir
 GARMIN_RAW = RAW / "garmin"
-LOG_DIR = ROOT / "data" / "logs"
+LOG_DIR = _SETTINGS.audit_dir.parent / "logs"
 DOC = ROOT / "数据同步状态.md"   # 根目录：此文件入库（docs/ 为本地文档，不入库）
 
 RECENT_DAYS = 7

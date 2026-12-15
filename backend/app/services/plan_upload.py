@@ -150,8 +150,9 @@ def scheduled_on(settings: Settings, day: dt.date) -> list[dict]:
 
 
 def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> UploadResult:
-    """对 unknown 任务回读 Garmin 真实状态并落库。"""
+    """对 unknown 任务回读 Garmin 真实状态并落库，同时解锁 TaskRunRow。"""
     row, ts = _require_session(session, session_id)
+    run = task_state.find_by_key(session, _idem(session_id))
     if items := scheduled_on(settings, ts.date):
         first = items[0]
         row.garmin_workout_id = first.get("workoutId") or row.garmin_workout_id
@@ -159,6 +160,8 @@ def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> 
         row.status = SessionStatus.UPLOADED.value
         session.add(row)
         session.commit()
+        if run is not None:
+            task_state.finish(session, run.id, TaskStatus.SUCCESS)
         audit(
             session, AuditCategory.UPLOAD, ref=session_id,
             detail={"op": "reconcile", "result": "found", "item": first},
@@ -169,6 +172,16 @@ def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> 
             garmin_workout_id=row.garmin_workout_id,
             garmin_scheduled_id=row.garmin_scheduled_id,
             message="回读确认：Garmin 端已存在该日课程",
+        )
+    if run is not None:
+        task_state.finish(
+            session,
+            run.id,
+            TaskStatus.FAILED,
+            error=TaskError(
+                code=ErrorCode.EXTERNAL_UNKNOWN.value,
+                message="回读确认 Garmin 端无该日课程",
+            ),
         )
     audit(
         session, AuditCategory.UPLOAD, ref=session_id,

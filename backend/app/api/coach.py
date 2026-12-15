@@ -73,7 +73,10 @@ def generate_proposal(
     session: Session = Depends(get_session),
 ) -> DailyProposalResponse:
     """生成或刷新指定日期的动态调课建议单（绝不静默上传佳明）。"""
-    return generate_daily_proposal(session, day or dt.date.today(), get_settings(), use_llm=use_llm)
+    from app.domain.dates import local_today
+
+    settings = get_settings()
+    return generate_daily_proposal(session, day or local_today(settings), settings, use_llm=use_llm)
 
 
 @router.post("/daily-proposal/{proposal_id}/confirm", response_model=DailyProposalConfirmResponse)

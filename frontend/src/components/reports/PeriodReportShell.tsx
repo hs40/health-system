@@ -16,6 +16,7 @@ export function PeriodReportShell({
   onChange,
   marked,
   notice,
+  errorText,
   isLoading,
   showEmpty,
   emptyTitle,
@@ -35,6 +36,7 @@ export function PeriodReportShell({
   onChange: (next: string) => void
   marked: Set<string>
   notice?: string
+  errorText?: string | null
   isLoading: boolean
   showEmpty: boolean
   emptyTitle: string
@@ -58,6 +60,12 @@ export function PeriodReportShell({
             </div>
             <DateNav mode={mode} value={value} onChange={onChange} marked={marked} notice={notice} />
           </header>
+
+          {errorText && (
+            <Section title="操作或读取失败">
+              <p className="text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-p1)' }}>{errorText}</p>
+            </Section>
+          )}
 
           {isLoading && <div className="hs-card hs-skeleton h-40" />}
 

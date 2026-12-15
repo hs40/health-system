@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from app.config import get_settings
 from app.db.models import GarminActivityRecordRow
 from app.domain import load as load_domain
 from app.domain.algo_version import algo_versions
@@ -199,11 +200,12 @@ def build_load_series(session: Session, start: dt.date, end: dt.date) -> dict[st
             "not_computable": list(row.not_computable) if row else [],
             "unverified_sports": dict(row.unverified_sports) if row else {},
         })
+    prof = effective_training_profile(session, get_settings())
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "days": days,
-        "hr_params": hr_mod.params().to_dict(),
+        "hr_params": hr_mod.params(max_hr=prof.max_hr, rest_hr=prof.rest_hr).to_dict(),
         "reference_loads": ref_loads,
         "vl_to_hrss_k": vl_k,
         "vl_ref_kg": vl_ref,

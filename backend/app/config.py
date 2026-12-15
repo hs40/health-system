@@ -61,17 +61,17 @@ class Settings(BaseSettings):
     risk_rule_version: str = "2.3.0"
     enable_shadow_audit: bool = True
 
-    # —— 和风天气（E3/E20/E21/E22，阶段②使用）——
-    qweather_api_host: str = "mh5eggpt58.re.qweatherapi.com"
-    qweather_jwt_kid: str = "KHPN5E55QA"                 # 凭据 ID（控制台实际值）
-    qweather_jwt_iss: str = "Q17D5568C6"                 # 开发者 ID
-    qweather_jwt_sub: str = "4KTHBX5GGE"                 # 项目 ID
+    # —— 和风天气（E3/E20/E21/E22，实际凭据仅由 .env 注入，禁止硬编码真实值）——
+    qweather_api_host: str = ""
+    qweather_jwt_kid: str = ""                           # 凭据 ID（由 .env 注入）
+    qweather_jwt_iss: str = ""                           # 开发者 ID（由 .env 注入）
+    qweather_jwt_sub: str = ""                           # 项目 ID（由 .env 注入）
     # 私钥位于**仓库根** `secrets/`，而进程 CWD 为 `backend/`（uvicorn 从 backend 启动）
     # → 必须用 `../` 回退一级，否则会去 `backend/secrets/` 找（不存在，天气认证恒失败）。
     # 与 ``db_path`` / ``audit_dir`` 等路径的既有约定一致（见 backend/.env）。
     qweather_private_key_path: Path = Path("../secrets/qweather_ed25519_private.pem")
     qweather_jwt_ttl_sec: int = 900                      # token 有效期（≤86400）
-    qweather_location: str = "安徽省安庆市宜秀区"          # 默认训练区域（E21）
+    qweather_location: str = ""                          # 默认训练区域（由 .env 注入）
     # 解析后缓存（首次调用写入）：
     qweather_location_id: str | None = None
     qweather_lat: str | None = None
@@ -126,12 +126,10 @@ class Settings(BaseSettings):
 
     # —— 钉钉群机器人（日报推送，2026-10-26）——
     # webhook 为空 = 功能禁用（前端按钮显示但禁用；定时任务跳过推送）。
-    dingtalk_webhook: str = ""
-    dingtalk_secret: str = ""  # 机器人「加签」密钥；关键词模式留空
-    # 钉钉日报「查看完整报告」链接前缀（对外访问地址，公网域名）。
-    # 2026-11-05：改用域名，旧 http://192.168.2.10:18080 随 NAS 换 IP 已失效。
-    # 部署时仍可用 .env 的 APP_BASE_URL 覆盖（env_file 优先级更高）。
-    app_base_url: str = "http://hs.qingtianjian.com:18080"
+    dingtalk_webhook: SecretStr | None = None
+    dingtalk_secret: SecretStr | None = None  # 机器人「加签」密钥；关键词模式留空
+    # 钉钉日报「查看完整报告」链接前缀（对外访问地址，仅由 .env 注入）。
+    app_base_url: str = "http://localhost:18080"
 
     @staticmethod
     def _secret_present(value: SecretStr | None) -> bool:
@@ -146,6 +144,11 @@ class Settings(BaseSettings):
     def llm_ready(self) -> bool:
         """LLM 是否已配置可用（Key 非空）。"""
         return self._secret_present(self.llm_api_key)
+
+    @property
+    def dingtalk_ready(self) -> bool:
+        """钉钉机器人 Webhook 是否已配置可用。"""
+        return self._secret_present(self.dingtalk_webhook)
 
     @property
     def qweather_ready(self) -> bool:

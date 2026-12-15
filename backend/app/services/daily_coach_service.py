@@ -21,6 +21,7 @@ from app.domain.daily_adjustment import (
     evaluate_daily_adjustment,
     validate_session_against_verdict,
 )
+from app.domain.dates import local_today
 from app.domain.environment_rules import evaluate_environment
 from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.load.acwr import load_metrics_on
@@ -66,7 +67,7 @@ _DAILY_COACH_SYSTEM = (
     "绝不超越安全上限；原定跑步除非天气强制室内或降级护栏，不得擅自替换成力量训练；"
     "生活建议方面可温和提示力量训练尽量在 19:30 前完成以减少睡前交感兴奋，但绝不因时间阻断力量课；"
     "组间休息按目标分层控制（最大力量 120–240s，减脂增肌 60–90s，肌耐力循环 30–60s），"
-    "严禁连续两天力量或高强度跑次日力量。"
+    "若昨日已进行力量训练仅温和提醒错开目标肌群并注意组间恢复（不做硬禁止）；昨日高强度跑次日禁止力量。"
     f"{NO_EQUIPMENT_CARDIO_PROMPT_HINT}"
     "营养补水、CR-09 禁忌与执教口令必须严格复述给定 JSON 中的 deterministic_nutrition "
     "与 knowledge_refs（严禁擅自改写蛋白/碳水克重区间或放宽规则限制，只做通俗解读与口令呈现）。"
@@ -265,12 +266,18 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     lm = load_metrics_on(loads, day)
     prof = effective_training_profile(session, settings)
     weather_indoor, weather_reason = False, None
-    env = get_environment(session, day)
-    if (env is None or not env.available) and getattr(settings, "qweather_ready", False):
+    if day == local_today(settings) and getattr(settings, "qweather_ready", False):
+        cached_env = get_environment(session, day)
         try:
-            env = fetch_environment(session, day, settings)
+            fresh_env = fetch_environment(session, day, settings)
+            env = fresh_env if (fresh_env is not None and fresh_env.available) else (
+                cached_env if (cached_env is not None and cached_env.available) else fresh_env
+            )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("懒加载实时天气失败（跳过环境约束）: %s", exc)
+            logger.warning("实时天气拉取失败（回退读取缓存）: %s", exc)
+            env = cached_env
+    else:
+        env = get_environment(session, day)
     if env is not None:
         env_dec = evaluate_environment(
             temp_c=env.temp_c, is_rain=env.is_rain,
@@ -342,20 +349,22 @@ def _merge_sse_bridge_verdict(
             and inp.planned_session is not None
             and inp.planned_session.sport is Sport.RUNNING
         )
-        consec_str = inp.yesterday_sport is Sport.STRENGTH
+        consec_str = inp.yesterday_sport == Sport.STRENGTH.value
         high_run_yest = inp.yesterday_high_intensity_run
-        strength_forbidden = bool(bridge.strength_forbidden or consec_str or high_run_yest)
+        strength_forbidden = bool(bridge.strength_forbidden or high_run_yest)
         if bridge.strength_forbidden and not strength_reason:
             strength_reason = next(
                 (n for n in bridge.policy_notes if "力量" in n),
                 "SSE 策略护栏今日禁止力量训练",
             )
-        elif consec_str:
-            strength_reason = "昨日已练力量，禁止连续两天力量"
         elif high_run_yest:
             strength_reason = "昨日高强度跑，今日禁止力量训练"
         elif not strength_forbidden:
             strength_reason = None
+        if consec_str:
+            consec_note = "提醒：昨日已进行力量训练，今日可错开目标肌群并注意组间恢复"
+            if consec_note not in reasons:
+                reasons.append(consec_note)
 
         if bridge.host_priority is PriorityLevel.REST:
             decision = CoachDecision.REST
@@ -595,6 +604,29 @@ def generate_daily_proposal(
     )
     assert res is not None
     return res
+
+
+def refresh_today_weather_and_proposal(
+    session: Session, target: dt.date, settings: Settings,
+) -> None:
+    """当日手动同步或重算日报后，现拉实时天气并自动刷新未确认的今日建议课表。"""
+    if target != local_today(settings):
+        return
+    if getattr(settings, "qweather_ready", False):
+        try:
+            fetch_environment(session, target, settings)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("刷新当日实时天气失败（跳过）: %s", exc)
+    latest = session.exec(
+        select(DailyPlanProposalRow)
+        .where(DailyPlanProposalRow.date == target)
+        .order_by(DailyPlanProposalRow.created_at.desc())  # type: ignore[attr-defined]
+    ).first()
+    if latest is None or latest.status not in ("confirmed", "synced"):
+        try:
+            generate_daily_proposal(session, target, settings, use_llm=False)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("联动刷新当日建议课表失败（跳过）: %s", exc)
 
 
 def confirm_daily_proposal(

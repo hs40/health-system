@@ -9,10 +9,17 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sqlite3
 import sys
 from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app.config import get_settings  # noqa: E402
 
 _TAG_KEYWORDS: dict[str, tuple[str, ...]] = {
     "running": ("跑步", "马拉松", "vdot", "daniels", "hansons", "pfitzinger", "坡度", "配速"),
@@ -133,14 +140,15 @@ def split_markdown_chunks(
 
 
 def build_fts_index(source_md: Path, output_db: Path) -> int:
-    """读取本地 Markdown 切分并构建 SQLite FTS5 (`tokenize='trigram'`) 索引库。"""
+    """读取本地 Markdown 切分并原子构建 SQLite FTS5 (`tokenize='trigram'`) 索引库。"""
     raw = source_md.read_text(encoding="utf-8")
     chunks = split_markdown_chunks(raw)
     output_db.parent.mkdir(parents=True, exist_ok=True)
-    if output_db.exists():
-        output_db.unlink()
+    tmp_db = output_db.with_name(f"{output_db.name}.tmp")
+    if tmp_db.exists():
+        tmp_db.unlink()
 
-    conn = sqlite3.connect(str(output_db))
+    conn = sqlite3.connect(str(tmp_db))
     try:
         conn.executescript(
             """
@@ -171,8 +179,13 @@ def build_fts_index(source_md: Path, output_db: Path) -> int:
         )
         conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
         conn.commit()
-    finally:
+    except Exception:
         conn.close()
+        tmp_db.unlink(missing_ok=True)
+        raise
+    else:
+        conn.close()
+    os.replace(tmp_db, output_db)
     return len(chunks)
 
 
@@ -182,8 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--output",
         type=Path,
-        default=Path("./data/knowledge/sports_science.fts.db"),
-        help="输出只读 FTS5 SQLite 路径（默认 ./data/knowledge/sports_science.fts.db）",
+        default=get_settings().knowledge_db_path,
+        help="输出只读 FTS5 SQLite 路径（默认读取 Settings.knowledge_db_path）",
     )
     args = ap.parse_args(argv)
     if not args.source.is_file():

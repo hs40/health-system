@@ -38,13 +38,16 @@ def generate_pfitzinger_week(
 
     d_to_race = max(0, (total_weeks - w) * 7)
     is_final_taper = d_to_race < 10
+    d1_km = lt_km if not is_final_taper else rec_km
+    d6_km = long_km if not is_final_taper else round(long_km * 0.45, 1)
+    actual_weekly_km = round(rec_km + d1_km + mlr_km + rec_km + ga_km + d6_km, 1)
 
     sessions = [
         RunSessionSpec(day_index=0, run_type="RECOVERY", distance_km=rec_km, duration_min=35),
         RunSessionSpec(
             day_index=1,
             run_type="LT" if not is_final_taper else "GA",
-            distance_km=lt_km if not is_final_taper else rec_km,
+            distance_km=d1_km,
             duration_min=55,
             is_sos_or_hard=not is_final_taper,
             target_vdot=vdot,
@@ -62,14 +65,14 @@ def generate_pfitzinger_week(
             run_type="GA",
             distance_km=ga_km,
             duration_min=50,
-            is_double_session=(weekly_km > 120.7),
+            is_double_session=(not is_final_taper and actual_weekly_km > 120.7),
             target_pace_note="GA + 6-10×100m Strides",
         ),
         RunSessionSpec(day_index=5, run_type="OFF", distance_km=0.0, duration_min=0),
         RunSessionSpec(
             day_index=6,
             run_type="LONG",
-            distance_km=long_km if not is_final_taper else round(long_km * 0.45, 1),
+            distance_km=d6_km,
             duration_min=150,
             is_sos_or_hard=False,
             days_to_race=d_to_race,
