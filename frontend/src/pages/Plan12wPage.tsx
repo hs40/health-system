@@ -61,14 +61,14 @@ const scheduleFromPlan = (p: Plan12Week): ScheduleState => ({
   initialized: true,
 })
 
-const fmtBenchmarkVal = (key: string, val: number | null, unit: string) =>
-  val == null
-    ? '暂无数据'
-    : key === 'lt_pace_sec_per_km'
-      ? `${Math.floor(val / 60)}'${String(Math.round(val % 60)).padStart(2, '0')}"/km`
-      : key === 'pullup_stage'
-        ? `Stage ${Math.round(val)}`
-        : `${val}${unit ? ` ${unit}` : ''}`
+const fmtBenchmarkVal = (key: string, val: number | null, unit: string) => {
+  if (val == null) return '暂无数据'
+  if (key === 'lt_pace_sec_per_km') {
+    const totalSec = Math.round(val)
+    return `${Math.floor(totalSec / 60)}'${String(totalSec % 60).padStart(2, '0')}"/km`
+  }
+  return key === 'pullup_stage' ? `Stage ${Math.round(val)}` : `${val}${unit ? ` ${unit}` : ''}`
+}
 
 export default function Plan12wPage() {
   const qc = useQueryClient()

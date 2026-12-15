@@ -1,6 +1,6 @@
 {
   "version": "3.1.0",
-  "count": 84,
+  "count": 87,
   "exercises": [
     {
       "exercise_id": "triceps_extension",
@@ -757,7 +757,34 @@
       "movement_pattern_8": "vertical_push",
       "equipment": "RINGS",
       "blacklisted": true
+    },
+    {
+      "exercise_id": "romanian_deadlift",
+      "name_en": "Romanian Deadlift",
+      "name_zh": "罗马尼亚硬拉",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "hip_dominant",
+      "equipment": "DUMBBELL",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "glute_bridge",
+      "name_en": "Glute Bridge",
+      "name_zh": "自重臀桥",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "hip_dominant",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
+    },
+    {
+      "exercise_id": "single_leg_hip_hinge",
+      "name_en": "Single-Leg Hip Hinge",
+      "name_zh": "单腿髋铰链",
+      "modality": "STRENGTH",
+      "movement_pattern_8": "hip_dominant",
+      "equipment": "NONE_BODYWEIGHT",
+      "blacklisted": false
     }
   ],
-  "sha256": "828d98968decfb24857815564b1e7fa7959dac1ce14ce99ff3420668cb570e05"
+  "sha256": "b9ce17d43227b0466e15639afc71270d0c0824aa27587f87f41731084fc280e6"
 }

@@ -62,11 +62,11 @@ def generate_daniels_week(
                 for i in range(7)
             ],
         )
-    wkm = max(20.0, float(weekly_distance_km))
-    t_km = round(min(wkm * 0.08, 12.0), 1)
-    long_km = round(min(wkm * (0.24 if wkm >= 64.4 else 0.28), 32.0), 1)
+    wkm = float(weekly_distance_km)
+    t_km = round(min(wkm * 0.08, 12.0, 42.2), 1)
+    long_km = round(min(wkm * (0.24 if wkm >= 64.4 else 0.28), 32.0, 42.2), 1)
     rem = max(0.0, wkm - t_km - long_km)
-    e_each = round(rem / 4.0, 1)
+    e_each = round(min(42.2, rem / 4.0), 1)
     sessions = [
         RunSessionSpec(day_index=0, run_type="E", distance_km=e_each, duration_min=40),
         RunSessionSpec(

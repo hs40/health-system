@@ -12,9 +12,15 @@ logger = logging.getLogger("hs.storage.raw_store")
 
 
 def read_raw_json(raw_root: Path, dataset: str, day: dt.date) -> Any | None:
-    """读取 ``<raw_root>/<dataset>/<YYYY-MM-DD>.json``；不存在返回 ``None``。"""
+    """读取 ``<raw_root>/<dataset>/<YYYY-MM-DD>.json``；不存在或损坏返回 ``None``。"""
     p = raw_root / dataset / f"{day.isoformat()}.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        logger.warning("读取损坏或不可读原文件 %s 失败（返回 None）: %s", p, e)
+        return None
 
 
 def load_raw_dataset(raw_root: Path, dataset: str) -> dict[str, Any]:

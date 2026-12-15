@@ -107,7 +107,7 @@ def assess_readiness(
         ln_z = z_score(
             eff_ln_rmssd,
             c.ln_rmssd_baseline_mean,
-            c.ln_rmssd_baseline_std or 0.15,
+            c.ln_rmssd_baseline_std if c.ln_rmssd_baseline_std is not None else 0.15,
             lower_is_better=False,
             std_floor=0.05,
         )
@@ -144,7 +144,7 @@ def assess_readiness(
         rhr_z = z_score(
             telemetry.rhr_bpm,
             c.rhr_baseline_mean,
-            c.rhr_baseline_std or 3.0,
+            c.rhr_baseline_std if c.rhr_baseline_std is not None else 3.0,
             lower_is_better=True,
             std_floor=2.0,
         )
@@ -176,6 +176,20 @@ def assess_readiness(
     else:
         score = 75.0
         notes.append("无有效生理维度，默认中性准备度 75.0")
+
+    # 亚极量心率环境热漂移与高海拔校正（先于 ENDURANCE_OT 判定）
+    hr_ex_res = None
+    hr_ex_corrected_delta_bpm: float | None = None
+    if telemetry.hr_ex_bpm is not None and telemetry.hr_ex_baseline_bpm is not None:
+        hr_ex_res = adjust_hr_ex_environment(
+            telemetry.hr_ex_bpm,
+            telemetry.hr_ex_baseline_bpm,
+            temp_delta_c=c.ambient_temp_delta_c,
+            altitude_m=c.altitude_m,
+        )
+        hr_ex_corrected_delta_bpm = (
+            hr_ex_res.temp_corrected_pct_change / 100.0 * float(telemetry.hr_ex_baseline_bpm)
+        )
 
     # 过度训练分级状态机（T-19 / T-18）
     ot_class = OtClassification.NONE
@@ -213,11 +227,7 @@ def assess_readiness(
             and telemetry.rhr_bpm - c.rhr_baseline_mean >= 5.0
             and (c.consecutive_rhr_elevated_days >= 3 or c.hooper_low_fatigue_days >= 3)
         )
-        or (
-            telemetry.hr_ex_bpm is not None
-            and telemetry.hr_ex_baseline_bpm is not None
-            and telemetry.hr_ex_bpm - telemetry.hr_ex_baseline_bpm > 7.0
-        )
+        or (hr_ex_corrected_delta_bpm is not None and hr_ex_corrected_delta_bpm > 7.0)
     ):
         ot_class = OtClassification.ENDURANCE_OT
         notes.append("连续 >=3 天晨脉 >=+5 bpm 或次最大心率 >+7 bpm：触发耐力过度训练拦截")
@@ -225,17 +235,10 @@ def assess_readiness(
         ot_class = OtClassification.NFOR
         notes.append("持续高疲劳 >7 天或性能下降 >=10%：判定 NFOR 风险")
 
-    if telemetry.hr_ex_bpm is not None and telemetry.hr_ex_baseline_bpm is not None:
-        hr_ex_res = adjust_hr_ex_environment(
-            telemetry.hr_ex_bpm,
-            telemetry.hr_ex_baseline_bpm,
-            temp_delta_c=c.ambient_temp_delta_c,
-            altitude_m=c.altitude_m,
-        )
-        if hr_ex_res.altitude_red_flag:
-            notes.append(hr_ex_res.note)
-            if ot_class is OtClassification.NONE:
-                ot_class = OtClassification.ENDURANCE_OT
+    if hr_ex_res is not None and hr_ex_res.altitude_red_flag:
+        notes.append(hr_ex_res.note)
+        if ot_class is OtClassification.NONE:
+            ot_class = OtClassification.ENDURANCE_OT
 
     # APRE 20% 1RM 蹲跳峰值速度触发器（±3%）
     vel_drop = vel_boost = False

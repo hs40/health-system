@@ -254,7 +254,7 @@ export default function TrainingDetailPage() {
             </div>
           </div>
 
-          {data.activity ? <DetailBody activity={data.activity} /> : (
+          {data.activity ? <DetailBody key={data.activity.activity_id} activity={data.activity} /> : (
             <div className="hs-card text-center">
               <p className="text-[var(--hs-fs-body)] font-semibold" style={{ color: 'var(--hs-ink)' }}>这一天没有训练记录</p>
               <p className="mt-1 text-[var(--hs-fs-small)]" style={{ color: 'var(--hs-ink-4)' }}>可以用上一天 / 下一天继续浏览，或返回日历。</p>

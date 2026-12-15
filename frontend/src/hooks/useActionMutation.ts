@@ -28,7 +28,8 @@ export function useActionMutation<TData = unknown, TVars = void>(
     },
     onError: (err, vars) => {
       if (opts.setStatus) {
-        opts.setStatus(`${opts.errorPrefix ?? '操作失败'}：[${err.code}] ${err.message}`, true)
+        const detail = err.code ? `[${err.code}] ${err.message}` : err.message
+        opts.setStatus(`${opts.errorPrefix ?? '操作失败'}：${detail}`, true)
       }
       opts.onError?.(err, vars)
     },

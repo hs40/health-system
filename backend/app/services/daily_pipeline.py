@@ -44,11 +44,26 @@ def _ensure_previous_day_activities(
         except AppError:
             return False
 
-    if not raw or load_range(session, y, y):
+    if not raw:
         return False
-    if recompute_day_load(session, y, settings) is None:
+    existing = load_range(session, y, y)
+    raw_count = len(raw) if isinstance(raw, list) else 1
+    if existing:
+        prev = existing[0]
+        prev_sport_count = len(prev.by_sport or {})
+        if raw_count <= prev_sport_count and float(prev.combined or 0.0) > 0.0:
+            return False
+    new_load = recompute_day_load(session, y, settings)
+    if new_load is None:
         return False
     refresh_acwr(session, y)
+    if existing:
+        prev = existing[0]
+        if (
+            abs(float(new_load.combined or 0.0) - float(prev.combined or 0.0)) <= 1e-6
+            and (new_load.by_sport or {}) == (prev.by_sport or {})
+        ):
+            return False
     return True
 
 

@@ -108,6 +108,7 @@ def build_recovery_protocol(
     sprint_duration_sec: float | None = None,
     interval_duration_sec: float | None = None,
     acute_injury_72h: bool = False,
+    force_mandatory_rest: bool = False,
 ) -> RecoveryProtocol:
     """循证恢复协议推荐器（含增肌冷疗钝化护栏 T-06、短冲刺被动恢复 T-09）。"""
     modalities = ["渐进被动休息", "轻度活动度松解"]
@@ -133,7 +134,7 @@ def build_recovery_protocol(
         contras.append("急性软组织损伤 <72h 全局锁定禁止一切拉伸")
 
     prio: str = "standard"
-    if readiness.zone is ReadinessZone.RED:
+    if force_mandatory_rest or readiness.zone is ReadinessZone.RED:
         prio = "mandatory_rest"
     elif readiness.zone is ReadinessZone.ORANGE:
         prio = "enhanced"
@@ -220,6 +221,7 @@ def arbitrate(
             recovery_protocol=build_recovery_protocol(
                 profile, readiness, completed_strength=c.completed_strength_session,
                 acute_injury_72h=acute_72h,
+                force_mandatory_rest=True,
             ),
             main_blocks_cleared=True,
         )
@@ -266,7 +268,8 @@ def arbitrate(
             blocked_modalities=["HIIT", "STRENGTH_MAX", "PLYOMETRICS"],
             arbitration_notes=notes,
             recovery_protocol=build_recovery_protocol(
-                profile, readiness, completed_strength=c.completed_strength_session
+                profile, readiness, completed_strength=c.completed_strength_session,
+                force_mandatory_rest=True,
             ),
             main_blocks_cleared=True,
         )
@@ -355,8 +358,12 @@ def arbitrate(
         p3_hits.append(
             "CR-06 力量前 24h 白名单：拦截路跑 HIIT，替换为功率车/滑雪机 Type 1/3 无冲击短中程"
         )
-    if c.hiit_sessions_this_week > 2 and profile.primary_goal in (
-        PrimaryGoal.STRENGTH_MAX, PrimaryGoal.HYPERTROPHY
+    if (
+        (
+            (c.hiit_sessions_this_week >= 2 and c.planned_modality is SportModality.HIIT)
+            or c.hiit_sessions_this_week > 2
+        )
+        and profile.primary_goal in (PrimaryGoal.STRENGTH_MAX, PrimaryGoal.HYPERTROPHY)
     ):
         blocked.append("HIIT_OVER_2_PER_WK")
         p3_hits.append("CR-06 力量周期 HIIT 周上限 (<=2 次/周) 已达上限")

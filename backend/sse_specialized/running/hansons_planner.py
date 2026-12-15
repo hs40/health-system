@@ -36,10 +36,11 @@ def generate_hansons_week(
         tue_note = f"Hansons Strength 9.7 km @ {pace_ref}"
 
     long_cap = 22.5 if is_half else 25.7
-    long_dist = round(min(long_cap, weekly_peak_km * 0.27), 1)
-    tempo_dist = round(min(16.1 if not is_half else 11.3, weekly_peak_km * 0.16), 1)
-    easy_rem = max(18.0, weekly_peak_km - tue_dist - tempo_dist - long_dist)
-    e_each = round(easy_rem / 3.0, 1)
+    long_dist = round(min(long_cap, weekly_peak_km * 0.27, 42.2), 1)
+    tempo_dist = round(min(16.1 if not is_half else 11.3, weekly_peak_km * 0.16, 42.2), 1)
+    tue_dist = round(min(tue_dist, weekly_peak_km, 42.2), 1)
+    easy_rem = max(0.0, float(weekly_peak_km) - tue_dist - tempo_dist - long_dist)
+    e_each = round(min(42.2, easy_rem / 3.0), 1)
 
     d_to_race = max(0, (18 - w) * 7)
     # 赛前 10 天 (D-10) 内降为纯轻松与彩排

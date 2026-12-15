@@ -144,11 +144,13 @@ export function TrainingLoadSection() {
           )
         }
         if (day?.aerobic_efficiency != null) lines.push(`有氧效率 EF：${day.aerobic_efficiency.toFixed(3)}`)
+        const escapeHtml = (s: string) =>
+          s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
         for (const nc of day?.not_computable ?? [])
-          lines.push(`<span style="color:#b91c1c">不可计算：${sportLabel(nc.sport ?? '?')}${nc.reason ? `（${nc.reason}）` : ''}</span>`)
+          lines.push(`<span style="color:#b91c1c">不可计算：${escapeHtml(sportLabel(nc.sport ?? '?'))}${nc.reason ? `（${escapeHtml(nc.reason)}）` : ''}</span>`)
         for (const [sport, status] of Object.entries(day?.unverified_sports ?? {}))
-          lines.push(`<span style="color:#92400e">${sportLabel(sport)}：${VERIFY_LABELS[status] ?? status}</span>`)
-        if (day?.acwr_note) lines.push(`<span style="color:#92400e">${day.acwr_note}</span>`)
+          lines.push(`<span style="color:#92400e">${escapeHtml(sportLabel(sport))}：${escapeHtml(VERIFY_LABELS[status] ?? status)}</span>`)
+        if (day?.acwr_note) lines.push(`<span style="color:#92400e">${escapeHtml(day.acwr_note)}</span>`)
         return lines.join('<br/>')
       },
     },

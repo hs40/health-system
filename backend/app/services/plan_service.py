@@ -236,12 +236,31 @@ def sync_weekly_plan_to_garmin(
 
     items: list[WeeklySyncGarminItem] = []
     synced_count = 0
+    today = dt.date.today()
     for d in plan.days:
         if d.session is None:
             items.append(
                 WeeklySyncGarminItem(date=d.date, status="rest", message="休息日，无需同步")
             )
             continue
+        if d.date == today:
+            prop = latest_active_proposal(session, today)
+            if prop is not None and (
+                prop.decision == "rest" or prop.status in ("confirmed", "kept_original")
+            ):
+                is_rest_prop = prop.decision == "rest"
+                items.append(
+                    WeeklySyncGarminItem(
+                        date=d.date,
+                        status="rest" if is_rest_prop else "skipped",
+                        message=(
+                            "今日已由当日门控设为休息日，保留状态未覆盖"
+                            if is_rest_prop
+                            else "今日已有已确认的当日调课，保留当日安排未覆盖"
+                        ),
+                    )
+                )
+                continue
         ts = confirm_and_save_session(session, d.session, d.date, upload_allowed=True)
         up = upload_session(session, ts.id, settings, schedule=False, force_update=True)
         synced_count += int(up.status == "uploaded")

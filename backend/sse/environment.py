@@ -94,7 +94,7 @@ def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
             if cap_zone is None:
                 cap_zone = "Z3"
             advisories.append(f"热习服 Day {d} (4-7)：户外有氧容量 ×0.80，锁定 <=Z3")
-        elif d < 10:
+        elif d <= 10:
             vol_mult = min(vol_mult, 0.90)
             advisories.append(f"热习服 Day {d} (8-10)：户外有氧容量 ×0.90")
 

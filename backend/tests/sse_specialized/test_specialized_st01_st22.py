@@ -390,7 +390,7 @@ class TestS2StrengthST07ToST12AndST21ST22:
             )
         )
         assert w8.periodization_mode == "DUP_5D"
-        assert w8.days[4]["timer"] == "STAPPER"
+        assert w8.days[4]["timer"] == "stapper"
         assert w8.days[4]["duration_sec"] == 1200
         assert w8.autoregulation_action == "UPGRADE_VARIATION"
 

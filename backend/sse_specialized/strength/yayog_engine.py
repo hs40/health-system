@@ -11,6 +11,7 @@ from sse_specialized.strength.schemas import (
     YayogGateTestInput,
     YayogPlanRequest,
     YayogTier,
+    YayogTimerMode,
 )
 
 LADDER_DURATIONS_2E: dict[YayogTier, int] = {
@@ -83,7 +84,7 @@ def autoregulate_interval_reps(
     """间隔组自动调节：若 3 组均触顶（>=12 次），下节课自动升阶（UPGRADE_VARIATION）。"""
     if len(logged_sets) >= 3 and all(r >= 12 for r in logged_sets[-3:]):
         return "UPGRADE_VARIATION"
-    if logged_sets and min(logged_sets) < 8:
+    if logged_sets and min(logged_sets[-3:]) < 8:
         return "DOWNGRADE_VARIATION"
     return "HOLD"
 
@@ -132,7 +133,12 @@ def generate_yayog_week(req: YayogPlanRequest) -> YayogDirective:
             {"day": 2, "focus": "legs", "timer": "density_interval", "duration_sec": 720},
             {"day": 3, "focus": "pull", "timer": "ladder", "duration_sec": ladder_sec},
             {"day": 4, "focus": "core", "timer": "tabata", "duration_sec": 240},
-            {"day": 5, "focus": "full_body", "timer": "STAPPER", "duration_sec": 1200},
+            {
+                "day": 5,
+                "focus": "full_body",
+                "timer": YayogTimerMode.STAPPER.value,
+                "duration_sec": 1200,
+            },
         ]
 
     return YayogDirective(

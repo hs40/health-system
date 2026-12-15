@@ -202,10 +202,12 @@ def verify_health() -> list[CheckResult]:
 
     # raw 有整天数据、表里却没这一行 → missing_local
     known = {i["date"] for i in snapshot}
-    raw_days = {
-        dt.date.fromisoformat(p.stem)
-        for p in (GARMIN_RAW / "daily_summary").glob("*.json")
-    }
+    raw_days: set[dt.date] = set()
+    for p in (GARMIN_RAW / "daily_summary").glob("*.json"):
+        try:
+            raw_days.add(dt.date.fromisoformat(p.stem))
+        except ValueError:
+            continue
     for day in sorted(raw_days - known):
         results.append(
             CheckResult(
@@ -229,7 +231,16 @@ def verify_online_garmin() -> tuple[dict[str, Any], bool]:
     from app.config import get_settings
 
     try:
-        remote = GarminAdapter(get_settings()).client().get_activities(0, 1000)
+        client = GarminAdapter(get_settings()).client()
+        remote: list[dict[str, Any]] = []
+        offset = 0
+        page_size = 1000
+        while True:
+            batch = client.get_activities(offset, page_size) or []
+            remote.extend(batch)
+            if len(batch) < page_size:
+                break
+            offset += len(batch)
     except Exception as exc:  # noqa: BLE001
         print(f"[online:garmin] 失败 {type(exc).__name__}: {exc}")
         return {"error": f"{type(exc).__name__}: {exc}"}, True

@@ -143,7 +143,7 @@ def regenerate_aggregates(
     }
 
 
-def run(session: Session, start: dt.date, end: dt.date) -> dict:
+def run(session: Session, start: dt.date, end: dt.date, *, _drain_depth: int = 0) -> dict:
     """逐日重算 start..end 负荷/ACWR/日报，并重生成覆盖周报与月报。"""
     s_iso, e_iso = start.isoformat(), end.isoformat()
     key = f"recompute:{s_iso}~{e_iso}"
@@ -186,6 +186,7 @@ def run(session: Session, start: dt.date, end: dt.date) -> dict:
         raise
 
     final_ckpt = _parse_checkpoint(session.get(TaskRunRow, row.id).checkpoint)  # type: ignore[union-attr]
+    pending_str = final_ckpt.pop("pending", None)
     final_ckpt.update({"from": s_iso, "to": e_iso, "days": str(days)})
     task_state.finish(
         session, row.id, status,
@@ -202,6 +203,13 @@ def run(session: Session, start: dt.date, end: dt.date) -> dict:
         },
         audit_dir=_settings().audit_dir,
     )
+    if pending_str and _drain_depth < 5:
+        try:
+            pending_start = dt.date.fromisoformat(pending_str)
+        except ValueError:
+            pending_start = None
+        if pending_start is not None:
+            return run(session, pending_start, dt.date.today(), _drain_depth=_drain_depth + 1)
     return {
         "accepted": True, "task_id": row.id, "from": s_iso, "to": e_iso, "days": days,
         "status": status.value, "errors": errors, "daily_report_generated": reports_ok == days,

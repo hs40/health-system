@@ -100,7 +100,7 @@ def lthr_zones_7(lthr_bpm: int, *, hr_max: int = 220) -> tuple[HrZoneBand, ...]:
             name=name,
             low_pct=lp,
             high_pct=hp,
-            low_bpm=(lo := _round_half_up(lthr_bpm * lp)),
+            low_bpm=(lo := min(hr_max, _round_half_up(lthr_bpm * lp))),
             high_bpm=max(lo, min(hr_max, _round_half_up(lthr_bpm * hp))),
         )
         for name, lp, hp in _LTHR_7

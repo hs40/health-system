@@ -231,6 +231,9 @@ def verify(index: dict[str, Any]) -> int:
             print(f"  [归档 sha256 不符] {aid}")
             problems += 1
         fit_path = FIT_DIR / f"{aid}.fit"
+        if not fit_path.exists():
+            matches = sorted(FIT_DIR.glob(f"{aid}_*.fit"))
+            fit_path = matches[0] if matches else fit_path
         if fit_path.exists() and sha256_of(fit_path) != meta.get("fit_sha256"):
             print(f"  [FIT 已变更，需重解析] {aid}")
             problems += 1
@@ -266,7 +269,8 @@ def main() -> int:
     if args.limit:
         files = files[: args.limit]
     if not files:
-        raise SystemExit(f"未找到 FIT：{FIT_DIR}")
+        print(f"[parse_fit] 未找到 FIT 文件，跳过：{FIT_DIR}")
+        return 0
     if not args.dry_run:
         ensure_table()
         JSONL_DIR.mkdir(parents=True, exist_ok=True)

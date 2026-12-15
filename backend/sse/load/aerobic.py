@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -106,7 +107,7 @@ def hrss_from_trimp(
     trimp_scale_mode: TrimpScaleMode = "morton_1990",
 ) -> float:
     """将 Banister TRIMP 换算为个体 ``60 min @ LTHR = 100`` 锚定 HRSS。"""
-    if trimp_value <= 0:
+    if trimp_value <= 0 or hr_max <= hr_rest:
         return 0.0
     eff_lthr = (
         int(lthr_bpm) if (lthr_bpm is not None and lthr_bpm > hr_rest + 10)
@@ -196,21 +197,28 @@ def minetti_ngp_factor(grade: float) -> float:
 def minetti_ngp_rtss(
     ngp_speeds_with_dt: Sequence[tuple[float, float]], lt_pace_sec_per_km: float
 ) -> float | None:
-    """30s 滚动四次方坡度校正 rTSS。"""
-    if lt_pace_sec_per_km <= 0 or len(ngp_speeds_with_dt) < 60:
+    """30s 滚动四次方坡度校正 rTSS（按实际耗时 30 秒时间加权，兼容 1s / 5s 采样）。"""
+    if lt_pace_sec_per_km <= 0:
         return None
     v_lt = 1000.0 / float(lt_pace_sec_per_km)
     rolling: list[tuple[float, float]] = []
-    win: list[float] = []
+    win: deque[tuple[float, float]] = deque()
+    win_t = 0.0
+    win_tv = 0.0
     for dt_s, v in ngp_speeds_with_dt:
         if dt_s <= 0 or v <= 0:
             continue
-        win.append(float(v))
-        if len(win) > 30:
-            win.pop(0)
-        rolling.append((float(dt_s), (sum(win) / len(win)) / v_lt))
+        dt_f, v_f = float(dt_s), float(v)
+        win.append((dt_f, v_f))
+        win_t += dt_f
+        win_tv += dt_f * v_f
+        while len(win) > 1 and win_t > 30.0:
+            old_dt, old_v = win.popleft()
+            win_t -= old_dt
+            win_tv -= old_dt * old_v
+        rolling.append((dt_f, (win_tv / win_t) / v_lt))
     total_t = sum(dt_s for dt_s, _ in rolling)
-    if total_t <= 0:
+    if total_t < 60.0:
         return None
     if_np = (sum(dt_s * (r**4) for dt_s, r in rolling) / total_t) ** 0.25
     return round(100.0 * (total_t / 3600.0) * (if_np**2), 2)

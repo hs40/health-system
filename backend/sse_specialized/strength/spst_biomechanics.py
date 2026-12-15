@@ -71,16 +71,16 @@ def evaluate_vbt_set_stop(
     first_rep_vel_mps: float,
     goal: VBTGoal = VBTGoal.POWER,
 ) -> tuple[float, bool, str | None]:
-    """VBT 速度损失实时停组判据（>10% 停爆发/最大力量；>20% 停肌肥大；<0.30m/s 强制停）。"""
+    """VBT 速度损失实时停组判据（>10% 停爆发力；>20% 停最大力量/肌肥大；<0.30m/s 强制停）。"""
     if first_rep_vel_mps <= 0:
         return 0.0, False, None
     loss_pct = max(0.0, (first_rep_vel_mps - mean_concentric_vel_mps) / first_rep_vel_mps * 100.0)
     loss_pct_r = round(loss_pct, 2)
     if mean_concentric_vel_mps < 0.30:
         return loss_pct_r, True, "ABSOLUTE_VELOCITY_FLOOR_0_30"
-    if goal in (VBTGoal.POWER, VBTGoal.MAX_STRENGTH) and loss_pct > 10.0:
+    if goal is VBTGoal.POWER and loss_pct > 10.0:
         return loss_pct_r, True, "VELOCITY_LOSS_EXCEEDS_10_PCT"
-    if goal is VBTGoal.HYPERTROPHY and loss_pct > 20.0:
+    if goal in (VBTGoal.MAX_STRENGTH, VBTGoal.HYPERTROPHY) and loss_pct > 20.0:
         return loss_pct_r, True, "VELOCITY_LOSS_EXCEEDS_20_PCT"
     return loss_pct_r, False, None
 

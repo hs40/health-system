@@ -88,9 +88,13 @@ def garmin_section() -> dict[str, Any]:
         ]
 
     # 缺口：以 daily_summary 覆盖的日期为基准，找中间断档
-    summary_days = sorted(
-        dt.date.fromisoformat(p.stem) for p in (GARMIN_RAW / "daily_summary").glob("*.json")
-    )
+    summary_days_raw: list[dt.date] = []
+    for p in (GARMIN_RAW / "daily_summary").glob("*.json"):
+        try:
+            summary_days_raw.append(dt.date.fromisoformat(p.stem))
+        except ValueError:
+            continue
+    summary_days = sorted(summary_days_raw)
     gaps: list[str] = []
     for a, b in zip(summary_days, summary_days[1:], strict=False):
         if (b - a).days > 1:

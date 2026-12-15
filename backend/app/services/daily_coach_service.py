@@ -526,7 +526,11 @@ def _generate_daily_proposal_core(
             max_duration_min=rr.RECOVERY_TEMPLATE_MAX_SEC // 60,
             min_duration_min=rr.RECOVERY_TEMPLATE_MIN_SEC // 60,
             allowed_sports=(Sport.MOBILITY.value,),
-            reasons=list(gate.risk.reasons or []) if gate.risk else verdict.reasons,
+            reasons=(
+                list(gate.risk.reasons)
+                if (gate.risk and gate.risk.reasons)
+                else verdict.reasons
+            ),
             evidence=verdict.evidence, night_shift_protected=verdict.night_shift_protected,
             strength_forbidden=True, strength_forbidden_reason="休息日禁止力量训练",
         )
@@ -612,11 +616,6 @@ def refresh_today_weather_and_proposal(
     """当日手动同步或重算日报后，现拉实时天气并自动刷新未确认的今日建议课表。"""
     if target != local_today(settings):
         return
-    if getattr(settings, "qweather_ready", False):
-        try:
-            fetch_environment(session, target, settings)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("刷新当日实时天气失败（跳过）: %s", exc)
     latest = session.exec(
         select(DailyPlanProposalRow)
         .where(DailyPlanProposalRow.date == target)
@@ -627,6 +626,11 @@ def refresh_today_weather_and_proposal(
             generate_daily_proposal(session, target, settings, use_llm=False)
         except Exception as exc:  # noqa: BLE001
             logger.warning("联动刷新当日建议课表失败（跳过）: %s", exc)
+    elif getattr(settings, "qweather_ready", False):
+        try:
+            fetch_environment(session, target, settings)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("刷新当日实时天气失败（跳过）: %s", exc)
 
 
 def confirm_daily_proposal(

@@ -41,8 +41,25 @@ export function HrZoneChart({ stats, state }: { stats: HrZoneStats; state: HrDat
 
 export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrDataState }) {
   const option = useMemo<EChartsOption>(
-    () =>
-      baseChartOption({
+    () => {
+      let t0: number | null = null
+      for (const pt of points) {
+        if (pt.t) {
+          const ms = Date.parse(pt.t)
+          if (Number.isFinite(ms)) {
+            t0 = ms
+            break
+          }
+        }
+      }
+      const xVals = points.map((pt, i) => {
+        if (t0 !== null && pt.t) {
+          const ms = Date.parse(pt.t)
+          if (Number.isFinite(ms)) return Math.max(0, Math.round((ms - t0) / 1000))
+        }
+        return i
+      })
+      return baseChartOption({
         grid: { left: 8, right: 44, top: 16, bottom: 8, containLabel: true },
         tooltip: {
           trigger: 'axis',
@@ -51,7 +68,7 @@ export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrD
             return p ? `用时 ${fmtDurationClock(Number(p.axisValue ?? 0))}<br/>心率：<b>${p.data != null ? `${p.data} bpm` : '缺失'}</b>` : ''
           },
         },
-        xAxis: categoryXAxis(points.map((_, i) => i), {
+        xAxis: categoryXAxis(xVals, {
           name: '用时',
           nameTextStyle: { color: CHART_COLORS.ink3, fontSize: 10 },
           axisLabel: { color: CHART_COLORS.ink3, fontSize: 10, interval: Math.max(0, Math.floor(points.length / 6)), formatter: (v: string) => fmtDurationClock(Number(v)) },
@@ -67,7 +84,8 @@ export function HrSeriesChart({ points, state }: { points: HrPoint[]; state: HrD
           lineStyle: { color: CHART_COLORS.accent, width: 2 },
           areaStyle: { color: CHART_COLORS.accentSoft },
         }],
-      }),
+      })
+    },
     [points],
   )
   return <Chart option={option} height={220} empty={state !== 'ok'} emptyText={hrEmptyText(state)} />

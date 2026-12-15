@@ -218,6 +218,9 @@ def _default_fit_fetcher(garmin: Any) -> Callable[[str], bytes | None]:
                 return None
             return fit
         except Exception as e:  # noqa: BLE001
+            if any(k in str(e).lower() for k in _AUTH_KEYS):
+                logger.warning("下载 FIT %s 鉴权失效：%s", aid, e)
+                raise
             logger.warning("下载 FIT %s 失败：%s", aid, e)
             return None
 

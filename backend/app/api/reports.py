@@ -95,7 +95,7 @@ def generate_weekly_endpoint(
 
 @router.get("/monthly", response_model=MonthlyReport)
 def get_monthly(
-    month: str = Query(pattern=r"^\d{4}-\d{2}$"),
+    month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     session: Session = Depends(get_session),
 ) -> MonthlyReport:
     """月报：未生成时按需生成（幂等落库）。"""
@@ -107,7 +107,7 @@ def get_monthly(
 
 @router.post("/monthly/generate", response_model=MonthlyReport)
 def generate_monthly_endpoint(
-    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     session: Session = Depends(get_session),
 ) -> MonthlyReport:
     """强制重新生成指定月份月报（缺省上月）。"""
@@ -119,7 +119,7 @@ def generate_monthly_endpoint(
 
 @router.post("/monthly/analyze", response_model=MonthlyReport)
 def analyze_monthly_endpoint(
-    month: str = Query(pattern=r"^\d{4}-\d{2}$"),
+    month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     session: Session = Depends(get_session),
 ) -> MonthlyReport:
     """LLM 长期目标偏离分析与纠正建议，写回 long_term_adjustment。"""

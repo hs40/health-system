@@ -50,8 +50,10 @@ def _recovery_cost(s: DailyCalibrationSample) -> float | None:
     return max(0.0, sum(parts) / len(parts))
 
 
-def _no_intercept_slope(xs: Sequence[float], ys: Sequence[float]) -> float | None:
-    if len(xs) < 5:
+def _no_intercept_slope(
+    xs: Sequence[float], ys: Sequence[float], *, min_samples: int = 5
+) -> float | None:
+    if len(xs) < min_samples:
         return None
     denom = sum(x * x for x in xs)
     if denom <= 1e-9:
@@ -111,8 +113,8 @@ def calibrate_vl_to_hrss(
 
     k_physio: float | None = None
     if len(a1_aer_x) >= min_anchor1_samples and len(a1_str_x) >= min_anchor1_samples:
-        beta_a = _no_intercept_slope(a1_aer_x, a1_aer_y)
-        beta_s = _no_intercept_slope(a1_str_x, a1_str_y)
+        beta_a = _no_intercept_slope(a1_aer_x, a1_aer_y, min_samples=min_anchor1_samples)
+        beta_s = _no_intercept_slope(a1_str_x, a1_str_y, min_samples=min_anchor1_samples)
         if beta_a is not None and beta_s is not None and beta_a > 0:
             k_physio = beta_s / beta_a
         else:

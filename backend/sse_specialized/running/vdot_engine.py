@@ -107,6 +107,7 @@ def lookup_treadmill_equivalent_pace(speed_kmh: float, grade_pct: float) -> floa
 
 
 def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
+    has_weight_adj = req.weight_pre_kg is not None and req.weight_cur_kg is not None
     eff_vdot = (
         comeback_vdot(
             req.vdot,
@@ -115,7 +116,7 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
             weight_pre_kg=req.weight_pre_kg,
             weight_cur_kg=req.weight_cur_kg,
         )
-        if req.days_off > 0
+        if (req.days_off > 0 or has_weight_adj)
         else float(req.vdot)
     )
     entry = lookup_vdot_entry(eff_vdot)
@@ -139,6 +140,13 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
     if req.treadmill_speed_kmh is not None and req.treadmill_grade_pct is not None:
         eq_flat = lookup_treadmill_equivalent_pace(req.treadmill_speed_kmh, req.treadmill_grade_pct)
 
+    raw_i400 = entry.get("i_400m_sec")
+    i_400m_adj = (
+        round(float(raw_i400) + round(slow_sec * 0.4, 1), 1)
+        if raw_i400 is not None and slow_sec > 0
+        else raw_i400
+    )
+
     return VdotPaceProfile(
         vdot_input=req.vdot,
         effective_vdot=eff_vdot,
@@ -149,7 +157,7 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
         ),
         m_pace_sec_km=round(float(entry["m_sec_km"]) + slow_sec, 1),
         t_pace_sec_km=round(float(entry["t_sec_km"]) + slow_sec, 1),
-        i_pace_400m_sec=entry.get("i_400m_sec"),
+        i_pace_400m_sec=i_400m_adj,
         r_pace_400m_sec=entry.get("r_400m_sec"),
         six_second_rule_steps_sec=steps,
         environment_adjustment_note="；".join(env_notes) or "标准常温海平面基准",

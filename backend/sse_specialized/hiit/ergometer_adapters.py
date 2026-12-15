@@ -111,6 +111,7 @@ def home_no_equipment_hiit(
     relief_sec: int = 40,
     rounds: int = 12,
     low_impact_mode: bool = False,
+    hr_anchor_allowed: bool | None = None,
 ) -> dict[str, object]:
     """第 6 适配器：居家无器械 HIIT（供宿主 PersonalPolicyOverlay 无器械场景无缝调用）。"""
     if low_impact_mode:
@@ -123,6 +124,8 @@ def home_no_equipment_hiit(
         "relief_sec": relief_sec,
         "rounds": rounds,
         "movements": movements,
-        "hr_anchor_allowed": work_sec >= 90,
+        "hr_anchor_allowed": (
+            hr_anchor_allowed if hr_anchor_allowed is not None else (work_sec >= 90)
+        ),
         "pacing_anchor": "RPE 8-9 / 最大可控动作频率（禁止心率区控强）",
     }

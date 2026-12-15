@@ -213,7 +213,7 @@ export default function DailyPage() {
               </Section>
 
               <TierLabel id="tier-bottom">底部 · 详细追溯</TierLabel>
-              <DailyAppendixSection report={data} busy={isBusy} onGenerateAnalysis={() => runAnalyze.mutate(day)} onShowSource={() => setShowSource(true)} />
+              <DailyAppendixSection key={data.date} report={data} busy={isBusy} onGenerateAnalysis={() => runAnalyze.mutate(day)} onShowSource={() => setShowSource(true)} />
             </>
           )}
         </div>

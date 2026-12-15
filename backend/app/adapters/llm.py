@@ -111,6 +111,8 @@ class LlmAdapter:
             resp = self._get_client().chat.completions.create(**kwargs)
         except Exception as e:  # noqa: BLE001
             raise AppError(ErrorCode.EXTERNAL_UNKNOWN, f"LLM 调用失败：{e}") from e
+        if not getattr(resp, "choices", None):
+            raise AppError(ErrorCode.EXTERNAL_UNKNOWN, "LLM 返回空 choices")
         return resp.choices[0].message.content or ""
 
     def _create_json_completion(
@@ -161,6 +163,8 @@ class LlmAdapter:
         except Exception as e:  # noqa: BLE001
             raise AppError(ErrorCode.EXTERNAL_UNKNOWN, f"LLM 调用失败：{e}") from e
         latency_ms = int((time.time() - started) * 1000)
+        if not getattr(resp, "choices", None):
+            raise AppError(ErrorCode.EXTERNAL_UNKNOWN, "LLM 返回空 choices")
         choice = resp.choices[0]
         finish_reason = getattr(choice, "finish_reason", None)
         content = choice.message.content or ""

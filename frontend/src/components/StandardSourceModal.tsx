@@ -50,7 +50,9 @@ function formatMetric(key: string, value: unknown): string {
   if (value == null) return '—'
   if (key === 'sleepDurationSec') {
     const s = Number(value)
-    return Number.isFinite(s) ? `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, '0')}m` : '—'
+    if (!Number.isFinite(s)) return '—'
+    const totalMin = Math.round(s / 60)
+    return `${Math.floor(totalMin / 60)}h${String(totalMin % 60).padStart(2, '0')}m`
   }
   if (key === 'sleepStartTs' || key === 'sleepEndTs') return String(value).replace('T', ' ').slice(0, 16)
   if (key === 'hrvStatus') {

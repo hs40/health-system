@@ -5,7 +5,8 @@ import { numOrNull } from '../../../lib/reports'
 export function hhmm(sec: unknown): string {
   const s = numOrNull(sec)
   if (s === null) return '—'
-  const h = Math.floor(s / 3600)
-  const m = Math.round((s % 3600) / 60)
+  const totalMin = Math.round(s / 60)
+  const h = Math.floor(totalMin / 60)
+  const m = totalMin % 60
   return `${h}h${String(m).padStart(2, '0')}m`
 }

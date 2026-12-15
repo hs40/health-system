@@ -56,6 +56,7 @@ def resolve_daily_risk(session: Session, report: DailyReport) -> RiskAssessment 
     return RiskAssessment(
         date=row.date, priority=PriorityLevel(row.priority), data_state=DataState(row.data_state),
         triggered_rules=list(tr.get("rules", [])) if isinstance(tr, dict) else list(tr or []),
+        reasons=list(report.risk.reasons) if (report.risk and report.risk.reasons) else [],
         evidence=row.evidence or {},
         missing_inputs=list(mi.get("items", [])) if isinstance(mi, dict) else list(mi or []),
         volume_halved=row.volume_halved, intensity_reduced=row.intensity_reduced,

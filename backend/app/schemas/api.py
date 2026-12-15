@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.domain import (
     AuditEvent,
@@ -290,6 +290,17 @@ class SyncRequest(BaseModel):
     task: str | None = None
     date: str | None = None
     refresh: bool = False
+
+    @field_validator("date")
+    @classmethod
+    def _validate_iso_date(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        try:
+            date.fromisoformat(v)
+        except ValueError as exc:
+            raise ValueError(f"非法日期格式（需 YYYY-MM-DD）: {v}") from exc
+        return v
 
 
 class TaskListResponse(BaseModel):

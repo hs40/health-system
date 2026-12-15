@@ -26,9 +26,9 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:  # type: i
     """开启 WAL、外键约束、15s busy_timeout 与 synchronous=NORMAL。"""
     cursor = dbapi_connection.cursor()
     for stmt in (
+        "PRAGMA busy_timeout=15000",
         "PRAGMA journal_mode=WAL",
         "PRAGMA foreign_keys=ON",
-        "PRAGMA busy_timeout=15000",
         "PRAGMA synchronous=NORMAL",
     ):
         cursor.execute(stmt)

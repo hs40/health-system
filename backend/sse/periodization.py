@@ -292,9 +292,15 @@ def generate_daily_prescription(
     else:
         inj = set(profile.injury_flags)
         equip = set(profile.available_equipment)
+        strength_blocked = any(
+            m in ("NEW_STRENGTH_PLAN_PRE_RACE_10W", "STRENGTH_MAX", "STRENGTH")
+            for m in arb.blocked_modalities
+        )
         pool = [
             ex for ex in _load_merged_catalog()
-            if ex["equipment"] in equip and not (inj & set(ex["contraindicated"]))
+            if ex["equipment"] in equip
+            and not (inj & set(ex["contraindicated"]))
+            and not (strength_blocked and ex["modality"] is SportModality.STRENGTH)
         ]
         if not pool:
             pool = [{
@@ -302,6 +308,7 @@ def generate_daily_prescription(
                 "name": "呼吸松解",
                 "modality": SportModality.MOBILITY,
             }]
+        scaled_sets = max(1, round(3 * arb.volume_multiplier))
         remaining = list(pool)
         main_blocks = []
         for idx in range(min(3, len(pool))):
@@ -316,7 +323,7 @@ def generate_daily_prescription(
                     exercise_id=pick["exercise_id"],
                     name=pick["name"],
                     modality=pick["modality"],
-                    sets=3,
+                    sets=scaled_sets,
                     reps_or_duration="45s hold" if is_iso else "10 reps",
                     intensity_target=readiness.intensity_anchor,
                     rest_sec=90,
@@ -324,6 +331,11 @@ def generate_daily_prescription(
                 )
             )
         title = "确定性适应训练课"
+
+    primary_mod = (
+        main_blocks[0].modality if main_blocks else SportModality.MOBILITY
+    )
+    est_min = 0 if arb.main_blocks_cleared else max(1, round(40 * arb.volume_multiplier))
 
     return DailyPrescription(
         athlete_id=profile.athlete_id,
@@ -334,8 +346,8 @@ def generate_daily_prescription(
         environment_adjustment=env_adj,
         periodization_phase="PREPARATORY_GPP",
         session_title=title,
-        primary_modality=SportModality.STRENGTH if main_blocks else SportModality.MOBILITY,
-        estimated_duration_min=0 if arb.main_blocks_cleared else 40,
+        primary_modality=primary_mod,
+        estimated_duration_min=est_min,
         target_srpe=0.0 if arb.main_blocks_cleared else 5.0,
         volume_multiplier_applied=arb.volume_multiplier,
         arbitration_notes=arb.arbitration_notes,
@@ -440,16 +452,21 @@ def build_macrocycle_plan(
     pattern = MESOCYCLE_WAVE_MULTIPLIERS[wave]
     out: list[MacrocycleWeekSpec] = []
     for i in range(n_weeks):
-        c_idx = min(n_cycles - 1, (i * n_cycles) // n_weeks)
-        c_start = (c_idx * n_weeks) // n_cycles
-        c_end = ((c_idx + 1) * n_weeks) // n_cycles
-        c_len = max(1, c_end - c_start)
-        pos = i - c_start
-        phase = (
-            PeriodizationPhase.TRANSITION
-            if (macrocycle_type is MacrocycleType.ROLLING_12W and i >= 12)
-            else _phase_for_cycle_pos(pos, c_len)
-        )
+        if macrocycle_type is MacrocycleType.ROLLING_12W:
+            c_idx = i // 13
+            pos = i % 13
+            phase = (
+                PeriodizationPhase.TRANSITION
+                if pos == 12
+                else _phase_for_cycle_pos(pos, 12)
+            )
+        else:
+            c_idx = min(n_cycles - 1, (i * n_cycles) // n_weeks)
+            c_start = (c_idx * n_weeks) // n_cycles
+            c_end = ((c_idx + 1) * n_weeks) // n_cycles
+            c_len = max(1, c_end - c_start)
+            pos = i - c_start
+            phase = _phase_for_cycle_pos(pos, c_len)
         lf = pattern[pos % len(pattern)]
         is_deload = lf <= 0.70 or phase in (
             PeriodizationPhase.COMPETITIVE_TAPER,
@@ -478,8 +495,8 @@ def build_marathon_3w_taper(
     include_plews_primer: bool = True,
 ) -> MarathonTaperPlan:
     """马拉松 3 周减量模板（Pfitzinger/Hansons + D-10 SOS 封口 + D-4 彩排 + D-2 Plews）。"""
-    d_total = max(14, min(21, int(taper_days)))
-    daily_14 = [exponential_taper_volume_factor(d, 14, r_min=0.45) for d in range(15)]
+    d_total = max(7, min(21, int(taper_days)))
+    daily_14 = [exponential_taper_volume_factor(d, d_total, r_min=0.45) for d in range(15)]
     return MarathonTaperPlan(
         week_minus_3_factor=0.775,
         week_minus_2_factor=0.60,

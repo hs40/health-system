@@ -130,8 +130,8 @@ function EnvToolButton({ onClick }: { onClick: () => void }) {
 }
 
 function ToolButton({ label, icon, onClick, badge }: { label: string; icon: string; onClick: () => void; badge?: boolean }) {
-  const messages = useQuery<{ items: unknown[]; unread_count: number }>({
-    queryKey: ['messages', 'unread'], queryFn: () => api.get('/api/messages'), retry: false, enabled: Boolean(badge), staleTime: 60_000,
+  const messages = useQuery<{ items: MsgItem[]; unread_count: number }>({
+    queryKey: ['messages'], queryFn: () => api.get('/api/messages'), retry: false, enabled: Boolean(badge), staleTime: 60_000,
   })
   const unread = messages.data?.unread_count ?? 0
   return (
@@ -186,7 +186,7 @@ interface MsgItem { message_id: string; at: string; importance: string; title: s
 function MessagesDrawerBody({ onOpenLink }: { onOpenLink: (link: string) => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({})
-  const list = useQuery<{ items: MsgItem[]; unread_count: number }>({ queryKey: ['messages', 'drawer'], queryFn: () => api.get('/api/messages'), retry: false })
+  const list = useQuery<{ items: MsgItem[]; unread_count: number }>({ queryKey: ['messages'], queryFn: () => api.get('/api/messages'), retry: false, staleTime: 60_000 })
   const markGroup = useActionMutation<unknown, { key: string; ids: string[] }>({
     mutationFn: ({ ids }) => Promise.all(ids.map((id) => api.post(`/api/messages/${id}/read`))),
     invalidate: [['messages']],

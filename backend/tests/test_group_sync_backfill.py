@@ -159,7 +159,7 @@ def test_recompute_merge_queue_q4_block_and_pending_preservation(
     out2 = recompute_service.request(db_session, TODAY - dt.timedelta(days=1))
     assert out2["merged"] is False and out2["from"] == queued.isoformat()
 
-    # run() 结束不得覆盖执行中写入的 pending
+    # v5.0.6 P2-9：run() 结束后若存在执行中写入的 pending，清空标记并自动衔接排空一轮
     orig = report_service.recompute_day_load
     fired = {"v": False}
 
@@ -172,7 +172,8 @@ def test_recompute_merge_queue_q4_block_and_pending_preservation(
     monkeypatch.setattr(report_service, "recompute_day_load", hook)
     out3 = recompute_service.request(db_session, TODAY - dt.timedelta(days=3))
     row3 = db_session.get(TaskRunRow, out3["task_id"])
-    assert recompute_service._pending_start(row3) == TODAY - dt.timedelta(days=20)
+    assert out3["from"] == (TODAY - dt.timedelta(days=20)).isoformat()
+    assert recompute_service._pending_start(row3) is None
 
 
 def test_recompute_crash_recovery_per_day_isolation_and_aggregates(
