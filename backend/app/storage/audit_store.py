@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlmodel import Session
 
 from app.db.models import AuditEventRow
+from app.domain.dates import local_today
 from app.schemas.enums import AuditCategory
 from app.storage._common import save_row
 
@@ -60,7 +61,7 @@ def prune_audit_jsonl(
     """清理超过 ``keep_days`` 天的审计 ``YYYY-MM-DD.jsonl`` 文件，返回删除数量。"""
     if not audit_dir.exists() or keep_days <= 0:
         return 0
-    cutoff = (today or dt.date.today()) - dt.timedelta(days=keep_days)
+    cutoff = (today or local_today()) - dt.timedelta(days=keep_days)
     removed = 0
     for p in audit_dir.glob("*.jsonl"):
         try:

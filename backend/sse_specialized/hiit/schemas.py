@@ -72,7 +72,7 @@ class HIITPrescriptionRequest(BaseModel):
     has_strength_in_next_24h: bool = False
     hours_since_long_flight: float | None = Field(None, ge=0.0)
     days_to_race: int | None = Field(None, ge=0)
-    home_no_cardio_machines: bool = False
+    home_no_cardio_machines: bool | None = None
 
     @model_validator(mode="after")
     def enforce_hiit_safety_and_hr_guardrails(self) -> HIITPrescriptionRequest:

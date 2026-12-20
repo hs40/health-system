@@ -53,11 +53,10 @@ def _load_score_from_acwr(acwr: float, monotony_7d: float | None = None) -> floa
 
 def detect_data_tier(telemetry: DailyTelemetry, has_wearable_load: bool = True) -> DataTier:
     """自动判定数据降级层级（T2 全源 / T1 穿戴客观 / T0 纯主观降级）。"""
-    has_wearable = any(
+    has_hrv = telemetry.ln_rmssd is not None or telemetry.rmssd_ms is not None
+    has_wearable = has_hrv or any(
         v is not None
         for v in (
-            telemetry.ln_rmssd,
-            telemetry.rmssd_ms,
             telemetry.rhr_bpm,
             telemetry.sleep_score,
             telemetry.body_battery_morning,
@@ -65,7 +64,7 @@ def detect_data_tier(telemetry: DailyTelemetry, has_wearable_load: bool = True) 
     )
     if not has_wearable:
         return DataTier.TIER_0_SUBJECTIVE_ONLY
-    if telemetry.wellness is not None and has_wearable_load:
+    if has_hrv and telemetry.wellness is not None and has_wearable_load:
         return DataTier.TIER_2_FULL
     return DataTier.TIER_1_WEARABLE
 
@@ -167,9 +166,8 @@ def assess_readiness(
             sub_scores.append((w_sleep, _clamp(telemetry.sleep_score)))
         elif telemetry.sleep_hours is not None:
             sub_scores.append((w_sleep, _sleep_score_from_hours(telemetry.sleep_hours)))
-
-    if telemetry.body_battery_morning is not None and tier is not DataTier.TIER_0_SUBJECTIVE_ONLY:
-        sub_scores.append((0.15, _clamp(telemetry.body_battery_morning)))
+        elif telemetry.body_battery_morning is not None:
+            sub_scores.append((w_sleep, _clamp(telemetry.body_battery_morning)))
 
     if telemetry.wellness is not None and w_wellness > 0:
         w_abs = _clamp((telemetry.wellness.hooper_positive_sum - 4.0) / 24.0 * 100.0)

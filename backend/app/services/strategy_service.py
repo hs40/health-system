@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from sqlmodel import Session
 
 from app.config import Settings
+from app.domain.dates import local_today
 from app.domain.season_policy import Season, build_season_policy, infer_season
 from app.domain.strategy_restore import check_restorable
 from app.errors import AppError
@@ -37,7 +38,7 @@ class OptimizeResult:
 
 def default_season_payload(on_date: dt.date | None = None) -> dict:
     """基于 season_policy 纯计算构造默认季节策略内容。"""
-    data = asdict(build_season_policy(on_date or dt.date.today()))
+    data = asdict(build_season_policy(on_date or local_today()))
     return {
         "season": data["season"], "focus": data["focus"],
         "endurance_ratio": data["endurance_ratio"], "strength_ratio": data["strength_ratio"],

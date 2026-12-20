@@ -70,7 +70,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const send = (method: string) => <T>(path: string, body?: unknown, idempotencyKey?: string) =>
   request<T>(path, {
     method,
-    body: body ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
   })
 
@@ -78,5 +78,6 @@ export const api = {
   get: <T>(path: string) => request<T>(path),
   post: send('POST'),
   put: send('PUT'),
-  del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body: body ? JSON.stringify(body) : undefined }),
+  del: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'DELETE', body: body !== undefined ? JSON.stringify(body) : undefined }),
 }

@@ -14,6 +14,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db.models import AthleteProfileRow, ExerciseE1rmHistoryRow, FitnessBenchmarkRow
+from app.domain.dates import local_today
 from app.domain.strength.assessment import (
     allometric_strength,
     build_recommended_test_workouts,
@@ -212,7 +213,7 @@ def recompute_e1rm_history(
             max(float(w) for w in raw_w) if isinstance(raw_w, list) and raw_w else 9.5
         )
 
-    dailies = load_standard_range(session, dt.date(1970, 1, 1), dt.date.today())
+    dailies = load_standard_range(session, dt.date(1970, 1, 1), end or local_today())
     bw_by_date = {d.date: float(d.weight_kg) for d in dailies if d.weight_kg is not None}
     bw_dates = sorted(bw_by_date)
     scanned = upserted = 0

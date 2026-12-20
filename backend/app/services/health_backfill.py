@@ -99,7 +99,7 @@ def refresh_rolling_health(
 
     days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
     eff_win = (
-        max(window_days, (dt.date.today() - start).days + 2, len(days) + 1)
+        max(window_days, (today - start).days + 2, len(days) + 1)
         if force else window_days
     )
     out: dict[str, Any] = {

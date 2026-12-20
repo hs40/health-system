@@ -8,8 +8,10 @@ import sys
 
 from sqlmodel import Session, select
 
+from app.config import get_settings
 from app.db.models import TrainingLoadRow
 from app.db.session import engine
+from app.domain.dates import local_today
 from app.services import recompute_service
 
 
@@ -28,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--days", type=int, default=7, help="未指定 --from 时，回溯的天数（默认 7）")
     args = ap.parse_args(argv)
 
-    today = dt.date.today()
+    today = local_today(get_settings())
     with Session(engine) as session:
         if args.start:
             start = dt.date.fromisoformat(args.start)

@@ -124,13 +124,25 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
 
     env_notes: list[str] = []
     slow_sec = 0.0
-    if req.ambient_temp_c is not None and req.ambient_temp_c > 12.8:
-        delta_t = req.ambient_temp_c - 12.8
-        slow_sec += (delta_t / 2.8) * 1.8
-        if req.ambient_temp_c > 26.5:
-            env_notes.append(f"气温 {req.ambient_temp_c:.1f}°C > 26.5°C：Lambert 规则建议切 E 跑")
+    # 高温配速放慢：采纳核心规格书(:740)与实战手册(:356)的 Hansons 阶梯口径
+    # （>15.5°C 起每升 5.5°C 慢 3.0 s/km：15.5–21.0°C +3s/km、21.0–26.5°C +6s/km、>26.5°C +9s/km）
+    if req.ambient_temp_c is not None and req.ambient_temp_c > 15.5:
+        if req.ambient_temp_c <= 21.0:
+            heat_slow = 3.0
+        elif req.ambient_temp_c <= 26.5:
+            heat_slow = 6.0
         else:
-            env_notes.append(f"高温 {req.ambient_temp_c:.1f}°C 建议每公里放慢约 +{slow_sec:.0f}s")
+            heat_slow = 9.0
+        slow_sec += heat_slow
+        if req.ambient_temp_c > 26.5:
+            env_notes.append(
+                f"气温 {req.ambient_temp_c:.1f}°C > 26.5°C：Hansons 高温放慢 +{heat_slow:.0f}s/km，"
+                "Lambert 规则建议切 E 跑"
+            )
+        else:
+            env_notes.append(
+                f"高温 {req.ambient_temp_c:.1f}°C 建议每公里放慢 +{heat_slow:.0f}s（Hansons 口径）"
+            )
     if req.altitude_m >= 1500.0:
         alt_slow = 10.0 if req.altitude_m >= 2000.0 else 5.0
         slow_sec += alt_slow

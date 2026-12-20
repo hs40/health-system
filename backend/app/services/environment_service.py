@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
@@ -96,7 +97,7 @@ def fetch_environment(
         # 当日严禁调用或回退到 adapter.daily() 未来预报，仅按计划生成当刻实时实况判断
         result = adapter.current(loc.lat, loc.lon)
     else:
-        result = _pick_daily(adapter.daily(loc.lat, loc.lon, days=10), day)
+        result = _pick_daily(adapter.daily(loc.lat, loc.lon, days=10), day, settings)
     env = (
         _normalize(day, loc, result.data, result.available)
         if result is not None and result.available
@@ -108,23 +109,30 @@ def fetch_environment(
     return env
 
 
-def _pick_daily(daily_result: WeatherResult, day: dt.date) -> WeatherResult:
+def _pick_daily(
+    daily_result: WeatherResult, day: dt.date, settings: Settings | None = None
+) -> WeatherResult:
     if not daily_result.available:
         return daily_result
     for item in daily_result.data.get("days") or daily_result.data.get("daily") or []:
-        if _daily_date(item) == day:
+        if _daily_date(item, settings) == day:
             return WeatherResult(available=True, data={"day": item})
     return WeatherResult(available=False, error=f"预报中无 {day.isoformat()} 数据")
 
 
-def _daily_date(item: dict) -> dt.date | None:
+def _daily_date(item: dict, settings: Settings | None = None) -> dt.date | None:
     if not (raw := item.get("forecastStartTime") or item.get("fxDate")):
         return None
     text = str(raw)
     try:
         if "T" in text:
             parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
-            return (parsed + dt.timedelta(hours=8)).date()
+            tz_name = str(getattr(settings, "sched_tz", None) or "Asia/Shanghai")
+            try:
+                tz = ZoneInfo(tz_name)
+            except Exception:  # noqa: BLE001
+                tz = ZoneInfo("Asia/Shanghai")
+            return parsed.astimezone(tz).date()
         return dt.date.fromisoformat(text[:10])
     except ValueError:
         return None

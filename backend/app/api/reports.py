@@ -141,30 +141,48 @@ def reports_index(
 ) -> dict:
     """返回已落库报告的日期索引（不触发生成）。"""
     if kind == "daily":
+        stmt = select(DailyReportRow.date, DailyReportRow.version)
+        if start is not None:
+            stmt = stmt.where(DailyReportRow.date >= start)
+        if end is not None:
+            stmt = stmt.where(DailyReportRow.date <= end)
+        stmt = stmt.order_by(DailyReportRow.date.desc())  # type: ignore[attr-defined]
         items = [
-            {"key": r.date.isoformat(), "date": r.date.isoformat(), "version": r.version}
-            for r in session.exec(select(DailyReportRow)).all()
+            {"key": d.isoformat(), "date": d.isoformat(), "version": v}
+            for d, v in session.exec(stmt).all()
         ]
     elif kind == "weekly":
+        stmt = select(WeeklyReportRow.week_start, WeeklyReportRow.version)
+        if start is not None:
+            stmt = stmt.where(WeeklyReportRow.week_start >= start)
+        if end is not None:
+            stmt = stmt.where(WeeklyReportRow.week_start <= end)
+        stmt = stmt.order_by(WeeklyReportRow.week_start.desc())  # type: ignore[attr-defined]
         items = [
             {
-                "key": r.week_start.isoformat(),
-                "date": r.week_start.isoformat(),
-                "week_end": (r.week_start + dt.timedelta(days=6)).isoformat(),
-                "version": r.version,
+                "key": ws.isoformat(),
+                "date": ws.isoformat(),
+                "week_end": (ws + dt.timedelta(days=6)).isoformat(),
+                "version": v,
             }
-            for r in session.exec(select(WeeklyReportRow)).all()
+            for ws, v in session.exec(stmt).all()
         ]
     else:
+        stmt = select(MonthlyReportRow.month, MonthlyReportRow.version)
+        if start is not None:
+            start_ym = start.strftime("%Y-%m")
+            stmt = stmt.where(
+                MonthlyReportRow.month >= start_ym
+                if start.day == 1
+                else MonthlyReportRow.month > start_ym
+            )
+        if end is not None:
+            stmt = stmt.where(MonthlyReportRow.month <= end.strftime("%Y-%m"))
+        stmt = stmt.order_by(MonthlyReportRow.month.desc())  # type: ignore[attr-defined]
         items = [
-            {"key": r.month, "date": f"{r.month}-01", "version": r.version}
-            for r in session.exec(select(MonthlyReportRow)).all()
+            {"key": m, "date": f"{m}-01", "version": v}
+            for m, v in session.exec(stmt).all()
         ]
-    if start is not None:
-        items = [i for i in items if i["date"] >= start.isoformat()]
-    if end is not None:
-        items = [i for i in items if i["date"] <= end.isoformat()]
-    items.sort(key=lambda i: i["date"], reverse=True)
     return {"kind": kind, "items": items, "count": len(items)}
 
 

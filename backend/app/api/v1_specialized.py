@@ -311,7 +311,11 @@ def post_hiit_profile_and_prescribe(
             ift_30_15_v_kmh=eff_profile.ift_30_15_v_kmh,
         )
         eff_profile = eff_profile.model_copy(update={"mas_mps": calc["mas_mps"]})
-    eff_home_no_eq = bool(req.home_no_cardio_machines or policy.home_no_cardio_machines)
+    eff_home_no_eq = (
+        policy.home_no_cardio_machines
+        if req.home_no_cardio_machines is None
+        else bool(req.home_no_cardio_machines)
+    )
     eff_modality = req.modality
     if ctx.force_indoor_cardio and eff_modality == "running":
         eff_modality = "home_no_equipment" if eff_home_no_eq else "treadmill"

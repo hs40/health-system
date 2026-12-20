@@ -449,23 +449,27 @@ def evaluate_day_for_host(
 
     in_act_env = _extract_in_activity_env(session, day)
     eff_env = env_input
-    if eff_env is None and in_act_env is not None:
-        eff_env = EnvironmentInput(
-            ambient_temp_c=in_act_env.get("temp_c"),
-            humidity_pct=in_act_env.get("humidity_pct"),
-            wind_mps=in_act_env.get("wind_mps"),
-            wbgt_c=in_act_env.get("wbgt_c"),
-            altitude_m=float(in_act_env.get("altitude_m") or 0.0),
-        )
-    elif eff_env is None:
+    if eff_env is None:
         env_daily = get_environment(session, day)
-        if env_daily is not None and env_daily.available:
+        env_ok = env_daily is not None and env_daily.available
+        if in_act_env is not None or env_ok:
             eff_env = EnvironmentInput(
-                ambient_temp_c=env_daily.temp_c,
-                humidity_pct=env_daily.humidity,
-                is_rain=bool(env_daily.is_rain),
-                is_snow=bool(env_daily.is_snow),
-                precip_mm=env_daily.precip_mm,
+                ambient_temp_c=(
+                    in_act_env.get("temp_c")
+                    if (in_act_env and in_act_env.get("temp_c") is not None)
+                    else (env_daily.temp_c if env_ok else None)
+                ),
+                humidity_pct=(
+                    in_act_env.get("humidity_pct")
+                    if (in_act_env and in_act_env.get("humidity_pct") is not None)
+                    else (env_daily.humidity if env_ok else None)
+                ),
+                wind_mps=in_act_env.get("wind_mps") if in_act_env else None,
+                wbgt_c=in_act_env.get("wbgt_c") if in_act_env else None,
+                altitude_m=float((in_act_env or {}).get("altitude_m") or 0.0),
+                is_rain=bool(env_daily.is_rain) if env_ok else False,
+                is_snow=bool(env_daily.is_snow) if env_ok else False,
+                precip_mm=env_daily.precip_mm if env_ok else None,
             )
 
     aer_acwr = (

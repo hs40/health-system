@@ -76,6 +76,8 @@ app.add_middleware(
         "X-Request-ID",
         "X-Specialized-Engine-Version",
         "X-Core-Engine-Compat",
+        "X-Engine-Version",
+        "X-Data-Tier",
     ],
 )
 app.add_middleware(RequestIdMiddleware)
@@ -92,6 +94,7 @@ async def _app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
 _SPEC_HEADERS = {
     "X-Specialized-Engine-Version": SPECIALIZED_SPEC_VERSION,
     "X-Core-Engine-Compat": CORE_ENGINE_COMPAT,
+    "X-Engine-Version": CORE_ENGINE_COMPAT,
 }
 
 
@@ -145,7 +148,10 @@ async def _request_validation_handler(
                         "safe_fallback": raw_err.safe_fallback,
                     },
                 )
-    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
+    spec_hdrs = _SPEC_HEADERS if request.url.path.startswith("/api/v1/specialized") else None
+    return JSONResponse(
+        status_code=422, headers=spec_hdrs, content={"detail": jsonable_encoder(exc.errors())}
+    )
 
 
 app.include_router(reports.router, prefix="/api")

@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 from app.config import Settings
 from app.db.models import AthleteProfileRow, ExerciseE1rmHistoryRow, FitnessBenchmarkRow
 from app.domain.capability import summarize_history
+from app.domain.dates import local_today
 from app.domain.season_policy import build_season_policy
 from app.domain.training_profile import GOAL_LABELS, hr_zones_for
 from app.schemas.api import AthleteProfileResponse
@@ -48,7 +49,7 @@ def get_objective_fitness_snapshot(
     session: Session, settings: Settings, *, as_of: dt.date | None = None, recent_days: int = 84
 ) -> AthleteProfileResponse:
     """纯确定性实时聚合当前体能状态、肌群组数分布、修正 e1RM 与当季策略权重。"""
-    target = as_of or dt.date.today()
+    target = as_of or local_today(settings)
     dailies = load_standard_range(session, dt.date(1970, 1, 1), target)
     loads_rows = load_range(session, dt.date(1970, 1, 1), target)
     loads = {r.date: float(r.combined or 0.0) for r in loads_rows}

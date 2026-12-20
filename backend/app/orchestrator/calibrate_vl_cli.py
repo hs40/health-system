@@ -18,6 +18,7 @@ from app.config import Settings, get_settings
 from app.db.models import AthleteProfileRow, StandardDailyRow, TrainingLoadRow
 from app.db.session import engine
 from app.domain import load as load_domain
+from app.domain.dates import local_today
 from app.domain.load.sports import running as run_mod
 from app.domain.training_profile import effective_lthr_bpm
 from app.storage import raw_store
@@ -152,7 +153,7 @@ def apply_calibration(session: Session, res: VlCalibrationResult) -> AthleteProf
     """将标定常数写入最新一条 ``athlete_profile``（若不存在则创建默认档案行）。"""
     row = get_latest_athlete_profile(session)
     if row is None:
-        row = AthleteProfileRow(id=f"prof-{dt.date.today().isoformat()}")
+        row = AthleteProfileRow(id=f"prof-{local_today().isoformat()}")
         session.add(row)
     row.vl_to_hrss_k = res.vl_to_hrss_k
     row.vl_ref_kg = res.vl_ref_kg

@@ -11,6 +11,7 @@ from sqlmodel import Session
 
 from app.adapters.garmin import GarminAdapter
 from app.config import Settings
+from app.domain.dates import local_today
 from app.services._backfill_common import safe_audit
 from app.services.health_backfill import refresh_rolling_health
 from app.services.reports.daily_load import recompute_day_load, refresh_acwr
@@ -62,7 +63,7 @@ def run_local_evening_sync(
     today: dt.date | None = None,
 ) -> dict[str, Any]:
     """刷新当天本地 Garmin 运动与近 5 天健康数据并更新当日负荷/ACWR。"""
-    target, adapter, errors = today or dt.date.today(), garmin or GarminAdapter(settings), []
+    target, adapter, errors = today or local_today(settings), garmin or GarminAdapter(settings), []
     today_refresh: dict[str, Any] = {}
     try:
         today_refresh = refresh_today_activities(adapter, settings, target)

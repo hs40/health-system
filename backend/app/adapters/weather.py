@@ -193,9 +193,13 @@ class WeatherAdapter:
             )
         return WeatherResult(available=True, data=data, http_status=status)
 
-    def lookup_city(self, location: str, *, adm: str = "", number: int = 3) -> list[LocationInfo]:
-        """城市/地点解析（失败返回空列表）。"""
-        params = {"location": location, "range": "cn", "number": str(number)}
+    def lookup_city(
+        self, location: str, *, adm: str = "", number: int = 3, range_code: str | None = "cn"
+    ) -> list[LocationInfo]:
+        """城市/地点解析（失败返回空列表；range_code=None 时不限国家，支持海外城市）。"""
+        params: dict[str, str] = {"location": location, "number": str(number)}
+        if range_code:
+            params["range"] = range_code
         if adm:
             params["adm"] = adm
         res = self._request("/geo/v2/city/lookup", params)

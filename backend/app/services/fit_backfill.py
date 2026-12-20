@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import Settings
+from app.domain.dates import local_today
 from app.parsers.fit import ParsedFit, parse_fit, write_jsonl_gz
 from app.storage.activity_source import ActivityRef, load_activities
 
@@ -238,7 +239,7 @@ def run_backfill(
         from app.adapters.garmin import GarminAdapter
 
         fetcher = _default_fit_fetcher(GarminAdapter(settings))
-    day, garmin_root = today or dt.date.today(), Path(settings.raw_data_dir) / "garmin"
+    day, garmin_root = today or local_today(settings), Path(settings.raw_data_dir) / "garmin"
     result = backfill_missing(garmin_root, load_activities(garmin_root), fetcher)
     summary = {
         "ok": not result.failures, "filled": result.ok, "no_fit": result.no_fit,

@@ -7,6 +7,7 @@ from datetime import date as dt_date
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 
 from app import __version__
@@ -168,11 +169,16 @@ def list_tasks(
 
 
 @router.post("/tasks/{task_id}/retry")
-def retry_task(task_id: str, session: Session = Depends(get_session)) -> dict:
-    """校验任务存在性并返回占位结果（任务重试接口待服务层接入）。"""
-    if session.get(TaskRunRow, task_id) is None:
-        raise AppError(ErrorCode.NOT_FOUND, f"任务不存在: {task_id}")
-    return {"task_id": task_id, "accepted": False, "reason": "orchestrator not implemented yet"}
+def retry_task(task_id: str) -> JSONResponse:
+    """任务重试接口尚未实现，统一返回 HTTP 501 Not Implemented。"""
+    return JSONResponse(
+        status_code=501,
+        content={
+            "task_id": task_id,
+            "accepted": False,
+            "reason": "orchestrator retry not implemented yet",
+        },
+    )
 
 
 @router.post("/sync")

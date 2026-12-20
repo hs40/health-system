@@ -166,11 +166,13 @@ def advance_nlp_state(inp: BarbellNLPStateInput) -> BarbellNLPDirective:
 
     if (
         inp.chinup_alternation_active
-        or inp.light_squat_midweek
         or (inp.deadlift_stalled and inp.consecutive_stalls >= 2)
     ):
         nlp_phase = 3
-        notes.append("已推进至 NLP Phase 3：周中安排轻深蹲（80%）并与引体向上/背屈伸交替恢复。")
+        notes.append(
+            "已推进至 NLP Phase 3：与引体向上/背屈伸交替恢复"
+            "（严守 SS 3e 原书边界，不含 PPST 2e 轻深蹲）。"
+        )
     elif inp.exercise is BarbellExercise.POWER_CLEAN:
         nlp_phase = 2
     elif inp.deadlift_stalled:

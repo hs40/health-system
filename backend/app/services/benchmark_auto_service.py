@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db.models import FitnessBenchmarkRow
+from app.domain.dates import local_today
 from app.domain.strength.assessment import build_recommended_test_workouts
 from app.errors import AppError
 from app.schemas.api import WeeklyPlan
@@ -95,7 +96,7 @@ def auto_derive_benchmarks(
     settings: Settings | None = None, as_of: dt.date | None = None,
 ) -> dict[str, Any]:
     """从近 84 天（柔韧 28 天）Garmin 活动与历史基准自动推导客观基准。"""
-    target = as_of or dt.date.today()
+    target = as_of or local_today(settings)
     start_84, start_28 = target - dt.timedelta(days=83), target - dt.timedelta(days=27)
 
     max_hr, prof_lthr, prof_lt_pace, prof_pullup_stage = 180, None, None, 1
@@ -289,7 +290,7 @@ def schedule_benchmark_test_workout(
             raise AppError(ErrorCode.VALIDATION, f"未知的基准测试课类型: {test_key}")
         spec = all_specs[test_key]
 
-    today_ref = today or dt.date.today()
+    today_ref = today or local_today(settings)
     anchor = target_date or today_ref
     week_start = anchor - dt.timedelta(days=anchor.weekday())
     plan = latest_weekly_plan(session, week_start) or _empty_week(week_start)

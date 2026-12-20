@@ -39,9 +39,9 @@ def calc_ies_and_gradients(
     body_mass_kg: float = 70.0,
     *,
     time_to_half_peak_ms: float | None = None,
-) -> dict[str, float]:
+) -> dict[str, float | None]:
     """发力指数 IES=F_mm/T_m、起动梯度 S=F_0.5/T_0.5、加速梯度 A=F_0.5/(T_m-T_0.5)。"""
-    _ = (force_0_50ms_n, max_rfd_n_per_s, body_mass_kg)
+    _ = (force_0_50ms_n, max_rfd_n_per_s)
     t_m = max(0.01, time_to_peak_ms / 1000.0)
     ies = peak_force_n / t_m
     f_half = peak_force_n * 0.5
@@ -54,9 +54,10 @@ def calc_ies_and_gradients(
     s_grad = f_half / t_half
     rem_t = max(0.005, t_m - t_half)
     a_grad = f_half / rem_t
+    rel_ies = round(ies / body_mass_kg, 2) if body_mass_kg > 0 else None
     return {
-        "ies_n_per_s": round(ies, 2),
-        "ies_n_per_s_per_kg": round(ies, 2),
+        "ies_n_per_s": round(ies, 1),
+        "ies_n_per_s_per_kg": rel_ies,
         "s_gradient_n_per_s": round(s_grad, 1),
         "a_gradient_n_per_s": round(a_grad, 1),
     }
@@ -203,7 +204,7 @@ def evaluate_spst_vbt(req: SPSTBiomechRequest) -> SPSTBiomechReport:
         esd_pct=esd.esd_pct,
         has_esd_deficit=esd.has_deficit,
         esd_recommendation=esd.recommendation,
-        ies_n_per_s_per_kg=ies["ies_n_per_s_per_kg"],
+        ies_n_per_s_per_kg=float(ies["ies_n_per_s_per_kg"] or 0.0),
         allometric_peak_force=allo,
         hill_optimal_force_n=f_opt,
         hill_optimal_vel_mps=v_opt,

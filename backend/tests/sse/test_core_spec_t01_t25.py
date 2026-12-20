@@ -32,7 +32,7 @@ from sse.periodization import (
     exponential_taper_volume_factor,
     generate_daily_prescription,
 )
-from sse.readiness import ReadinessContext, assess_readiness
+from sse.readiness import ReadinessContext, assess_readiness, detect_data_tier
 from sse.schemas import (
     AcwrZone,
     AthleteProfile,
@@ -117,6 +117,78 @@ def test_t04_graceful_degradation_t2_to_t0() -> None:
     assert st.data_tier is DataTier.TIER_0_SUBJECTIVE_ONLY
     assert st.score == pytest.approx(78.1, abs=0.2)
     assert "RPE" in st.intensity_anchor
+
+    # v5.0.8 P1-2: 无 HRV（仅 RHR/睡眠/主观）不得误判为 T2，应降级为 T1
+    tel_no_hrv = DailyTelemetry(
+        telemetry_date=D0,
+        rhr_bpm=54.0,
+        sleep_score=82.0,
+        wellness=WellnessInput(
+            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+        ),
+    )
+    assert detect_data_tier(tel_no_hrv, has_wearable_load=True) is DataTier.TIER_1_WEARABLE
+
+    # v5.0.8 P1-2: 已有 sleep_score 时 body_battery_morning 不得再叠加 0.15 权重（严格保持 1.00）
+    ctx_t2 = ReadinessContext(
+        ln_rmssd_baseline_mean=4.0,
+        ln_rmssd_baseline_std=0.15,
+        rhr_baseline_mean=52.0,
+        rhr_baseline_std=3.0,
+        acwr_ratio=1.05,
+        has_wearable_load=True,
+    )
+    tel_base = DailyTelemetry(
+        telemetry_date=D0,
+        ln_rmssd=4.0,
+        rhr_bpm=52.0,
+        sleep_score=85.0,
+        body_battery_morning=None,
+        wellness=WellnessInput(
+            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+        ),
+    )
+    tel_with_low_bb = DailyTelemetry(
+        telemetry_date=D0,
+        ln_rmssd=4.0,
+        rhr_bpm=52.0,
+        sleep_score=85.0,
+        body_battery_morning=20.0,
+        wellness=WellnessInput(
+            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+        ),
+    )
+    st_base = assess_readiness(tel_base, ctx_t2)
+    st_low_bb = assess_readiness(tel_with_low_bb, ctx_t2)
+    assert st_base.data_tier is DataTier.TIER_2_FULL
+    assert st_low_bb.score == st_base.score
+
+    # 仅在 sleep_score 和 sleep_hours 均缺失时，body_battery_morning 兜底睡眠/恢复槽位
+    tel_no_sleep_no_bb = DailyTelemetry(
+        telemetry_date=D0,
+        ln_rmssd=4.0,
+        rhr_bpm=52.0,
+        sleep_score=None,
+        sleep_hours=None,
+        body_battery_morning=None,
+        wellness=WellnessInput(
+            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+        ),
+    )
+    tel_no_sleep_low_bb = DailyTelemetry(
+        telemetry_date=D0,
+        ln_rmssd=4.0,
+        rhr_bpm=52.0,
+        sleep_score=None,
+        sleep_hours=None,
+        body_battery_morning=20.0,
+        wellness=WellnessInput(
+            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+        ),
+    )
+    st_no_sleep = assess_readiness(tel_no_sleep_no_bb, ctx_t2)
+    st_fallback_bb = assess_readiness(tel_no_sleep_low_bb, ctx_t2)
+    assert st_fallback_bb.score < st_no_sleep.score
 
 
 def test_t05_p0_medical_circuit_breaker_overrides_green() -> None:

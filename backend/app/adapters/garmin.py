@@ -14,6 +14,7 @@ from typing import Any
 
 from app.config import Settings
 from app.domain import load as load_domain
+from app.domain.dates import local_today
 from app.domain.garmin_standardize import (
     _epoch_ms_to_local as _epoch_ms_to_local,
 )
@@ -107,7 +108,7 @@ def prune_superseded(
     root = raw_root / "_superseded"
     if not root.exists() or keep_days <= 0:
         return 0
-    cutoff = (today or dt.date.today()) - dt.timedelta(days=keep_days)
+    cutoff = (today or local_today()) - dt.timedelta(days=keep_days)
     removed = 0
     for p in root.rglob("*"):
         if not p.is_file():
@@ -299,7 +300,7 @@ class GarminAdapter:
             self._write_payload(dataset, day, payload)
             return "written", None
         old = self.read_raw(dataset, day)
-        cutoff = (today or dt.date.today()) - dt.timedelta(days=window_days - 1)
+        cutoff = (today or local_today(self.settings)) - dt.timedelta(days=window_days - 1)
         if day < cutoff:
             return "frozen", old
         if old == payload:
@@ -469,7 +470,7 @@ class GarminAdapter:
     ) -> str:
         """按滚动窗口（或 ``force=True``）拉取更新 ``health_snapshot/<date>.zip``。"""
         path = self.raw_root / "health_snapshot" / f"{day.isoformat()}.zip"
-        cutoff = (today or dt.date.today()) - dt.timedelta(days=window_days - 1)
+        cutoff = (today or local_today(self.settings)) - dt.timedelta(days=window_days - 1)
         if path.exists() and not force and day < cutoff:
             return "frozen"
         payload = self.download_wellness_zip(day)
@@ -582,7 +583,7 @@ class GarminAdapter:
             for it in self.upcoming_schedules()
             if _int(it.get("workoutId")) == workout_id and _int(it.get("scheduledWorkoutId"))
         ]
-        today = dt.date.today()
+        today = local_today(self.settings)
         next_ym = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
         for year, month in ((today.year, today.month), next_ym):
             try:

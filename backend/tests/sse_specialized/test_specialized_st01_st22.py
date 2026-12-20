@@ -34,8 +34,10 @@ from sse_specialized.running import (
     RunningMethodology,
     RunningWeekPlan,
     RunSessionSpec,
+    VdotCalcRequest,
     allocate_daniels_phases,
     comeback_vdot,
+    compute_vdot_profile,
     generate_hansons_week,
     generate_pfitzinger_week,
     lookup_treadmill_equivalent_pace,
@@ -61,6 +63,7 @@ from sse_specialized.strength import (
     calc_allometric_score,
     calc_esd,
     calc_hill_power_anchors,
+    calc_ies_and_gradients,
     check_core_movement_blacklist,
     determine_yayog_tier,
     evaluate_bodyweight_step,
@@ -127,6 +130,16 @@ class TestS1RunningST01ToST06:
         assert abs(slow_inc - (3600.0 / (8.0 * (1.0 + 4.5 * 0.06)))) < 1.0
         fast_inc = lookup_treadmill_equivalent_pace(21.0, 4.0)
         assert fast_inc < (3600.0 / 21.0)
+
+        # v5.0.8 P2-4: 高温配速放慢对齐 Hansons 阶梯口径（18°C:+3, 23°C:+6, 28°C:+9 s/km）
+        base_prof = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=14.0))
+        p_18 = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=18.0))
+        p_23 = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=23.0))
+        p_28 = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=28.0))
+        assert p_18.m_pace_sec_km == pytest.approx(base_prof.m_pace_sec_km + 3.0, abs=0.1)
+        assert p_23.m_pace_sec_km == pytest.approx(base_prof.m_pace_sec_km + 6.0, abs=0.1)
+        assert p_28.m_pace_sec_km == pytest.approx(base_prof.m_pace_sec_km + 9.0, abs=0.1)
+        assert p_28.t_pace_sec_km == pytest.approx(base_prof.t_pace_sec_km + 9.0, abs=0.1)
 
     def test_st02_daniels_16w_trim_order_and_2q_r06_r08(self) -> None:
         phases = allocate_daniels_phases(16)
@@ -343,6 +356,13 @@ class TestS2StrengthST07ToST12AndST21ST22:
         assert v_opt == 1.0
         assert p_max == 1500.0
         assert calc_allometric_score(3000.0, 80.0) > 0
+
+        # v5.0.8 P2-1: IES = F_mm / T_m 与相对体重 IES/BM 量纲校验
+        ies = calc_ies_and_gradients(2000.0, 400.0, body_mass_kg=80.0)
+        assert ies["ies_n_per_s"] == 5000.0
+        assert ies["ies_n_per_s_per_kg"] == 62.5
+        ies_zero = calc_ies_and_gradients(2000.0, 400.0, body_mass_kg=0.0)
+        assert ies_zero["ies_n_per_s_per_kg"] is None
 
     def test_st08_vbt_stop_and_l3_flexion_alert(self) -> None:
         rep = evaluate_spst_vbt(
@@ -792,11 +812,11 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
             for s in plan.sample_weeks[0].sessions
         )
 
-    # 2. S1 vdot_engine 24°C 高温降速约为 +7.2 s/km（不再 8 倍夸大至 +56 s/km）
+    # 2. S1 vdot_engine 24°C 高温降速对齐 Hansons 阶梯口径（21.0–26.5°C -> +6.0 s/km）
     v20 = compute_vdot_profile(VdotCalcRequest(vdot=50.0))
     v24 = compute_vdot_profile(VdotCalcRequest(vdot=50.0, ambient_temp_c=24.0))
     slow_diff = v24.m_pace_sec_km - v20.m_pace_sec_km
-    assert 6.5 <= slow_diff <= 8.0
+    assert slow_diff == pytest.approx(6.0, abs=0.1)
 
     # 3. S1 Pfitzinger 95 km 不双计超标（偏差 <= 1.5 km）
     pfitz_w = generate_pfitzinger_week(week_number=5, weekly_km=95.0)

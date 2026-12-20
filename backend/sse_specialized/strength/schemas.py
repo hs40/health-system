@@ -73,7 +73,6 @@ class BarbellNLPStateInput(BaseModel):
     consecutive_stalls: int = Field(0, ge=0)
     deadlift_stalled: bool = False
     chinup_alternation_active: bool = False
-    light_squat_midweek: bool = False
     thumbless_grip: bool = False
     goodmorning_weight_kg: float | None = Field(None, ge=0.0)
     squat_1rm_or_work_kg: float | None = Field(None, gt=0.0)
