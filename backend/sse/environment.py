@@ -44,9 +44,37 @@ def lambert_heat_drift(ambient_temp_c: float | None) -> tuple[tuple[int, int], b
     return (0, 0), False
 
 
+def estimate_wbgt_c(ambient_temp_c: float, humidity_pct: float) -> float:
+    """基于气温与相对湿度估算室外 WBGT（澳大利亚气象局近似式）。"""
+    import math
+
+    t = float(ambient_temp_c)
+    rh = max(0.0, min(100.0, float(humidity_pct)))
+    e = (rh / 100.0) * 6.105 * math.exp((17.27 * t) / (237.7 + t))
+    return round(0.567 * t + 0.393 * e + 3.94, 2)
+
+
+def estimate_wind_chill_c(ambient_temp_c: float, wind_mps: float) -> float:
+    """NWS 风寒指数 WCT 估算（适用于气温 <= 10°C 且风速 >= 1.34 m/s）。"""
+    t = float(ambient_temp_c)
+    v_kmh = max(0.0, float(wind_mps)) * 3.6
+    if t > 10.0 or v_kmh < 4.8:
+        return round(t, 2)
+    v_pow = v_kmh**0.16
+    return round(13.12 + 0.6215 * t - 11.37 * v_pow + 0.3965 * t * v_pow, 2)
+
+
 def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
     """Spec v3.1.0 §4.3 全确定性环境修正计算。"""
-    heat_risk = classify_wbgt(env.wbgt_c, env.ambient_temp_c)
+    eff_wbgt = env.wbgt_c
+    if (
+        eff_wbgt is None
+        and env.ambient_temp_c is not None
+        and env.humidity_pct is not None
+        and float(env.ambient_temp_c) >= 15.0
+    ):
+        eff_wbgt = estimate_wbgt_c(env.ambient_temp_c, env.humidity_pct)
+    heat_risk = classify_wbgt(eff_wbgt, env.ambient_temp_c)
     pace_mult = 1.0
     vol_mult = 1.0
     rest_mult = 1.0
@@ -71,14 +99,14 @@ def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
         advisories.append("WBGT HIGH：配速/功率 ×0.90，容量 ×0.85")
     elif heat_risk is HeatRisk.VERY_HIGH:
         switch_anchor = True
-        if env.heat_acclimatization_days < 10:
+        if env.heat_acclimatization_days <= 10:
             cap_zone = "Z2"
             advisories.append(
-                "WBGT VERY_HIGH 且未完成热习服：取消户外 Z4-Z6 高强课，降级至 Z2 或转室内"
+                "WBGT VERY_HIGH 且未完成热习服（<=10天）：取消户外 Z4-Z6 高强课，降级至 Z2 或转室内"
             )
         else:
             vol_mult = min(vol_mult, 0.75)
-            advisories.append("WBGT VERY_HIGH（已习服）：容量 ×0.75")
+            advisories.append("WBGT VERY_HIGH（已习服 >10天）：容量 ×0.75")
     elif heat_risk is HeatRisk.EXTREME:
         force_indoor = True
         advisories.append("WBGT EXTREME (>=30.1°C)：熔断户外剧烈耐力/HIIT，强制转室内")
@@ -125,10 +153,19 @@ def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
         switch_anchor = True
         advisories.append(f"海拔 {alt:.0f}m 未习服：VO2max 折算 {vo2_factor:.2f}，切换 HR/RPE 锚定")
 
-    # 3) 严寒 WCT 修正
+    # 3) 严寒 WCT 修正（支持 wind_chill_c 缺失时由 ambient_temp_c + wind_mps 估算）
     cold_risk = ColdRisk.NORMAL
-    if env.wind_chill_c is not None:
-        wct = float(env.wind_chill_c)
+    eff_wct = env.wind_chill_c
+    if (
+        eff_wct is None
+        and env.ambient_temp_c is not None
+        and env.wind_mps is not None
+        and float(env.ambient_temp_c) <= 10.0
+        and float(env.wind_mps) >= 1.34
+    ):
+        eff_wct = estimate_wind_chill_c(env.ambient_temp_c, env.wind_mps)
+    if eff_wct is not None:
+        wct = float(eff_wct)
         if wct <= -27.0:
             cold_risk = ColdRisk.EXTREME
             warmup_ext = max(warmup_ext, 8)
@@ -138,6 +175,11 @@ def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
             cold_risk = ColdRisk.CAUTION
             warmup_ext = max(warmup_ext, 8)
             advisories.append("风寒 CAUTION (WCT <= -15°C)：延长热身 +8 min，注意 EIB 呼吸防护")
+
+    # 4) 雨雪降水天气：强制转室内有氧/HIIT
+    if env.is_rain or env.is_snow:
+        force_indoor = True
+        advisories.append("雨雪降水天气：户外有氧/HIIT 强制切换室内")
 
     return EnvironmentAdjustment(
         heat_risk=heat_risk,
@@ -157,4 +199,10 @@ def evaluate_environment(env: EnvironmentInput) -> EnvironmentAdjustment:
     )
 
 
-__all__ = ["classify_wbgt", "evaluate_environment", "lambert_heat_drift"]
+__all__ = [
+    "classify_wbgt",
+    "estimate_wbgt_c",
+    "estimate_wind_chill_c",
+    "evaluate_environment",
+    "lambert_heat_drift",
+]

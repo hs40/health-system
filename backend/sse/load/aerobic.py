@@ -36,7 +36,7 @@ def banister_trimp_avg(
     hr_rest: float,
     *,
     sex: str = "male",
-    trimp_scale_mode: TrimpScaleMode = "morton_1990",
+    trimp_scale_mode: TrimpScaleMode = "mcguigan_simplified",
 ) -> float:
     """平均心率 Banister TRIMP（无逐秒/区间数据时降级使用）。"""
     if duration_min <= 0 or hr_max <= hr_rest:
@@ -52,7 +52,7 @@ def banister_trimp_1s(
     hr_rest: float,
     *,
     sex: str = "male",
-    trimp_scale_mode: TrimpScaleMode = "morton_1990",
+    trimp_scale_mode: TrimpScaleMode = "mcguigan_simplified",
     max_gap_sec: float = 10.0,
 ) -> tuple[float, float]:
     """逐秒/变步长离散积分 Banister TRIMP，返回 ``(trimp, valid_integrated_sec)``。
@@ -104,7 +104,7 @@ def hrss_from_trimp(
     hr_rest: int,
     lthr_bpm: int | None = None,
     sex: str = "male",
-    trimp_scale_mode: TrimpScaleMode = "morton_1990",
+    trimp_scale_mode: TrimpScaleMode = "mcguigan_simplified",
 ) -> float:
     """将 Banister TRIMP 换算为个体 ``60 min @ LTHR = 100`` 锚定 HRSS。"""
     if trimp_value <= 0 or hr_max <= hr_rest:
@@ -246,7 +246,7 @@ def compute_hr_load_with_fallback(
     hr_rest: int,
     lthr_bpm: int | None = None,
     sex: str = "male",
-    trimp_scale_mode: TrimpScaleMode = "morton_1990",
+    trimp_scale_mode: TrimpScaleMode = "mcguigan_simplified",
     hr_samples: Sequence[tuple[float, float] | Mapping[str, Any]] | None = None,
     hr_zone_minutes: Mapping[int, float] | None = None,
     avg_hr_bpm: float | None = None,

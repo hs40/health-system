@@ -243,10 +243,11 @@ def test_evaluate_day_for_host_ignores_qweather_and_yesterday_env(tmp_path: Path
 
         res_no_today = evaluate_day_for_host(sess, day, s)
         assert res_no_today.in_activity_env is None
-        assert res_no_today.environment.heat_risk is HeatRisk.NORMAL
-        assert res_no_today.environment.volume_multiplier == 1.0
+        # v5.0.7: 练前无今日 FIT 实测时消费当日和风实时天气，但仍严格忽略昨日高海拔活动
+        assert res_no_today.environment.heat_risk is not HeatRisk.NORMAL
+        assert res_no_today.environment.altitude_zone.value == "sea_level"
 
-        # (c) 今日补入温和实测运动气象，不受高温和风预报污染
+        # (c) 今日补入温和实测运动气象，严格优先于和风实时天气
         sess.add(
             db_models.TrainingLoadRow(
                 date=day,

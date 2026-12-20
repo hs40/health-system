@@ -46,11 +46,41 @@ def check_cc2_gate(
             f"顺风旗推举要求抓握顺风旗稳定维持 >=10 秒（当前 {clutch_flag_sec:.1f}s）。",
             safe_fallback="先强化 Clutch Flag 静态悬停至 >=10s",
         )
-    if c in ("neck_bridge", "wrestler_bridge") and int(progress.get("bridge", 0)) < 10:
+    if c in ("neck_bridge", "wrestler_bridge") and int(progress.get("bridge", 0)) < 6:
         raise GuardrailViolationError(
             "CC2-NECK-GATE",
-            "摔跤手颈桥必须先在 CC1 桥系列第 10 式（铁板桥）达成大师标准才可解锁。",
-            safe_fallback="严禁跳过桥第10式直接做高危颈桥，改为等长颈部抗阻",
+            "摔跤手颈桥必须先在 CC1 桥系列第 6 式（标准桥 Full Bridge）达标才可解锁。",
+            safe_fallback="先巩固 CC1 桥第 6 式，且解锁后严格执行前后颈桥 1:1 平衡训练",
+        )
+
+
+_EXPLOSIVE_BASE_CHAIN_MAP: dict[str, str] = {
+    "pushup": "pushup",
+    "squat": "squat",
+    "jump": "squat",
+    "pullup": "pullup",
+    "muscle_up": "pullup",
+    "leg_raise": "leg_raise",
+    "bridge": "bridge",
+    "backflip": "bridge",
+    "kip": "bridge",
+    "handstand": "handstand_pushup",
+    "hspu": "handstand_pushup",
+}
+
+
+def check_explosive_prerequisite(chain: str, progress: dict[str, int]) -> None:
+    """爆发六艺全局前置锁：对应基础六艺未达 Step 5 禁止解锁爆发力动作。"""
+    c = chain.lower()
+    base_chain = next((v for k, v in _EXPLOSIVE_BASE_CHAIN_MAP.items() if k in c), None)
+    if base_chain is None:
+        return
+    cur_step = int(progress.get(base_chain, 0))
+    if cur_step < 5:
+        raise GuardrailViolationError(
+            "CC-EXPLOSIVE-PREREQ",
+            f"爆发六艺 {chain} 要求对应基础六艺 {base_chain} >= Step 5（当前 Step {cur_step}）。",
+            safe_fallback=f"先完成基础六艺 {base_chain} 第 5 式标准后再解锁爆发训练",
         )
 
 
@@ -109,8 +139,12 @@ def evaluate_bodyweight_step(inp: BodyweightProgressionInput) -> BodyweightDirec
             inp.standing_rest_sec,
             is_timed_software=inp.is_timed_software,
         )
+        if inp.is_explosive_chain and not inp.is_timed_software:
+            check_explosive_prerequisite(inp.chain, inp.cc1_progress)
 
     warnings: list[str] = []
+    if inp.chain.lower() in ("neck_bridge", "wrestler_bridge"):
+        warnings.append("CC2 颈桥平衡原则：前颈桥与后颈桥训练量必须严格保持 1:1 平衡。")
     if not inp.parc.can_upgrade:
         warnings.append("PARC 晋级未全部达标：" + ", ".join(inp.parc.missing_criteria))
 

@@ -21,6 +21,7 @@ from app.schemas.enums import PriorityLevel
 from app.services.reports.lifestyle_context import load_daily_lifestyle
 from app.storage.config_store import effective_training_profile, get_latest_athlete_profile
 from app.storage.derived_store import all_latest_baselines, load_acwr, load_range
+from app.storage.environment_store import get_environment
 from app.storage.standard_store import get_standard, load_standard_range
 from sse.arbitration import ArbitrationContext, arbitrate
 from sse.baseline import compute_ln_rmssd, compute_ln_rmssd_rr_ratio, z_score
@@ -257,8 +258,14 @@ def evaluate_host_arbitration(
         host_prio = PriorityLevel.PROGRESS
         progress_eligible = True
     else:
-        # YELLOW (65–79) 及未达进阶条件的 GREEN 均正常维持原计划
+        # 宿主策略下沉：YELLOW (65–79) 与未达进阶条件的 GREEN 均维持原计划（不强行降量）
         host_prio = PriorityLevel.MAINTAIN
+        if (
+            readiness.zone is ReadinessZone.YELLOW
+            and not readiness.velocity_drop_triggered
+            and arb.highest_priority == "P2"
+        ):
+            arb = arb.model_copy(update={"volume_multiplier": 1.0})
 
     # 叠加 PersonalPolicyOverlay（个人宿主策略）
     policy_notes: list[str] = []
@@ -450,6 +457,16 @@ def evaluate_day_for_host(
             wbgt_c=in_act_env.get("wbgt_c"),
             altitude_m=float(in_act_env.get("altitude_m") or 0.0),
         )
+    elif eff_env is None:
+        env_daily = get_environment(session, day)
+        if env_daily is not None and env_daily.available:
+            eff_env = EnvironmentInput(
+                ambient_temp_c=env_daily.temp_c,
+                humidity_pct=env_daily.humidity,
+                is_rain=bool(env_daily.is_rain),
+                is_snow=bool(env_daily.is_snow),
+                precip_mm=env_daily.precip_mm,
+            )
 
     aer_acwr = (
         snap.aerobic_acwr_28d if (snap and snap.aerobic_acwr_28d is not None)

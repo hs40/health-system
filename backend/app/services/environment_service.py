@@ -11,28 +11,39 @@ from app.config import Settings
 from app.db.models import EnvironmentDailyRow
 from app.domain.dates import local_today
 from app.schemas.domain import EnvironmentDaily
+from app.storage.config_store import get_config, set_config
 from app.storage.environment_store import get_environment, upsert_environment
 
-_LOCATIONS_OVERRIDE: list[str] = []
+KEY_ENV_LOCATIONS = "environment_locations"
 
 
 def get_environment_cached(
     session: Session, day: dt.date, location: str | None = None
 ) -> EnvironmentDaily | None:
     """读已落库的环境数据（不发起网络请求）。"""
-    location_id = ""
-    if location:
+    if location is not None and location.strip():
+        loc_key = location.strip()
         row = session.exec(
-            select(EnvironmentDailyRow).where(
-                EnvironmentDailyRow.date == day, EnvironmentDailyRow.location_name == location
+            select(EnvironmentDailyRow)
+            .where(
+                EnvironmentDailyRow.date == day,
+                (EnvironmentDailyRow.location_name == loc_key)
+                | (EnvironmentDailyRow.location_id == loc_key),
+            )
+            .order_by(
+                EnvironmentDailyRow.available.desc(),  # type: ignore[attr-defined]
+                EnvironmentDailyRow.fetched_at.desc(),  # type: ignore[attr-defined]
             )
         ).first()
-        location_id = row.location_id if row else ""
-    return get_environment(session, day, location_id)
+        if row is None:
+            return None
+        return get_environment(session, day, row.location_id)
+    return get_environment(session, day, "")
 
 
-def set_locations(_session: Session, locations: list[str]) -> None:
-    _LOCATIONS_OVERRIDE[:] = [x for x in locations if x and x.strip()]
+def set_locations(session: Session, locations: list[str]) -> None:
+    cleaned = [x.strip() for x in locations if x and x.strip()]
+    set_config(session, KEY_ENV_LOCATIONS, {"locations": cleaned})
 
 
 def _unavailable(
@@ -43,6 +54,30 @@ def _unavailable(
         date=day, location_id=location_id, location_name=location_name,
         lat=lat, lon=lon, available=False, source="qweather", fetched_at=dt.datetime.now(),
     )
+
+
+def get_or_fetch_today_environment(
+    session: Session, day: dt.date, settings: Settings, *, max_age_sec: float = 0.0
+) -> EnvironmentDaily | None:
+    """当日实时天气读取：若允许复用且刚落库（< max_age_sec）则复用，否则现拉并回退缓存。"""
+    cached = get_environment(session, day)
+    if day != local_today(settings) or not getattr(settings, "qweather_ready", False):
+        return cached
+    if (
+        max_age_sec > 0.0
+        and cached is not None
+        and cached.available
+        and cached.fetched_at is not None
+        and (dt.datetime.now() - cached.fetched_at).total_seconds() < max_age_sec
+    ):
+        return cached
+    try:
+        fresh = fetch_environment(session, day, settings)
+        if fresh is not None and fresh.available:
+            return fresh
+        return cached if (cached is not None and cached.available) else fresh
+    except Exception:  # noqa: BLE001
+        return cached
 
 
 def fetch_environment(
@@ -161,8 +196,10 @@ def _to_float(v) -> float | None:
 
 
 def list_locations(session: Session, settings: Settings | None = None) -> list[str]:
-    if _LOCATIONS_OVERRIDE:
-        return list(_LOCATIONS_OVERRIDE)
+    saved = get_config(session, KEY_ENV_LOCATIONS) or {}
+    saved_locs = saved.get("locations")
+    if isinstance(saved_locs, list) and saved_locs:
+        return [str(x) for x in saved_locs if str(x).strip()]
     names = [settings.qweather_location] if settings and settings.qweather_location else []
     for r in session.exec(select(EnvironmentDailyRow.location_name).distinct()).all():
         if r and r not in names:

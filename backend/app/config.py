@@ -106,6 +106,8 @@ class Settings(BaseSettings):
     # 07:30 若「有入睡、无起床」，每小时重试；12:00 为兜底（到点强制生成日报）。
     sleep_retry_cron: str = "30 8-11 * * *"  # 08:30 / 09:30 / 10:30 / 11:30
     sleep_deadline_cron: str = "0 12 * * *"  # 12:00 兜底
+    sleep_night_retry_cron: str = "30 12-15 * * *"  # 夜班次日补睡眠重试
+    sleep_night_deadline_cron: str = "0 16 * * *"  # 夜班次日 16:00 截止兜底
     sleep_deadline_hour: int = 12
 
     # —— 晚间本地 Garmin 数据刷新 ——

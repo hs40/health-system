@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from datetime import date as date_cls
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
+from pydantic import BaseModel, field_validator
 from sqlmodel import Session
 
 from app.config import Settings, get_settings
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.errors import AppError
 from app.schemas.api import EnvironmentResponse, LocationsResponse, LocationsUpdateRequest
 from app.schemas.enums import ErrorCode
@@ -46,16 +48,28 @@ def daily(
     return EnvironmentResponse(**env.model_dump())
 
 
+class EnvironmentRefreshRequest(BaseModel):
+    date: date_cls | None = None
+    location: str | None = None
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def _reject_numeric_date(cls, v: object) -> object:
+        if isinstance(v, (int, float, bool)):
+            raise ValueError("date 必须为 YYYY-MM-DD 字符串，不支持数字或布尔类型")
+        return v
+
+
 @router.post("/refresh", response_model=EnvironmentResponse)
 def refresh(
-    payload: dict | None = None,
+    payload: EnvironmentRefreshRequest | None = Body(default=None),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> EnvironmentResponse:
     """强制刷新环境数据（``{date?, location?}``）。"""
-    body = payload or {}
-    day = _parse_date(body.get("date")) if body.get("date") else date_cls.today()
-    env = fetch_environment(session, day, settings, location=body.get("location") or None)
+    day = (payload.date if payload and payload.date else None) or local_today(settings)
+    loc = (payload.location.strip() if payload and payload.location else None) or None
+    env = fetch_environment(session, day, settings, location=loc)
     return EnvironmentResponse(**env.model_dump())
 
 

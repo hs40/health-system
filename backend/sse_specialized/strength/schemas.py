@@ -34,6 +34,8 @@ class SPSTBiomechRequest(BaseModel):
     valsalva_iap: bool = True
     left_limb_metric: float | None = Field(None, ge=0.0)
     right_limb_metric: float | None = Field(None, ge=0.0)
+    hq_ratio_pct: float | None = Field(None, ge=0.0, le=200.0)
+    single_leg_hop_diff_cm: float | None = Field(None, ge=0.0)
 
 
 class SPSTBiomechReport(BaseModel):
@@ -70,6 +72,8 @@ class BarbellNLPStateInput(BaseModel):
     sets: int = Field(3, ge=1, le=10)
     consecutive_stalls: int = Field(0, ge=0)
     deadlift_stalled: bool = False
+    chinup_alternation_active: bool = False
+    light_squat_midweek: bool = False
     thumbless_grip: bool = False
     goodmorning_weight_kg: float | None = Field(None, ge=0.0)
     squat_1rm_or_work_kg: float | None = Field(None, gt=0.0)
@@ -111,6 +115,7 @@ class BarbellNLPDirective(BaseModel):
     next_weight_kg: float
     increment_kg: float
     micro_loading_active: bool
+    nlp_completed: bool = False
     warmup_ladder: list[dict[str, float | int | str]]
     blocked: bool = False
     fault_diagnostics: list[dict[str, str]] = Field(default_factory=list)
@@ -122,6 +127,7 @@ class PARCEvaluation(BaseModel):
     form_perfect: bool
     rom_full: bool
     regularity_rate: float = Field(..., ge=0.0, le=1.0)
+    confidence_ready: bool = True
     achieved_mastery_sets_reps: bool = True
 
     @property
@@ -131,6 +137,7 @@ class PARCEvaluation(BaseModel):
             and self.form_perfect
             and self.rom_full
             and self.regularity_rate >= 0.90
+            and self.confidence_ready
             and self.achieved_mastery_sets_reps
         )
 
@@ -145,6 +152,8 @@ class PARCEvaluation(BaseModel):
             missing.append("rom_full")
         if self.regularity_rate < 0.90:
             missing.append("regularity_rate>=0.90")
+        if not self.confidence_ready:
+            missing.append("confidence_ready")
         if not self.achieved_mastery_sets_reps:
             missing.append("achieved_mastery_sets_reps")
         return missing
@@ -184,16 +193,30 @@ class YayogTier(StrEnum):
 class YayogTimerMode(StrEnum):
     LADDER = "ladder"
     DENSITY_INTERVAL = "density_interval"
+    SUPERSET = "superset"
+    EMOM_LADDER = "emom_ladder"
+    POWER_SET = "power_set"
     TABATA = "tabata"
     STAPPER = "stapper"
     AMRAP = "amrap"
 
 
 class YayogGateTestInput(BaseModel):
-    pushup_max: int = Field(..., ge=0)
-    pullup_max: int = Field(..., ge=0)
-    squat_max: int = Field(..., ge=0)
-    plank_sec: int = Field(..., ge=0)
+    pushup_max: int = Field(0, ge=0)
+    pullup_max: int = Field(0, ge=0)
+    squat_max: int = Field(0, ge=0)
+    plank_sec: int = Field(0, ge=0)
+    # 2e 10 项准入兼容字段（可选）
+    pushup_pause_2s: int | None = Field(None, ge=0)
+    inverted_row: int | None = Field(None, ge=0)
+    rear_lunge_pause_3s: int | None = Field(None, ge=0)
+    one_arm_pushup_mid_thigh: int | None = Field(None, ge=0)
+    pike_pushup: int | None = Field(None, ge=0)
+    single_leg_rdl: int | None = Field(None, ge=0)
+    door_pullup: int | None = Field(None, ge=0)
+    handstand_pushup: int | None = Field(None, ge=0)
+    pistol_squat: int | None = Field(None, ge=0)
+    hanging_leg_raise: int | None = Field(None, ge=0)
 
 
 class YayogPlanRequest(BaseModel):

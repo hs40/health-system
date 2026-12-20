@@ -197,6 +197,40 @@ def compute_ctl_atl_tsb_42_7(
     return out
 
 
+def compute_banister_impulse_response(
+    loads: Mapping[dt.date, float],
+    start: dt.date,
+    end: dt.date,
+    *,
+    tau1: float = 42.0,
+    tau2: float = 7.0,
+    k1: float = 1.0,
+    k2: float = 2.0,
+) -> dict[dt.date, CtlAtlTsbPoint]:
+    """Banister 指数脉冲响应模型（e^(-1/tau)，默认 k2/k1 = 2.0，Core Spec §3.5）。"""
+    import math
+
+    decay1 = math.exp(-1.0 / max(1.0, float(tau1)))
+    decay2 = math.exp(-1.0 / max(1.0, float(tau2)))
+    fit = 0.0
+    fat = 0.0
+    out: dict[dt.date, CtlAtlTsbPoint] = {}
+    d = start
+    while d <= end:
+        w = max(0.0, float(loads.get(d, 0.0) or 0.0))
+        fit = fit * decay1 + w
+        fat = fat * decay2 + w
+        perf = k1 * fit - k2 * fat
+        out[d] = CtlAtlTsbPoint(
+            date=d,
+            ctl_42d=round(fit, 3),
+            atl_7d=round(fat, 3),
+            tsb_42d=round(perf, 3),
+        )
+        d += dt.timedelta(days=1)
+    return out
+
+
 def weekly_spike_pct(current_week_load: float, prev_week_load: float) -> tuple[float, bool]:
     """周负荷环比增幅（> 30% 触发 P2 伤病悬崖硬红线）。"""
     if prev_week_load <= 0:
@@ -215,6 +249,7 @@ __all__ = [
     "EwmaAcwr728Point",
     "FosterMonotonyResult",
     "classify_acwr_zone_5",
+    "compute_banister_impulse_response",
     "compute_ctl_atl_tsb_42_7",
     "compute_ewma_acwr_7_28",
     "ewma_alpha",

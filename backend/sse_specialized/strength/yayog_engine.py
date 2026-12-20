@@ -80,12 +80,14 @@ def get_ladder_duration_sec(edition: Literal["1.0", "2.0"], tier: YayogTier) -> 
 
 def autoregulate_interval_reps(
     logged_sets: list[int],
+    *,
+    to_failure: bool = False,
 ) -> Literal["UPGRADE_VARIATION", "HOLD", "DOWNGRADE_VARIATION"]:
-    """间隔组自动调节：若 3 组均触顶（>=12 次），下节课自动升阶（UPGRADE_VARIATION）。"""
-    if len(logged_sets) >= 3 and all(r >= 12 for r in logged_sets[-3:]):
-        return "UPGRADE_VARIATION"
-    if logged_sets and min(logged_sets[-3:]) < 8:
+    """间隔组自动调节：<6 次降阶，6-11 次维持，3 组均 >=12 次且未力竭自动升阶。"""
+    if logged_sets and min(logged_sets[-3:]) < 6:
         return "DOWNGRADE_VARIATION"
+    if not to_failure and len(logged_sets) >= 3 and all(r >= 12 for r in logged_sets[-3:]):
+        return "UPGRADE_VARIATION"
     return "HOLD"
 
 
@@ -118,21 +120,41 @@ def generate_yayog_week(req: YayogPlanRequest) -> YayogDirective:
         else None
     )
 
-    if req.week_number <= 6:
+    t_lad = YayogTimerMode.LADDER.value
+    t_int = YayogTimerMode.DENSITY_INTERVAL.value
+    t_sup = YayogTimerMode.SUPERSET.value
+    t_tab = YayogTimerMode.TABATA.value
+    if req.week_number <= 2:
         mode: Literal["LP_4D", "DUP_5D"] = "LP_4D"
         days: list[dict[str, object]] = [
-            {"day": 1, "focus": "push", "timer": "ladder", "duration_sec": ladder_sec},
-            {"day": 2, "focus": "legs", "timer": "ladder", "duration_sec": ladder_sec},
-            {"day": 3, "focus": "pull", "timer": "density_interval", "duration_sec": 720},
-            {"day": 4, "focus": "core", "timer": "tabata", "duration_sec": 240},
+            {"day": 1, "focus": "push", "timer": t_lad, "duration_sec": ladder_sec},
+            {"day": 2, "focus": "legs", "timer": t_lad, "duration_sec": ladder_sec},
+            {"day": 3, "focus": "pull", "timer": t_lad, "duration_sec": ladder_sec},
+            {"day": 4, "focus": "core", "timer": t_lad, "duration_sec": ladder_sec},
+        ]
+    elif req.week_number <= 4:
+        mode = "LP_4D"
+        days = [
+            {"day": 1, "focus": "push", "timer": t_int, "duration_sec": 720},
+            {"day": 2, "focus": "legs", "timer": t_int, "duration_sec": 720},
+            {"day": 3, "focus": "pull", "timer": t_int, "duration_sec": 720},
+            {"day": 4, "focus": "core", "timer": t_int, "duration_sec": 720},
+        ]
+    elif req.week_number <= 6:
+        mode = "LP_4D"
+        days = [
+            {"day": 1, "focus": "push", "timer": t_sup, "duration_sec": 900},
+            {"day": 2, "focus": "legs", "timer": t_sup, "duration_sec": 900},
+            {"day": 3, "focus": "pull", "timer": t_sup, "duration_sec": 900},
+            {"day": 4, "focus": "core", "timer": t_sup, "duration_sec": 900},
         ]
     else:
         mode = "DUP_5D"
         days = [
-            {"day": 1, "focus": "push", "timer": "ladder", "duration_sec": ladder_sec},
-            {"day": 2, "focus": "legs", "timer": "density_interval", "duration_sec": 720},
-            {"day": 3, "focus": "pull", "timer": "ladder", "duration_sec": ladder_sec},
-            {"day": 4, "focus": "core", "timer": "tabata", "duration_sec": 240},
+            {"day": 1, "focus": "push", "timer": t_lad, "duration_sec": ladder_sec},
+            {"day": 2, "focus": "legs", "timer": t_int, "duration_sec": 720},
+            {"day": 3, "focus": "pull", "timer": t_sup, "duration_sec": 900},
+            {"day": 4, "focus": "core", "timer": t_tab, "duration_sec": 240},
             {
                 "day": 5,
                 "focus": "full_body",

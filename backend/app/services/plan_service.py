@@ -8,6 +8,7 @@ import logging
 from sqlmodel import Session
 
 from app.config import Settings
+from app.domain.dates import local_today
 from app.domain.plan_rules import check_plan, has_hard_block
 from app.domain.prescription import complete_steps as _complete_steps
 from app.domain.rule_registry import RISK_RULE_VERSION
@@ -136,7 +137,7 @@ def generate_weekly_plan(
         phase, week_index, load_factor = hit.phase, hit.week_index, float(hit.target_load_factor)
         season_weights = dict(hit.season_weights) if hit.season_weights else None
 
-    today = dt.date.today()
+    today = local_today(settings)
     as_of = week_start if week_start < today - dt.timedelta(days=7) else min(today, week_end)
     _, signals, sessions_target, _ = collect_scheduling_signals(session, settings, as_of, prof)
     strat = strategy_link(session, settings, week_start, week_end)
@@ -187,7 +188,7 @@ def confirm_weekly_plan(session: Session, week_start: dt.date, settings: Setting
     _assert_no_hard_blocks(plan, "计划存在", include_count=True)
     save_weekly_version(session, plan, "confirmed")
 
-    today, propagation_note = dt.date.today(), None
+    today, propagation_note = local_today(settings), None
     if week_start <= today <= week_start + dt.timedelta(days=6):
         prop_prev = latest_active_proposal(session, today)
         if (
@@ -236,7 +237,7 @@ def sync_weekly_plan_to_garmin(
 
     items: list[WeeklySyncGarminItem] = []
     synced_count = 0
-    today = dt.date.today()
+    today = local_today(settings)
     for d in plan.days:
         if d.session is None:
             items.append(

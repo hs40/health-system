@@ -29,6 +29,7 @@ def validate_stretch_prescription(
     hours_since_injury: float | None = None,
     ais_hold_sec: float = 1.8,
     is_hypermobile: bool = False,
+    is_youth_developing: bool = False,
     nerve_or_pinch_red_flag: bool = False,
 ) -> StretchValidationResult:
     """Walker 9 类拉伸安全校验矩阵（GR-01~GR-10）。"""
@@ -79,13 +80,26 @@ def validate_stretch_prescription(
             safe_alternatives=[StretchType.ACTIVE, StretchType.ISOMETRIC],
         )
 
+    if is_youth_developing and stretch_type is StretchType.ISOMETRIC:
+        return StretchValidationResult(
+            allowed=False,
+            stretch_type=stretch_type,
+            context=context,
+            guardrail_code="GR-YOUTH-ISO",
+            reason="青少年发育期全局禁止等长拉伸（ISOMETRIC），避免骨骺与肌腱过度剪切负荷。",
+            safe_alternatives=[StretchType.DYNAMIC, StretchType.ACTIVE],
+        )
+
     if stretch_type is StretchType.AIS and ais_hold_sec > 2.0:
         return StretchValidationResult(
             allowed=False,
             stretch_type=stretch_type,
             context=context,
-            guardrail_code="GR-05",
-            reason=f"AIS 单次保持 {ais_hold_sec:.1f}s > 2.0s，将诱发牵张反射对抗（GR-05）。",
+            guardrail_code="WALKER-AIS-2S",
+            reason=(
+                f"AIS 单次保持 {ais_hold_sec:.1f}s > 2.0s，"
+                "将诱发牵张反射对抗（WALKER-AIS-2S）。"
+            ),
             safe_alternatives=[StretchType.AIS, StretchType.DYNAMIC],
         )
 
@@ -94,9 +108,10 @@ def validate_stretch_prescription(
             allowed=False,
             stretch_type=stretch_type,
             context=context,
-            guardrail_code="GR-04",
+            guardrail_code="WALKER-PRE-STATIC",
             reason=(
-                f"训练前热身严禁 {stretch_type}（导致 4%-10% 神经峰值力量与速率下降，GR-04）。"
+                f"训练前热身严禁 {stretch_type}"
+                "（导致 4%-10% 神经峰值力量与速率下降，WALKER-PRE-STATIC）。"
             ),
             safe_alternatives=[StretchType.DYNAMIC, StretchType.AIS, StretchType.ACTIVE],
         )
@@ -195,17 +210,25 @@ def route_mobility_diagnosis(req: MobilityDiagnosisRequest) -> MobilityPrescript
             is_hypermobile=req.is_hypermobile or (
                 req.beighton_score is not None and req.beighton_score >= 5
             ),
+            is_youth_developing=req.is_youth_developing,
             nerve_or_pinch_red_flag=req.nerve_or_pinch_red_flag,
         )
         if not v_res.allowed:
             plan.warnings.append(v_res.reason)
             plan.guardrail_triggered = v_res.guardrail_code
-            if v_res.guardrail_code in ("GR-01", "GR-04", "GR-HYPER", "GR-08"):
+            if v_res.guardrail_code in (
+                "GR-01",
+                "WALKER-PRE-STATIC",
+                "GR-HYPER",
+                "GR-YOUTH-ISO",
+                "GR-08",
+            ):
                 plan.walker_top5_stretches = []
-            if v_res.guardrail_code == "GR-04":
+            if v_res.guardrail_code == "WALKER-PRE-STATIC":
                 plan.recommended_drills.insert(
                     0,
-                    "GR-04 动态激活替代：改用开合跳、蜘蛛爬、高抬腿或 AIS (<2s) 主动动态热身",
+                    "WALKER-PRE-STATIC 动态激活替代："
+                    "改用开合跳、蜘蛛爬、高抬腿或 AIS (<2s) 主动动态热身",
                 )
 
     return plan

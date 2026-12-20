@@ -28,7 +28,12 @@ from app.db.models import DailyReportRow
 from app.db.session import init_db, session_scope
 from app.domain.dates import local_now, local_today
 from app.domain.fault_classifier import FaultKind
-from app.domain.sleep import SLEEP_COMPLETE, should_defer, sleep_state
+from app.domain.sleep import (
+    NIGHT_SHIFT_DEADLINE_HOUR,
+    SLEEP_COMPLETE,
+    should_defer,
+    sleep_state,
+)
 from app.domain.strength import catalog as exercise_catalog
 from app.domain.strength import muscles as exercise_muscles
 from app.logging_conf import log_context
@@ -36,6 +41,7 @@ from app.schemas.domain import StandardDaily
 from app.schemas.enums import AuditCategory
 from app.services.coach_service import analyze_daily, build_today_plan
 from app.services.daily_pipeline import generate_report, sync_daily
+from app.services.daily_plan_gate import week_day_context
 from app.services.dingtalk_service import push_daily_report
 from app.services.environment_service import fetch_environment
 from app.services.exercise_catalog_sync import sync_exercise_catalog
@@ -249,11 +255,19 @@ def _run_daily_core(session, target, settings, now, *, retry: bool) -> dict:
     否则继续刷新以修复早间占位睡眠。
     """
     out: dict = {"date": target.isoformat(), "steps": {}}
+    is_night_shift_prev = (
+        bool(week_day_context(session, target)[2]) if hasattr(session, "exec") else False
+    )
+    eff_deadline = (
+        max(settings.sleep_deadline_hour, NIGHT_SHIFT_DEADLINE_HOUR)
+        if is_night_shift_prev
+        else settings.sleep_deadline_hour
+    )
     if retry:
         exists = session.exec(select(DailyReportRow).where(DailyReportRow.date == target)).first()
         if exists is not None:
             sd0 = _get_standard(session, target) or StandardDaily(date=target)
-            if sleep_state(sd0) == SLEEP_COMPLETE or now.hour >= settings.sleep_deadline_hour:
+            if sleep_state(sd0) == SLEEP_COMPLETE or now.hour >= eff_deadline:
                 out["skipped"] = "report_exists"
                 return out
 
@@ -263,7 +277,12 @@ def _run_daily_core(session, target, settings, now, *, retry: bool) -> dict:
     sd = _get_standard(session, target) or StandardDaily(date=target)
     state = sleep_state(sd)
     out["steps"]["sleep"] = state
-    if should_defer(state, now, deadline_hour=settings.sleep_deadline_hour):
+    if should_defer(
+        state,
+        now,
+        deadline_hour=settings.sleep_deadline_hour,
+        is_night_shift_prev=is_night_shift_prev,
+    ):
         out["deferred"] = "sleep_ongoing"
         logger.info("睡眠未结束（有入睡、无起床），延后日报/计划/推送：%s", target)
         return out
@@ -454,6 +473,8 @@ def build_scheduler() -> BackgroundScheduler:
         ("monthly", run_monthly_job, settings.monthly_job_cron),
         ("sleep_retry", run_sleep_retry_job, settings.sleep_retry_cron),
         ("sleep_deadline", run_sleep_retry_job, settings.sleep_deadline_cron),
+        ("sleep_night_retry", run_sleep_retry_job, settings.sleep_night_retry_cron),
+        ("sleep_night_deadline", run_sleep_retry_job, settings.sleep_night_deadline_cron),
         ("local_evening_sync", run_local_evening_sync_job, settings.local_evening_sync_cron),
         ("fit_backfill", run_fit_backfill_job, settings.fit_backfill_cron),
         (

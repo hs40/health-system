@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from app.config import Settings, get_settings
 from app.db.models import TrainingSessionRow
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.errors import AppError
 from app.schemas.enums import ErrorCode, PriorityLevel, Sport
 from app.services.daily_plan_gate import week_day_context
@@ -73,6 +74,7 @@ router = APIRouter(prefix="/v1/specialized", tags=["specialized"])
 SPECIALIZED_HEADERS = {
     "X-Specialized-Engine-Version": SPECIALIZED_SPEC_VERSION,
     "X-Core-Engine-Compat": CORE_ENGINE_COMPAT,
+    "X-Engine-Version": CORE_ENGINE_COMPAT,
 }
 
 _CATALOG_MAP: dict[str, tuple[str, str]] = {
@@ -92,9 +94,11 @@ _CATALOG_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-def _attach_headers(response: Response) -> None:
+def _attach_headers(response: Response, *, data_tier: str | None = None) -> None:
     for k, v in SPECIALIZED_HEADERS.items():
         response.headers[k] = v
+    if data_tier:
+        response.headers["X-Data-Tier"] = data_tier
 
 
 def _load_policy(session: Session) -> PersonalPolicyOverlay:
@@ -109,7 +113,7 @@ def _build_host_context(
     as_of_date: dt.date | None = None,
     planned_modality: SportModality = SportModality.RUNNING,
 ) -> tuple[SpecializedContext, PersonalPolicyOverlay]:
-    day = as_of_date or dt.date.today()
+    day = as_of_date or local_today(settings)
     policy = _load_policy(session)
     try:
         _, night_today, night_yest, _ = week_day_context(session, day)
@@ -150,6 +154,7 @@ def _build_host_context(
                 "enable_p0": False,
                 "host_priority": decision.host_priority.value,
                 "sse_priority": decision.arbitration.highest_priority,
+                "data_tier": decision.readiness.data_tier.value,
                 "strength_forbidden": bool(decision.strength_forbidden),
                 "context_degraded": False,
             },
@@ -219,9 +224,13 @@ def post_running_plan_generate(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> RunningMacroPlan:
-    """S1：Daniels / Hansons / Pfitzinger 跑步流派自动路由与周期生成（R-01~R-17）。"""
-    _attach_headers(response)
+    """S1：Daniels / Hansons / Pfitzinger 跑步流派自动路由与周期生成（R-01~R-17）。
+
+    刻意约定（与 test_specialized_api.py 对齐）：P1/REST 熔断时不返回 409 Conflict，
+    而是通过 ``ctx`` 传入核心裁决，输出 HTTP 200 全周清零 ``0.0 km`` + 7 天全 ``OFF`` 课表。
+    """
     ctx, _ = _build_host_context(session, settings)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     return generate_running_macro_plan(req, ctx=ctx)
 
 
@@ -233,8 +242,8 @@ def post_strength_spst_vbt_eval(
     settings: Settings = Depends(get_settings),
 ) -> SPSTBiomechReport:
     """S2.1：SPST ESD/Hill 爆发力曲线、VBT 停组判据与 L3 腰椎载荷审计。"""
-    _attach_headers(response)
     ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="STRENGTH")
     return evaluate_spst_vbt(req)
 
@@ -247,8 +256,8 @@ def post_strength_barbell_nlp(
     settings: Settings = Depends(get_settings),
 ) -> BarbellNLPDirective:
     """S2.2：Starting Strength 3e 热身阶梯、微调递增与 18 项技术诊断（BP_01/PC_02 拦截）。"""
-    _attach_headers(response)
     ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="STRENGTH")
     return advance_nlp_state(req)
 
@@ -261,8 +270,8 @@ def post_strength_bodyweight_step(
     settings: Settings = Depends(get_settings),
 ) -> BodyweightDirective:
     """S2.3：《囚徒健身》CC1/CC2 PARC 晋级门控、爆发力三/六原则与单侧 60s 校验。"""
-    _attach_headers(response)
     ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="STRENGTH")
     return evaluate_bodyweight_step(req)
 
@@ -275,8 +284,8 @@ def post_strength_yayog_plan(
     settings: Settings = Depends(get_settings),
 ) -> YayogDirective:
     """S2.5：《无器械健身》YAYOG 四级评定、2.0 版阶梯时长与 10 周 LP/DUP 处方。"""
-    _attach_headers(response)
     ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.STRENGTH)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="STRENGTH")
     return generate_yayog_week(req)
 
@@ -289,8 +298,8 @@ def post_hiit_profile_and_prescribe(
     settings: Settings = Depends(get_settings),
 ) -> HIITSessionPrescription:
     """S3：HIIT 生理画像（MAS/IFT）+ CR-06 + 个人居家无器械策略适配处方。"""
-    _attach_headers(response)
     ctx, policy = _build_host_context(session, settings, planned_modality=SportModality.HIIT)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="HIIT")
     eff_profile = req.profile
     if eff_profile.mas_mps is None and (
@@ -328,8 +337,8 @@ def post_mobility_diagnose_and_prescribe(
     settings: Settings = Depends(get_settings),
 ) -> MobilityPrescriptionPlan:
     """S4：Starrett 5 步评估漏斗 + Walker 9 类拉伸 + 37 伤病/运动客观路由（无主观落库）。"""
-    _attach_headers(response)
     ctx, _ = _build_host_context(session, settings, planned_modality=SportModality.MOBILITY)
+    _attach_headers(response, data_tier=str(ctx.metadata.get("data_tier") or "T0"))
     _enforce_core_gate(ctx, modality="MOBILITY")
     return route_mobility_diagnosis(req)
 
@@ -375,6 +384,31 @@ def get_specialized_catalog(
         out["injuries"] = inj_items[offset : offset + limit]
         out["sports_total"] = len(sp_items)
         out["sports"] = sp_items[offset : offset + limit]
+        return out
+
+    if "areas" in data and "pains" in data and "faults" in data:
+        ql = q.strip().lower() if q else None
+        areas_items = [it for it in data["areas"] if not ql or ql in str(it).lower()]
+        pains_items = [it for it in data["pains"] if not ql or ql in str(it).lower()]
+        raw_faults = data["faults"]
+        if isinstance(raw_faults, dict):
+            faults_list = [
+                {"fault_key": k, **(v if isinstance(v, dict) else {"value": v})}
+                for k, v in raw_faults.items()
+            ]
+        else:
+            faults_list = list(raw_faults)
+        faults_items = [it for it in faults_list if not ql or ql in str(it).lower()]
+        out["total"] = len(areas_items)
+        out["items"] = areas_items[offset : offset + limit]
+        out["areas_total"] = len(areas_items)
+        out["areas"] = areas_items[offset : offset + limit]
+        out["pains_total"] = len(pains_items)
+        out["pains"] = pains_items[offset : offset + limit]
+        out["faults_total"] = len(faults_items)
+        out["faults"] = faults_items[offset : offset + limit]
+        out["archetypes"] = data.get("archetypes", [])
+        out["movement_hierarchy"] = data.get("movement_hierarchy", {})
         return out
 
     list_key = next(

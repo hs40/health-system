@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from datetime import date
 
 from fastapi import APIRouter, Body, Depends, Query
@@ -10,6 +9,7 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.errors import AppError
 from app.schemas.api import (
     AthleteProfileResponse,
@@ -133,7 +133,7 @@ def create_benchmark(
     """录入一次客观体能/跑力/柔韧基准测试，并自动同步阈值参数到运动档案。"""
     row = record_benchmark(
         session,
-        test_date=req.test_date or dt.date.today(),
+        test_date=req.test_date or local_today(get_settings()),
         category=req.category,
         metric_key=req.metric_key,
         value=req.value,

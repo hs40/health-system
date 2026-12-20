@@ -45,9 +45,14 @@ NSCA_1RM_TABLE: tuple[tuple[int, float], ...] = (
 
 def nsca_pct_1rm(reps: int) -> float:
     r = max(1, int(reps))
+    prev_k, prev_pct = NSCA_1RM_TABLE[0]
     for k, pct in NSCA_1RM_TABLE:
-        if r <= k:
+        if r == k:
             return pct
+        if r < k:
+            ratio = (r - prev_k) / float(k - prev_k)
+            return round(prev_pct + ratio * (pct - prev_pct), 4)
+        prev_k, prev_pct = k, pct
     return max(0.50, 0.65 - 0.01 * (r - 15))
 
 
@@ -56,6 +61,50 @@ def nsca_estimate_1rm(load_kg: float, reps: int) -> float:
     if load_kg <= 0 or reps <= 0:
         return 0.0
     return round(float(load_kg) / nsca_pct_1rm(reps), 2)
+
+
+def epley_estimate_1rm(load_kg: float, reps: int) -> float:
+    """Epley 1RM 估算公式：load * (1 + reps / 30)（Core Spec §8.2）。"""
+    if load_kg <= 0 or reps <= 0:
+        return 0.0
+    if reps == 1:
+        return round(float(load_kg), 2)
+    return round(float(load_kg) * (1.0 + float(reps) / 30.0), 2)
+
+
+def brzycki_estimate_1rm(load_kg: float, reps: int) -> float:
+    """Brzycki 1RM 估算公式：load * 36 / (37 - reps)（Core Spec §8.2）。"""
+    if load_kg <= 0 or reps <= 0:
+        return 0.0
+    if reps == 1:
+        return round(float(load_kg), 2)
+    denom = max(1.0, 37.0 - float(reps))
+    return round(float(load_kg) * 36.0 / denom, 2)
+
+
+def apre_6rm_load_adjustment(
+    reps_completed: int,
+    current_load_kg: float,
+) -> tuple[float, float, str]:
+    """APRE 6RM 自动调节负荷表（Core Spec §8.2）：返回 (delta_kg, next_load_kg, note)。"""
+    r = int(reps_completed)
+    if r <= 2:
+        delta = -5.0
+        note = "APRE 6RM（0-2 次）：下调负荷 -2.5~-5.0 kg"
+    elif r <= 4:
+        delta = -2.5
+        note = "APRE 6RM（3-4 次）：微调负荷 -2.5 kg"
+    elif r <= 7:
+        delta = 0.0
+        note = "APRE 6RM（5-7 次）：维持当前负荷"
+    elif r <= 12:
+        delta = 2.5
+        note = "APRE 6RM（8-12 次）：上调负荷 +2.5~+5.0 kg"
+    else:
+        delta = 5.0
+        note = "APRE 6RM（>=13 次）：上调负荷 +5.0~+7.5 kg"
+    next_load = round(max(0.0, float(current_load_kg) + delta), 2)
+    return delta, next_load, note
 
 
 def check_two_for_two_progression(

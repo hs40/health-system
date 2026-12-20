@@ -16,7 +16,14 @@ const DATASET_LABELS: Record<string, string> = {
   fit_json: 'FIT 明细 JSON', fit_jsonl: 'FIT 逐秒流 JSONL', environment: '环境天气 (environment)',
 }
 const AUDIT_CATEGORY_LABEL: Record<string, string> = {
-  plan_version: '计划版本', plan_override: '人工调整', safety_block: '安全拦截', sync: '数据同步', general_tech: '系统技术', config: '系统配置',
+  dataSource: '数据源',
+  quality: '数据质量',
+  calculation: '计算引擎',
+  risk: '安全拦截',
+  planVersion: '计划版本',
+  upload: '佳明上传',
+  task: '任务调度',
+  modelChange: '模型变更',
 }
 
 type OpsTab = 'all' | 'config' | 'health' | 'sync' | 'tasks' | 'audit'
@@ -75,7 +82,7 @@ export default function OpsPage() {
   const sync = useActionMutation<SyncResponse, string>({
     mutationFn: (d) => api.post('/api/ops/sync', { mode: 'incremental', date: d }),
     setStatus: (m) => setMessage(m), errorPrefix: '同步失败',
-    invalidate: [['tasks'], ['audit'], ['health'], ['daily'], ['syncStatus']],
+    invalidate: [['tasks'], ['audit'], ['health'], ['daily'], ['dailyProposal'], ['environment', 'today'], ['syncStatus']],
     successMsg: (data) =>
       `同步完成（${data.date}）：${data.sync.status}，新写入 ${data.sync.written.length}，跳过 ${data.sync.skipped.length}，缺失 ${data.sync.missing.length}，错误 ${Object.keys(data.sync.errors || {}).length}` +
       (data.report ? ` · 优先级 ${data.report.priority ?? '—'}（${data.report.data_state ?? '—'} 态）/ 质量 ${data.report.quality}` : ''),
@@ -88,9 +95,18 @@ export default function OpsPage() {
 
   const filteredAudit = useMemo(() => {
     const list = audit.data?.events ?? []
-    if (auditFilter === 'plan') return list.filter((e) => e.category.includes('plan'))
-    if (auditFilter === 'safety') return list.filter((e) => e.category.includes('safety'))
-    return auditFilter === 'tech' ? list.filter((e) => !e.category.includes('plan') && !e.category.includes('safety')) : list
+    if (auditFilter === 'plan') return list.filter((e) => e.category === 'planVersion' || e.category.includes('plan'))
+    if (auditFilter === 'safety') return list.filter((e) => e.category === 'risk' || e.category.includes('safety'))
+    if (auditFilter === 'tech') {
+      return list.filter(
+        (e) =>
+          e.category !== 'risk' &&
+          e.category !== 'planVersion' &&
+          !e.category.includes('plan') &&
+          !e.category.includes('safety'),
+      )
+    }
+    return list
   }, [audit.data, auditFilter])
 
   const show = (section: OpsTab) => tab === 'all' || tab === section

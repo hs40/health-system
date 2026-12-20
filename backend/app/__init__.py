@@ -2,7 +2,7 @@
 
 import os
 
-_FALLBACK_VERSION = "5.0.6"
+_FALLBACK_VERSION = "5.0.7"
 
 
 def resolve_version(raw: str | None = None) -> str:

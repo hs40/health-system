@@ -187,5 +187,6 @@ def build_today_plan(
     prop = _generate_daily_proposal_core(
         session, day, settings, use_llm=False,
         require_report=True, require_confirmed_week=True, allow_blocked_none=True,
+        env_max_age_sec=60.0,
     )
     return prop.proposed_session if prop is not None else None

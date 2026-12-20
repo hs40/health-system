@@ -60,6 +60,7 @@ export default function DailyPage() {
     setActionErr(null)
     invalidateReport(qc, 'daily', targetDay)
     qc.invalidateQueries({ queryKey: ['dailyProposal', targetDay] })
+    qc.invalidateQueries({ queryKey: ['environment', 'today'] })
     qc.invalidateQueries({ queryKey: ['loadSeries'] })
     qc.invalidateQueries({ queryKey: ['series'] })
   }

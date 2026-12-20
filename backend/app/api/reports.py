@@ -68,7 +68,8 @@ def analyze_daily_endpoint(
     session: Session = Depends(get_session),
 ) -> dict:
     """对已生成的日报做 LLM 叙述分析。"""
-    return analyze_daily(session, day or dt.date.today(), get_settings())
+    settings = get_settings()
+    return analyze_daily(session, day or local_today(settings), settings)
 
 
 @router.get("/weekly", response_model=WeeklyReport)
@@ -77,11 +78,12 @@ def get_weekly(
     session: Session = Depends(get_session),
 ) -> WeeklyReport:
     """周报：缺省本周；未生成时按需生成（幂等落库）。"""
-    target = week_start or _week_start_of(dt.date.today())
+    settings = get_settings()
+    target = week_start or _week_start_of(local_today(settings))
     row = get_by_key(session, WeeklyReportRow, week_start=target)
     if row is not None:
         return WeeklyReport(**row.payload)
-    return generate_weekly(session, target, get_settings())
+    return generate_weekly(session, target, settings)
 
 
 @router.post("/weekly/generate", response_model=WeeklyReport)
@@ -90,7 +92,10 @@ def generate_weekly_endpoint(
     session: Session = Depends(get_session),
 ) -> WeeklyReport:
     """强制重新生成指定周的周报（覆盖落库版本）。"""
-    return generate_weekly(session, week_start or _week_start_of(dt.date.today()), get_settings())
+    settings = get_settings()
+    return generate_weekly(
+        session, week_start or _week_start_of(local_today(settings)), settings
+    )
 
 
 @router.get("/monthly", response_model=MonthlyReport)
@@ -111,10 +116,11 @@ def generate_monthly_endpoint(
     session: Session = Depends(get_session),
 ) -> MonthlyReport:
     """强制重新生成指定月份月报（缺省上月）。"""
+    settings = get_settings()
     if month is None:
-        prev_last = dt.date.today().replace(day=1) - dt.timedelta(days=1)
+        prev_last = local_today(settings).replace(day=1) - dt.timedelta(days=1)
         month = f"{prev_last.year:04d}-{prev_last.month:02d}"
-    return generate_monthly(session, month, get_settings())
+    return generate_monthly(session, month, settings)
 
 
 @router.post("/monthly/analyze", response_model=MonthlyReport)

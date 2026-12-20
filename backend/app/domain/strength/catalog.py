@@ -25,7 +25,8 @@ def _read_json_safe(path: Path) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=4)
-def _load_catalog_by_dir(runtime_dir_str: str) -> dict[str, Any]:
+def _load_catalog_by_dir(runtime_dir_str: str, mtime_ns: int = 0) -> dict[str, Any]:
+    del mtime_ns
     builtin = _read_json_safe(BUILTIN_CATALOG_PATH)
     if not runtime_dir_str:
         return builtin
@@ -38,7 +39,14 @@ def _load_catalog_by_dir(runtime_dir_str: str) -> dict[str, Any]:
 
 def _catalog() -> dict[str, Any]:
     rt_dir = runtime_catalog_dir()
-    return _load_catalog_by_dir(str(rt_dir.resolve()) if rt_dir is not None else "")
+    if rt_dir is None:
+        return _load_catalog_by_dir("", 0)
+    rt_file = rt_dir / "garmin_exercise_catalog.json"
+    try:
+        mtime_ns = rt_file.stat().st_mtime_ns if rt_file.exists() else 0
+    except OSError:
+        mtime_ns = 0
+    return _load_catalog_by_dir(str(rt_dir.resolve()), mtime_ns)
 
 
 def reload_cache() -> None:

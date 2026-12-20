@@ -10,7 +10,7 @@ from sse_specialized.strength.schemas import (
     BarbellNLPStateInput,
 )
 
-# Starting Strength 18 项动作错误诊断代码库（SQ_01~05 / BP_01~04 / DL_01~04 / OHP_01~03 / PC_01~02）
+# Starting Strength 3e 18 项动作错误码（SQ 4 / PR 4 / DL 4 / BP 3 / PC 2 / AS 1）
 FORM_FAULT_CODES: dict[str, dict[str, str]] = {
     "SQ_01": {
         "name": "浅蹲/未低于平行线",
@@ -28,34 +28,29 @@ FORM_FAULT_CODES: dict[str, dict[str, str]] = {
         "cue": "Valsalva 憋气锁定下背伸展",
     },
     "SQ_04": {
-        "name": "重心前移至脚尖",
+        "name": "重心前移偏离足中（Mid-foot）",
         "severity": "WARN",
-        "cue": "杠铃杆轨迹垂直足中 Mid-foot",
+        "cue": "杠铃杆轨迹垂直足中 Mid-foot，视线固定前方地面",
     },
-    "SQ_05": {
-        "name": "颈部过伸抬头",
-        "severity": "INFO",
-        "cue": "视线固定前方地面 1.2-1.5 米",
-    },
-    "BP_01": {
-        "name": "无拇指半握（自杀握法）",
-        "severity": "BLOCK",
-        "cue": "立即改为全握！严禁无拇指托杠",
-    },
-    "BP_02": {
-        "name": "腕关节过度背伸塌陷",
+    "PR_01": {
+        "name": "借力屈膝变成推借（Push Press）",
         "severity": "WARN",
-        "cue": "杠铃落于掌根大鱼际正上方",
+        "cue": "膝髋锁死，不得屈膝借力",
     },
-    "BP_03": {
-        "name": "手肘外展 90 度",
+    "PR_02": {
+        "name": "绕头前推偏离足中垂线",
         "severity": "WARN",
-        "cue": "上臂与躯干呈约 45-75 度夹角",
+        "cue": "微仰头让开路径，过额后立刻钻头回正",
     },
-    "BP_04": {
-        "name": "臀部离开凳面",
+    "PR_03": {
+        "name": "底位肘尖落后于杠铃",
         "severity": "WARN",
-        "cue": "双足蹬地但臀大肌紧贴卧推凳",
+        "cue": "底位手肘略微前探至杠铃正前方形成前臂垂直支撑",
+    },
+    "PR_04": {
+        "name": "顶位未主动耸肩锁死",
+        "severity": "WARN",
+        "cue": "锁定顶部主动耸肩推高斜方肌以稳定肩胛盂",
     },
     "DL_01": {
         "name": "圆背硬拉（腰椎屈曲）",
@@ -70,27 +65,27 @@ FORM_FAULT_CODES: dict[str, dict[str, str]] = {
     "DL_03": {
         "name": "拉前先蹲臀位过低",
         "severity": "WARN",
-        "cue": "肩胛骨正对杠铃，胫骨触杠",
+        "cue": "肩胛骨正对杠铃，胫骨触杠不前推杠铃",
     },
     "DL_04": {
         "name": "锁定阶段过度后仰顶腰",
         "severity": "WARN",
         "cue": "夹臀完成锁定，切勿反弓腰椎",
     },
-    "OHP_01": {
-        "name": "借力微蹲（变成推借）",
-        "severity": "WARN",
-        "cue": "膝髋锁死，不得屈膝借力",
+    "BP_01": {
+        "name": "无拇指半握（自杀握法）",
+        "severity": "BLOCK",
+        "cue": "立即改为全握！严禁无拇指托杠",
     },
-    "OHP_02": {
-        "name": "绕头前推弧度过大",
+    "BP_02": {
+        "name": "腕关节过度背伸塌陷",
         "severity": "WARN",
-        "cue": "微仰头让开路径，过额后钻头",
+        "cue": "杠铃落于掌根大鱼际正上方，前臂垂直地面",
     },
-    "OHP_03": {
-        "name": "肘尖落后于杠铃",
+    "BP_03": {
+        "name": "肘部过度外展（90 度）/臀部离凳",
         "severity": "WARN",
-        "cue": "底位手肘略微前探至杠铃前方",
+        "cue": "上臂与躯干呈 45-75 度夹角，臀大肌紧贴凳面",
     },
     "PC_01": {
         "name": "提前屈臂拉杠",
@@ -102,6 +97,19 @@ FORM_FAULT_CODES: dict[str, dict[str, str]] = {
         "severity": "BLOCK",
         "cue": "爆发翻仅限 1-3 次/组",
     },
+    "AS_01": {
+        "name": "辅助动作超限或干扰主项恢复",
+        "severity": "WARN",
+        "cue": "严守辅助动作定位（早安式 <= 35% 深蹲且 <= 100kg），不抢占主项恢复",
+    },
+}
+
+LEGACY_FAULT_CODE_ALIASES: dict[str, str] = {
+    "OHP_01": "PR_01",
+    "OHP_02": "PR_02",
+    "OHP_03": "PR_03",
+    "SQ_05": "SQ_04",
+    "BP_04": "BP_03",
 }
 
 
@@ -147,16 +155,23 @@ def generate_ss_warmup_ladder(
 
 
 def advance_nlp_state(inp: BarbellNLPStateInput) -> BarbellNLPDirective:
-    """推动 Starting Strength NLP 三阶段状态机与微调递增（含 0.25-1.0kg 微量增重）。"""
-    diagnostics = [
-        {"code": c, **FORM_FAULT_CODES[c]}
-        for c in inp.fault_codes
-        if c in FORM_FAULT_CODES
-    ]
+    """推动 Starting Strength 3e NLP 三阶段状态机与微调递增（含 0.25-1.0kg 微量增重）。"""
+    diagnostics: list[dict[str, str]] = []
+    for raw_code in inp.fault_codes:
+        std_code = LEGACY_FAULT_CODE_ALIASES.get(raw_code, raw_code)
+        if std_code in FORM_FAULT_CODES:
+            diagnostics.append({"code": std_code, **FORM_FAULT_CODES[std_code]})
     blocked = any(d["severity"] == "BLOCK" for d in diagnostics)
     notes: list[str] = []
 
-    if inp.exercise is BarbellExercise.POWER_CLEAN:
+    if (
+        inp.chinup_alternation_active
+        or inp.light_squat_midweek
+        or (inp.deadlift_stalled and inp.consecutive_stalls >= 2)
+    ):
+        nlp_phase = 3
+        notes.append("已推进至 NLP Phase 3：周中安排轻深蹲（80%）并与引体向上/背屈伸交替恢复。")
+    elif inp.exercise is BarbellExercise.POWER_CLEAN:
         nlp_phase = 2
     elif inp.deadlift_stalled:
         nlp_phase = 2
@@ -166,20 +181,21 @@ def advance_nlp_state(inp: BarbellNLPStateInput) -> BarbellNLPDirective:
 
     is_upper = inp.exercise in (BarbellExercise.BENCH_PRESS, BarbellExercise.OVERHEAD_PRESS)
     micro_loading = False
+    nlp_completed = False
     if blocked:
         inc = 0.0
         notes.append("存在 BLOCK 级技术错误，本次保持原重量先修正动作轨迹。")
     elif not inp.completed_all_reps:
         if inp.consecutive_stalls >= 3:
-            reset_w = max(20.0, round((inp.working_weight_kg * 0.90) / 2.5) * 2.5)
-            inc = round(reset_w - inp.working_weight_kg, 2)
+            inc = 0.0
+            nlp_completed = True
             notes.append(
-                f"连续 {inp.consecutive_stalls} 次未能完成目标次数：执行 -10% 重置"
-                f"（{inp.working_weight_kg:g} -> {reset_w:g} kg）。"
+                f"连续 {inp.consecutive_stalls} 次微增重仍停滞：纯 SS 3e NLP 已完成，"
+                "不执行隐式 -10% Reset，建议转入中级周期化方案（如 Texas Method / HLM）。"
             )
         else:
             inc = 0.0
-            notes.append("未完成全部目标次数：维持当前负重（连续 3 次失败则回退 -10% 重置）。")
+            notes.append("未完成全部目标次数：维持当前负重（建议先检视恢复/睡眠与微增重策略）。")
     elif is_upper and (inp.consecutive_stalls >= 1 or inp.working_weight_kg >= 50.0):
         # 上肢进入微调递增区间：0.25 - 1.0 kg
         inc = 0.5 if inp.exercise is BarbellExercise.OVERHEAD_PRESS else 1.0
@@ -200,6 +216,7 @@ def advance_nlp_state(inp: BarbellNLPStateInput) -> BarbellNLPDirective:
         next_weight_kg=next_w,
         increment_kg=inc,
         micro_loading_active=micro_loading,
+        nlp_completed=nlp_completed,
         warmup_ladder=ladder,
         blocked=blocked,
         fault_diagnostics=diagnostics,

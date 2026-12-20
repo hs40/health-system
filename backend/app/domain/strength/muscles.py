@@ -81,7 +81,8 @@ def runtime_catalog_dir() -> Path | None:
 
 
 @lru_cache(maxsize=4)
-def _load_categories_by_path(rt_path_str: str) -> dict:
+def _load_categories_by_path(rt_path_str: str, mtime_ns: int = 0) -> dict:
+    del mtime_ns
     if rt_path_str and (rt_path := Path(rt_path_str)).exists():
         try:
             cats = json.loads(rt_path.read_text(encoding="utf-8")).get("categories")
@@ -96,8 +97,14 @@ def _load_categories_by_path(rt_path_str: str) -> dict:
 
 def _categories() -> dict:
     rt_dir = runtime_catalog_dir()
-    key = str((rt_dir / "garmin_exercises.json").resolve()) if rt_dir is not None else ""
-    return _load_categories_by_path(key)
+    if rt_dir is None:
+        return _load_categories_by_path("", 0)
+    rt_file = rt_dir / "garmin_exercises.json"
+    try:
+        mtime_ns = rt_file.stat().st_mtime_ns if rt_file.exists() else 0
+    except OSError:
+        mtime_ns = 0
+    return _load_categories_by_path(str(rt_file.resolve()), mtime_ns)
 
 
 def reload_cache() -> None:

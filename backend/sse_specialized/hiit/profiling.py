@@ -73,9 +73,9 @@ def calc_ift_distance(
     raw_dist = raw_speed_mps * work_sec
     adj_dist = raw_dist * (1.0 - penalty)
     return {
-        "raw_distance_m": round(raw_dist, 1),
+        "raw_distance_m": round(raw_dist, 2),
         "cod_penalty_pct": round(penalty * 100.0, 1),
-        "adjusted_target_distance_m": round(adj_dist, 1),
+        "adjusted_target_distance_m": round(adj_dist, 2),
     }
 
 

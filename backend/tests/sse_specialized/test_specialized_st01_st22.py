@@ -12,6 +12,7 @@ from sse_specialized.hiit import (
     HIITPrescriptionRequest,
     HIITType,
     HIITWeapon,
+    calc_asr_apr_target,
     calc_cs_cp_model,
     calc_ift_distance,
     calc_mas_map,
@@ -39,7 +40,9 @@ from sse_specialized.running import (
     generate_pfitzinger_week,
     lookup_treadmill_equivalent_pace,
     lookup_vdot_entry,
+    multiple_marathoning_plan,
     post_race_5w_recovery,
+    remediate_missed_days,
     route_running_methodology,
 )
 from sse_specialized.strength import (
@@ -54,6 +57,7 @@ from sse_specialized.strength import (
     YayogTier,
     advance_nlp_state,
     audit_contreras_balance,
+    autoregulate_interval_reps,
     calc_allometric_score,
     calc_esd,
     calc_hill_power_anchors,
@@ -188,6 +192,42 @@ class TestS1RunningST01ToST06:
                 sessions=s_r,
             )
 
+        # R-04: Hansons 单次长距离不得超过 25.7 km（传入 29.0 km 拒收）
+        s_long = [
+            RunSessionSpec(
+                day_index=i,
+                run_type="LONG" if i == 6 else ("OFF" if i == 2 else "E"),
+                distance_km=29.0 if i == 6 else (0.0 if i == 2 else 10.0),
+                is_sos_or_hard=(i == 6),
+            )
+            for i in range(7)
+        ]
+        with pytest.raises(ValueError, match="R-04"):
+            RunningWeekPlan(
+                methodology=RunningMethodology.HANSONS_FULL,
+                week_number=10,
+                weekly_distance_km=79.0,
+                sessions=s_long,
+            )
+
+        # R-02: 严禁连续两日安排 SOS 硬课
+        s_consec_sos = [
+            RunSessionSpec(
+                day_index=i,
+                run_type="T" if i in (1, 2) else ("OFF" if i == 5 else "E"),
+                distance_km=0.0 if i == 5 else 8.0,
+                is_sos_or_hard=(i in (1, 2)),
+            )
+            for i in range(7)
+        ]
+        with pytest.raises(ValueError, match="R-02"):
+            RunningWeekPlan(
+                methodology=RunningMethodology.HANSONS_FULL,
+                week_number=8,
+                weekly_distance_km=48.0,
+                sessions=s_consec_sos,
+            )
+
     def test_st04_hansons_w10_speed_to_w11_strength_and_25_7_cap(self) -> None:
         w10 = generate_hansons_week(week_number=10, weekly_peak_km=100.0)
         w11 = generate_hansons_week(week_number=11, weekly_peak_km=100.0)
@@ -201,6 +241,56 @@ class TestS1RunningST01ToST06:
         for a, b in zip(sos_days, sos_days[1:], strict=False):
             assert b - a > 1
 
+        # Pfitzinger R-12 (<=120.7km 禁双练)、R-11 (mp_sessions=5 拒收)、R-03 (days=7 禁 VO2MAX)
+        w_low = generate_pfitzinger_week(week_number=6, weekly_km=110.0)
+        assert not any(s.is_double_session for s in w_low.sessions)
+        with pytest.raises(ValueError, match="R-12"):
+            RunningWeekPlan(
+                methodology=RunningMethodology.PFITZINGER_18W,
+                week_number=6,
+                weekly_distance_km=110.0,
+                sessions=[
+                    RunSessionSpec(
+                        day_index=i,
+                        run_type="E" if i != 0 else "OFF",
+                        distance_km=0.0 if i == 0 else 18.0,
+                        is_double_session=(i == 2),
+                    )
+                    for i in range(7)
+                ],
+            )
+        with pytest.raises(ValueError, match="R-11"):
+            RunningWeekPlan(
+                methodology=RunningMethodology.PFITZINGER_18W,
+                week_number=10,
+                weekly_distance_km=90.0,
+                mp_sessions_used_in_cycle=5,
+                sessions=[
+                    RunSessionSpec(
+                        day_index=i,
+                        run_type="OFF" if i == 0 else "E",
+                        distance_km=0.0 if i == 0 else 15.0,
+                    )
+                    for i in range(7)
+                ],
+            )
+        with pytest.raises(ValueError, match="R-03"):
+            RunningWeekPlan(
+                methodology=RunningMethodology.PFITZINGER_18W,
+                week_number=17,
+                weekly_distance_km=50.0,
+                sessions=[
+                    RunSessionSpec(
+                        day_index=i,
+                        run_type="VO2MAX" if i == 2 else ("OFF" if i == 0 else "E"),
+                        distance_km=0.0 if i == 0 else 8.0,
+                        is_sos_or_hard=(i == 2),
+                        days_to_race=7 if i == 2 else None,
+                    )
+                    for i in range(7)
+                ],
+            )
+
     def test_st05_pfitzinger_doubles_and_5w_recovery(self) -> None:
         w_high = generate_pfitzinger_week(week_number=10, weekly_km=125.0)
         assert any(s.is_double_session for s in w_high.sessions)
@@ -208,6 +298,15 @@ class TestS1RunningST01ToST06:
         assert len(rec) == 5
         assert rec[0]["ratio"] < rec[4]["ratio"]
         assert rec[0]["sos_allowed"] is False
+
+        # Table 7.2 漏训 8 天禁补课叠加 + 6 周双马衔接模板
+        rem = remediate_missed_days(8, weeks_to_race=10)
+        assert rem["forbid_makeup_stacking"] is True
+        assert rem["action"] == "direct_resume"
+        dbl = multiple_marathoning_plan(6)
+        assert dbl["weeks_between"] == 6
+        assert len(dbl["schedule"]) == 6
+        assert dbl["recovery_weeks"] == 2 and dbl["taper_weeks"] == 2
 
     def test_st06_running_methodology_deterministic_router(self) -> None:
         m = route_running_methodology(
@@ -218,16 +317,31 @@ class TestS1RunningST01ToST06:
         )
         assert m is RunningMethodology.HANSONS_FULL
 
+        m_pfitz = route_running_methodology(
+            goal_distance="marathon",
+            available_days_per_week=6,
+            weekly_distance_km=105.0,
+            max_long_run_tolerant_hours=3.5,
+        )
+        assert m_pfitz is RunningMethodology.PFITZINGER_18W
+
 
 class TestS2StrengthST07ToST12AndST21ST22:
     def test_st07_spst_esd_and_hill_power_anchors(self) -> None:
-        res = calc_esd(1400.0, 3200.0)
-        assert res.esd_pct == 43.75
-        assert res.has_deficit is True
+        res_def = calc_esd(800.0, 2000.0)
+        assert res_def.esd_pct == 60.0
+        assert res_def.has_deficit is True
+        assert res_def.training_focus == "RFD_EXPLOSIVE"
+
+        res_ok = calc_esd(1200.0, 2000.0)
+        assert res_ok.esd_pct == 40.0
+        assert res_ok.has_deficit is False
+        assert res_ok.training_focus == "MAX_STRENGTH"
+
         f_opt, v_opt, p_max = calc_hill_power_anchors(3000.0, 3.0)
-        assert 900.0 <= f_opt <= 1050.0
-        assert 0.90 <= v_opt <= 1.05
-        assert p_max > 900.0
+        assert f_opt == 1500.0
+        assert v_opt == 1.0
+        assert p_max == 1500.0
         assert calc_allometric_score(3000.0, 80.0) > 0
 
     def test_st08_vbt_stop_and_l3_flexion_alert(self) -> None:
@@ -314,6 +428,61 @@ class TestS2StrengthST07ToST12AndST21ST22:
         assert res.can_upgrade is False
         assert "regularity_rate>=0.90" in res.missing_criteria
 
+        # pushup=5 拦 HSPU；PARC(confidence_ready=False) 拦截；CC2 颈桥 bridge=5 拦 vs 6 放行
+        with pytest.raises(GuardrailViolationError) as exc_hspu:
+            evaluate_bodyweight_step(
+                BodyweightProgressionInput(
+                    chain="handstand_pushup",
+                    target_step=1,
+                    parc=PARCEvaluation(
+                        pain_free=True, form_perfect=True, rom_full=True, regularity_rate=0.95
+                    ),
+                    cc1_progress={"pushup": 5},
+                )
+            )
+        assert exc_hspu.value.guardrail_code == "CC1-HSPU-GATE"
+
+        res_conf = evaluate_bodyweight_step(
+            BodyweightProgressionInput(
+                chain="pushup",
+                target_step=7,
+                parc=PARCEvaluation(
+                    pain_free=True,
+                    form_perfect=True,
+                    rom_full=True,
+                    regularity_rate=0.95,
+                    confidence_ready=False,
+                ),
+            )
+        )
+        assert res_conf.can_upgrade is False
+        assert "confidence_ready" in res_conf.missing_criteria
+
+        with pytest.raises(GuardrailViolationError) as exc_neck:
+            evaluate_bodyweight_step(
+                BodyweightProgressionInput(
+                    chain="neck_bridge",
+                    target_step=1,
+                    parc=PARCEvaluation(
+                        pain_free=True, form_perfect=True, rom_full=True, regularity_rate=1.0
+                    ),
+                    cc1_progress={"bridge": 5},
+                )
+            )
+        assert exc_neck.value.guardrail_code == "CC2-NECK-GATE"
+
+        res_neck_ok = evaluate_bodyweight_step(
+            BodyweightProgressionInput(
+                chain="neck_bridge",
+                target_step=1,
+                parc=PARCEvaluation(
+                    pain_free=True, form_perfect=True, rom_full=True, regularity_rate=1.0
+                ),
+                cc1_progress={"bridge": 6},
+            )
+        )
+        assert res_neck_ok.can_upgrade is True
+
     def test_st11_cc_explosive_rules_and_cc2_gates(self) -> None:
         with pytest.raises(GuardrailViolationError) as exc:
             evaluate_bodyweight_step(
@@ -378,8 +547,21 @@ class TestS2StrengthST07ToST12AndST21ST22:
         )
         assert tier is YayogTier.MASTER_CLASS
         assert get_ladder_duration_sec("2.0", YayogTier.BASIC) == 270
+        assert get_ladder_duration_sec("2.0", YayogTier.FIRST_CLASS) == 330
+        assert get_ladder_duration_sec("1.0", YayogTier.FIRST_CLASS) == 450
         assert get_ladder_duration_sec("2.0", YayogTier.MASTER_CLASS) == 390
         assert get_ladder_duration_sec("1.0", YayogTier.BASIC) == 450
+
+        w5 = generate_yayog_week(YayogPlanRequest(week_number=5, edition="2.0", tier=tier))
+        assert w5.periodization_mode == "LP_4D"
+        assert all(d["timer"] == "superset" for d in w5.days)
+
+        w7 = generate_yayog_week(YayogPlanRequest(week_number=7, edition="2.0", tier=tier))
+        assert w7.periodization_mode == "DUP_5D"
+        assert w7.days[4]["timer"] == "stapper"
+
+        assert autoregulate_interval_reps([7, 7, 7]) == "HOLD"
+        assert autoregulate_interval_reps([5, 5, 5]) == "DOWNGRADE_VARIATION"
 
         w8 = generate_yayog_week(
             YayogPlanRequest(
@@ -417,6 +599,12 @@ class TestS3HiitST13ToST16:
         assert abs(css["css_sec_per_100m"] - 105.0) < 0.1
         ift = calc_ift_distance(19.0, 30.0, cod_severity="mid")
         assert ift["adjusted_target_distance_m"] < ift["raw_distance_m"]
+
+        # Spec §6.2 精确断言：ASR/APR 目标值 18.8 & 30-15 IFT (15s, 2 COD/mid) -> 75.21 m
+        asr = calc_asr_apr_target(16.0, 30.0, 0.20)
+        assert asr["target_speed_or_power"] == pytest.approx(18.8, abs=1e-6)
+        ift_2cod = calc_ift_distance(19.0, 15.0, cod_severity="mid")
+        assert ift_2cod["adjusted_target_distance_m"] == pytest.approx(75.21, abs=0.02)
 
     def test_st14_short_hiit_and_gbhiit_and_hr_drop_blocked(self) -> None:
         with pytest.raises((ValidationError, GuardrailViolationError)):
@@ -521,7 +709,7 @@ class TestS4MobilityST17ToST20:
         pre_static = validate_stretch_prescription(
             StretchType.STATIC, StretchTimingContext.PRE_WARMUP
         )
-        assert pre_static.allowed is False and pre_static.guardrail_code == "GR-04"
+        assert pre_static.allowed is False and pre_static.guardrail_code == "WALKER-PRE-STATIC"
 
         ais_ok = validate_stretch_prescription(
             StretchType.AIS, StretchTimingContext.PRE_WARMUP, ais_hold_sec=2.0
@@ -531,7 +719,7 @@ class TestS4MobilityST17ToST20:
         ais_bad = validate_stretch_prescription(
             StretchType.AIS, StretchTimingContext.PRE_WARMUP, ais_hold_sec=5.0
         )
-        assert ais_bad.allowed is False and ais_bad.guardrail_code == "GR-05"
+        assert ais_bad.allowed is False and ais_bad.guardrail_code == "WALKER-AIS-2S"
 
         plan = route_mobility_diagnosis(MobilityDiagnosisRequest(sedentary_minutes_today=90))
         assert plan.sedentary_anterior_debt_min == 12.0
@@ -551,6 +739,20 @@ class TestS4MobilityST17ToST20:
         assert top_ids == ["J03", "J06", "K04", "K07", "L05"]
         assert subacute.starrett_areas == [13, 14]
         assert set(subacute.allowed_stretch_types) == {StretchType.STATIC, StretchType.ACTIVE}
+
+        # ST-20: 青少年发育期全局禁 ISOMETRIC
+        youth_iso = validate_stretch_prescription(
+            StretchType.ISOMETRIC,
+            StretchTimingContext.RECOVERY_SESSION,
+            is_youth_developing=True,
+        )
+        assert youth_iso.allowed is False
+        assert youth_iso.guardrail_code == "GR-YOUTH-ISO"
+        youth_plan = route_mobility_diagnosis(
+            MobilityDiagnosisRequest(is_youth_developing=True)
+        )
+        assert StretchType.ISOMETRIC in youth_plan.forbidden_stretch_types
+        assert StretchType.ISOMETRIC not in youth_plan.allowed_stretch_types
 
 
 def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
@@ -621,8 +823,8 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
         )
     assert exc_cc.value.guardrail_code == "CC-RULE-OF-SIX"
 
-    # 6. S2 Starting Strength 连续 3 次停滞实际执行 -10% 重置
-    ss_reset = advance_nlp_state(
+    # 6. S2 Starting Strength 纯 3e 模式：连续 3 次停滞不隐式 -10% Reset，置位 nlp_completed=True
+    ss_done = advance_nlp_state(
         BarbellNLPStateInput(
             exercise=BarbellExercise.SQUAT,
             working_weight_kg=100.0,
@@ -630,8 +832,9 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
             consecutive_stalls=3,
         )
     )
-    assert ss_reset.next_weight_kg == 90.0
-    assert ss_reset.increment_kg == -10.0
+    assert ss_done.next_weight_kg == 100.0
+    assert ss_done.increment_kg == 0.0
+    assert ss_done.nlp_completed is True
 
     # 7. S3 HIIT CR-06 降级同步钳制强度 <= 105% 并重算瓦数
     cr06_hiit = prescribe_hiit_session(
@@ -663,7 +866,7 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
     assert outdoor_hiit.ergometer_details["equipment"] == "outdoor_running"
     assert "上带调速" not in str(outdoor_hiit.ergometer_details)
 
-    # 9. S4 Mobility pre_warmup 剔除 STATIC/PASSIVE/BALLISTIC 并在请求 STATIC 时触发 GR-04
+    # 9. S4 Mobility pre_warmup 剔除 STATIC/PASSIVE/BALLISTIC，请求 STATIC 触发 WALKER-PRE-STATIC
     pre_plan = route_mobility_diagnosis(
         MobilityDiagnosisRequest(
             injury_id="plantar_fasciitis",
@@ -671,7 +874,7 @@ def test_v502_phase3_specialized_engines_guardrails_and_fixes() -> None:
             requested_stretch_type=StretchType.STATIC,
         )
     )
-    assert pre_plan.guardrail_triggered == "GR-04"
+    assert pre_plan.guardrail_triggered == "WALKER-PRE-STATIC"
     assert StretchType.STATIC not in pre_plan.allowed_stretch_types
     assert StretchType.BALLISTIC not in pre_plan.allowed_stretch_types
     assert pre_plan.walker_top5_stretches == []

@@ -145,4 +145,44 @@ def evaluate_fitness_norm(inp: FitnessAssessmentInput) -> FitnessNormResult:
     )
 
 
-__all__ = ["FRIEND_NORMS", "calculate_metabolic", "evaluate_fitness_norm"]
+def jackson_pollock_3site_body_fat(
+    sex: Sex | str,
+    age: int,
+    sum_3_skinfolds_mm: float,
+) -> tuple[float, float]:
+    """Jackson-Pollock 3 点皮褶体密度 + Siri 公式估算体脂率（Core Spec §8.2）。
+
+    返回 ``(body_density_g_cm3, body_fat_pct)``。
+    """
+    s = max(1.0, float(sum_3_skinfolds_mm))
+    a = max(10.0, float(age))
+    is_female = str(sex.value if isinstance(sex, Sex) else sex).lower() == "female"
+    if is_female:
+        db = 1.0994921 - 0.0009929 * s + 0.0000023 * (s**2) - 0.0001392 * a
+    else:
+        db = 1.10938 - 0.0008267 * s + 0.0000016 * (s**2) - 0.0002574 * a
+    bf_pct = (495.0 / db) - 450.0
+    return round(db, 5), round(max(2.0, min(60.0, bf_pct)), 2)
+
+
+def classify_blood_pressure_acc_aha(systolic_mmhg: float, diastolic_mmhg: float) -> str:
+    """ACC/AHA 血压分级（Core Spec §8.2）。"""
+    sbp, dbp = float(systolic_mmhg), float(diastolic_mmhg)
+    if sbp > 180.0 or dbp > 120.0:
+        return "Hypertensive Crisis"
+    if sbp >= 140.0 or dbp >= 90.0:
+        return "Hypertension Stage 2"
+    if sbp >= 130.0 or dbp >= 80.0:
+        return "Hypertension Stage 1"
+    if sbp >= 120.0 and dbp < 80.0:
+        return "Elevated"
+    return "Normal"
+
+
+__all__ = [
+    "FRIEND_NORMS",
+    "calculate_metabolic",
+    "classify_blood_pressure_acc_aha",
+    "evaluate_fitness_norm",
+    "jackson_pollock_3site_body_fat",
+]

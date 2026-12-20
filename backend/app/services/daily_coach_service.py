@@ -39,7 +39,7 @@ from app.services.daily_plan_gate import (
     week_day_context,
     yesterday_training_context,
 )
-from app.services.environment_service import fetch_environment
+from app.services.environment_service import fetch_environment, get_or_fetch_today_environment
 from app.services.knowledge_service import search_knowledge
 from app.services.plan_context import (
     confirm_and_save_session,
@@ -252,7 +252,9 @@ def _call_daily_coach_llm(
     return ts, rationale
 
 
-def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> CoachRuleInput:
+def _build_rule_input(
+    session: Session, day: dt.date, settings: Settings, *, env_max_age_sec: float = 0.0
+) -> CoachRuleInput:
     sd = get_standard(session, day)
     baselines = all_latest_baselines(session)
     hrv_b, rhr_b = baselines.get("hrv_last_night_avg"), baselines.get("resting_heart_rate")
@@ -266,18 +268,7 @@ def _build_rule_input(session: Session, day: dt.date, settings: Settings) -> Coa
     lm = load_metrics_on(loads, day)
     prof = effective_training_profile(session, settings)
     weather_indoor, weather_reason = False, None
-    if day == local_today(settings) and getattr(settings, "qweather_ready", False):
-        cached_env = get_environment(session, day)
-        try:
-            fresh_env = fetch_environment(session, day, settings)
-            env = fresh_env if (fresh_env is not None and fresh_env.available) else (
-                cached_env if (cached_env is not None and cached_env.available) else fresh_env
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("实时天气拉取失败（回退读取缓存）: %s", exc)
-            env = cached_env
-    else:
-        env = get_environment(session, day)
+    env = get_or_fetch_today_environment(session, day, settings, max_age_sec=env_max_age_sec)
     if env is not None:
         env_dec = evaluate_environment(
             temp_c=env.temp_c, is_rain=env.is_rain,
@@ -489,7 +480,7 @@ def _generate_daily_proposal_core(
     session: Session, day: dt.date, settings: Settings, *,
     use_llm: bool = True, require_report: bool = False,
     require_confirmed_week: bool = False, allow_blocked_none: bool = False,
-    planned_time_hhmm: str | None = None,
+    planned_time_hhmm: str | None = None, env_max_age_sec: float = 0.0,
 ) -> DailyProposalResponse | None:
     """每日计划唯一核心生成链路：统一门禁 → 规则判定/恢复日模板 → 落库与挂接日报。"""
     gate = evaluate_daily_plan_gate(
@@ -502,7 +493,7 @@ def _generate_daily_proposal_core(
         raise AppError(ErrorCode.VALIDATION, gate.blocked_reason)
 
     prof = effective_training_profile(session, settings)
-    inp = _build_rule_input(session, day, settings)
+    inp = _build_rule_input(session, day, settings, env_max_age_sec=env_max_age_sec)
     verdict = evaluate_daily_adjustment(inp, prof)
     planned_mod = (
         SportModality.STRENGTH
@@ -621,11 +612,16 @@ def refresh_today_weather_and_proposal(
         .where(DailyPlanProposalRow.date == target)
         .order_by(DailyPlanProposalRow.created_at.desc())  # type: ignore[attr-defined]
     ).first()
-    if latest is None or latest.status not in ("confirmed", "synced"):
+    if latest is None or latest.status not in ("confirmed", "kept_original", "synced"):
         try:
             generate_daily_proposal(session, target, settings, use_llm=False)
         except Exception as exc:  # noqa: BLE001
             logger.warning("联动刷新当日建议课表失败（跳过）: %s", exc)
+            if getattr(settings, "qweather_ready", False):
+                try:
+                    fetch_environment(session, target, settings)
+                except Exception as env_exc:  # noqa: BLE001
+                    logger.warning("门控回退刷新当日实时天气失败（跳过）: %s", env_exc)
     elif getattr(settings, "qweather_ready", False):
         try:
             fetch_environment(session, target, settings)

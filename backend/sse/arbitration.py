@@ -171,11 +171,7 @@ def arbitrate(
     notes: list[str] = []
     blocked: list[str] = []
     highest: str = "P4"
-    vol_mult = (
-        1.0
-        if (readiness.zone is ReadinessZone.YELLOW and not readiness.velocity_drop_triggered)
-        else readiness.volume_multiplier
-    )
+    vol_mult = readiness.volume_multiplier
     pace_mult = env.pace_power_multiplier
     allow_stretching = True
     main_cleared = False
@@ -274,9 +270,9 @@ def arbitrate(
             main_blocks_cleared=True,
         )
 
-    # ---- P2：急性准备度（仅 ORANGE 45–64 减量；YELLOW 65–79 维持原计划）----
+    # ---- P2：急性准备度（ORANGE 45–64 与 YELLOW 65–79 均触发 P2 规范调节）----
     p2_hits: list[str] = []
-    if readiness.zone is ReadinessZone.ORANGE:
+    if readiness.zone in (ReadinessZone.ORANGE, ReadinessZone.YELLOW):
         p2_hits.append(f"P2 准备度调节 ({readiness.zone.value}, {readiness.score:.1f})")
     if c.acwr_ratio is not None and 1.50 <= c.acwr_ratio < 2.00:
         vol_mult = min(vol_mult, 0.70)
@@ -319,7 +315,9 @@ def arbitrate(
         ):
             blocked.append("STRETCH_ISOMETRIC_48H_COOLDOWN")
             p2_hits.append("P2 Walker 护栏：成人同肌群等长拉伸未满 48h 冷却锁，已拦截")
+    eff_mobility_dose: int | None = c.mobility_dose_sec_per_side
     if c.mobility_dose_sec_per_side is not None and c.mobility_dose_sec_per_side < 120:
+        eff_mobility_dose = 120
         p2_hits.append(
             f"P2 Starrett 护栏：松解剂量 {c.mobility_dose_sec_per_side}s < 120s，"
             "已强制补足至 >=120s"
@@ -422,6 +420,7 @@ def arbitrate(
             profile, readiness, completed_strength=c.completed_strength_session
         ),
         main_blocks_cleared=main_cleared,
+        mobility_dose_sec_per_side=eff_mobility_dose,
     )
 
 

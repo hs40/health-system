@@ -318,11 +318,11 @@ def test_v502_specialized_core_gates_409_and_catalog_aliases(
             assert len(body["sports"]) == 3
 
     # 2. 注入明日力量计划 + 今日低温实测 -> HIIT running 切室内 + CR-06 降级 <=105%
-    mon = today - dt.timedelta(days=today.weekday())
     tomorrow = today + dt.timedelta(days=1)
+    tom_mon = tomorrow - dt.timedelta(days=tomorrow.weekday())
     days = [
         WeekPlanDay(
-            date=mon + dt.timedelta(days=i),
+            date=tom_mon + dt.timedelta(days=i),
             weekday=i,
             session=(
                 TrainingSession(
@@ -332,7 +332,7 @@ def test_v502_specialized_core_gates_409_and_catalog_aliases(
                     name="下肢力量",
                     duration_min=45,
                 )
-                if (mon + dt.timedelta(days=i)) == tomorrow
+                if (tom_mon + dt.timedelta(days=i)) == tomorrow
                 else None
             ),
         )
@@ -340,8 +340,8 @@ def test_v502_specialized_core_gates_409_and_catalog_aliases(
     ]
     sess.add(
         WeeklyPlanRow(
-            week_start=mon,
-            payload=WeeklyPlan(week_start=mon, days=days).model_dump(mode="json"),
+            week_start=tom_mon,
+            payload=WeeklyPlan(week_start=tom_mon, days=days).model_dump(mode="json"),
             status="confirmed",
             version=1,
         )

@@ -8,8 +8,10 @@ from datetime import timedelta as dt_timedelta
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session
 
+from app.config import get_settings
 from app.db.models import StandardDailyRow
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.domain.standard_fields import GARMIN_TO_DB
 from app.errors import AppError
 from app.schemas.api import (
@@ -93,7 +95,7 @@ def register_data_change(
     """登记数据补充/修正，自动触发重算（已有重算执行时合并登记）。"""
     if payload.kind not in ("correction", "supplement"):
         raise AppError(ErrorCode.VALIDATION, f"不支持的变更类型: {payload.kind}")
-    if payload.earliest_affected_date > date.today():
+    if payload.earliest_affected_date > local_today(get_settings()):
         raise AppError(ErrorCode.VALIDATION, "受影响日期不能晚于今天")
     return recompute_service.request(session, payload.earliest_affected_date)
 
@@ -117,7 +119,7 @@ def get_load_series(
     session: Session = Depends(get_session),
 ) -> LoadSeriesResponse:
     """图表数据：逐日分运动堆叠负荷 + ACWR 折线。"""
-    end = end or date.today()
+    end = end or local_today(get_settings())
     start = start or end - dt_timedelta(days=SERIES_DEFAULT_DAYS - 1)
     if start > end:
         raise AppError(ErrorCode.VALIDATION, f"起始日期 {start} 晚于结束日期 {end}")

@@ -109,12 +109,13 @@ def test_t04_graceful_degradation_t2_to_t0() -> None:
     tel = DailyTelemetry(
         telemetry_date=D0,
         wellness=WellnessInput(
-            fatigue_1_to_7=2.0, stress_1_to_7=2.0, soreness_1_to_7=2.0, sleep_quality_1_to_7=6.0
+            fatigue_1_to_7=1.0, stress_1_to_7=1.0, soreness_1_to_7=1.0, sleep_quality_1_to_7=7.0
         ),
     )
-    st = assess_readiness(tel, ReadinessContext(has_wearable_load=False))
+    # T0 权重严格为 Wellness 65% + ACWR 35%（Wellness=100, ACWR=1.65 -> load_score=37.5 -> 78.1）
+    st = assess_readiness(tel, ReadinessContext(has_wearable_load=False, acwr_ratio=1.65))
     assert st.data_tier is DataTier.TIER_0_SUBJECTIVE_ONLY
-    assert 0.0 <= st.score <= 100.0
+    assert st.score == pytest.approx(78.1, abs=0.2)
     assert "RPE" in st.intensity_anchor
 
 
@@ -361,6 +362,18 @@ def test_t18_parasympathetic_saturation_and_hr_ex_env() -> None:
     hr_alt = adjust_hr_ex_environment(157.5, 150.0, temp_delta_c=0.0, altitude_m=2200.0)
     assert hr_alt.altitude_red_flag is True
 
+    # 高海拔 HRex 红旗联动仲裁触发 P1
+    tel_alt = DailyTelemetry(
+        telemetry_date=D0,
+        sleep_score=85.0,
+        hr_ex_bpm=157.5,
+        hr_ex_baseline_bpm=150.0,
+    )
+    rd_alt = assess_readiness(tel_alt, ReadinessContext(altitude_m=2200.0))
+    assert rd_alt.ot_classification is OtClassification.ENDURANCE_OT
+    arb_alt = arbitrate(AthleteProfile(), tel_alt, rd_alt)
+    assert arb_alt.highest_priority == "P1"
+
 
 def test_t19_resistance_ot_dual_typing() -> None:
     rd_hv = assess_readiness(
@@ -407,6 +420,13 @@ def test_t21_hiit_hr_lag_and_fixed_hr_drop_ban() -> None:
     )
     assert anchor != "HR"
     assert notes
+
+    # 4 x 30s SIT 用例：必须禁用 HR 锚定，切换速度/功率/RPE
+    sit_anchor, _, sit_notes = validate_hiit_control_rules(
+        work_interval_sec=30.0, intensity_pct_mas=150.0, requested_anchor="HR"
+    )
+    assert sit_anchor != "HR"
+    assert sit_notes
 
     with pytest.raises(ValueError):
         validate_hiit_control_rules(
@@ -485,6 +505,7 @@ def test_t24_starrett_120s_nerve_p0_and_hypermobile() -> None:
         AthleteProfile(), tel_ok, rd, ctx=ArbitrationContext(mobility_dose_sec_per_side=60)
     )
     assert any("120s" in n for n in arb_dose.arbitration_notes)
+    assert arb_dose.mobility_dose_sec_per_side == 120
 
     arb_nerve = arbitrate(
         AthleteProfile(),
@@ -610,14 +631,14 @@ def test_v502_phase1_core_readiness_and_arbitration_fixes(monkeypatch: pytest.Mo
     )
     assert rd_sleep_cap.score == pytest.approx(45.0, abs=0.1)
 
-    # 5. YELLOW -> P4 返回 volume_multiplier=1.0
+    # 5. 纯 sse 规范：YELLOW (65-79) 触发 P2 且 volume_multiplier=0.85
     rd_yel = assess_readiness(DailyTelemetry(telemetry_date=D0, sleep_score=72.0))
     assert rd_yel.zone is ReadinessZone.YELLOW
     arb_yel = arbitrate(
         AthleteProfile(), DailyTelemetry(telemetry_date=D0), rd_yel, enable_p0=False
     )
-    assert arb_yel.highest_priority == "P4"
-    assert arb_yel.volume_multiplier == 1.0
+    assert arb_yel.highest_priority == "P2"
+    assert arb_yel.volume_multiplier == pytest.approx(0.85)
 
     # 6. CR-09 激活（力量后 <5min CWI）
     arb_cr09 = arbitrate(

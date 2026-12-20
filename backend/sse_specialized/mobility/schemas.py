@@ -47,6 +47,7 @@ class MobilityDiagnosisRequest(BaseModel):
     nerve_or_pinch_red_flag: bool = False
     motor_control_checked: bool = True
     is_hypermobile: bool = False
+    is_youth_developing: bool = False
     beighton_score: int | None = Field(None, ge=0, le=9)
     sedentary_minutes_today: int = Field(0, ge=0, le=1440)
     requested_stretch_type: StretchType = StretchType.STATIC

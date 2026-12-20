@@ -141,6 +141,12 @@ def run_starrett_5step_funnel(req: MobilityDiagnosisRequest) -> MobilityPrescrip
         allowed_types = [t for t in StretchType if t is not StretchType.BALLISTIC]
         forbidden_types = [StretchType.BALLISTIC]
 
+    if req.is_youth_developing:
+        allowed_types = [t for t in allowed_types if t is not StretchType.ISOMETRIC]
+        if StretchType.ISOMETRIC not in forbidden_types:
+            forbidden_types.append(StretchType.ISOMETRIC)
+        warnings.append("青少年发育期护栏（GR-YOUTH-ISO）：全局禁止等长拉伸（ISOMETRIC）。")
+
     return MobilityPrescriptionPlan(
         allow_stretching=True,
         stage="step4_stability_shield" if is_hyper else "step3_targeted_mobilization",

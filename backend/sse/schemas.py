@@ -162,7 +162,7 @@ class WorkoutSessionLog(BaseModel):
     srpe: float | None = Field(default=None, ge=0.0, le=10.0)
     strength_sets: list[StrengthSetInput] = Field(default_factory=list)
     mets: float | None = None
-    trimp_scale_mode: Literal["morton_1990", "mcguigan_simplified"] = "morton_1990"
+    trimp_scale_mode: Literal["morton_1990", "mcguigan_simplified"] = "mcguigan_simplified"
 
 
 class WellnessInput(BaseModel):
@@ -212,6 +212,9 @@ class EnvironmentInput(BaseModel):
     humidity_pct: float | None = None
     wind_chill_c: float | None = None
     wind_mps: float | None = None
+    is_rain: bool = False
+    is_snow: bool = False
+    precip_mm: float | None = None
     altitude_m: float = 0.0
     heat_acclimatization_days: int = 14
     altitude_acclimatization_days: int = 14
@@ -271,6 +274,7 @@ class ArbitrationResult(BaseModel):
     arbitration_notes: list[str] = Field(default_factory=list)
     recovery_protocol: RecoveryProtocol = Field(default_factory=RecoveryProtocol)
     main_blocks_cleared: bool = False
+    mobility_dose_sec_per_side: int | None = None
 
 
 class PrescribedExercise(BaseModel):

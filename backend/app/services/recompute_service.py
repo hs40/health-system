@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable
 from sqlmodel import Session, select
 
 from app.db.models import TaskRunRow
+from app.domain.dates import local_today
 from app.schemas.domain import TaskError
 from app.schemas.enums import AuditCategory, ErrorCode, TaskStatus, TaskType
 from app.services import report_service
@@ -90,7 +91,7 @@ def _set_pending(session: Session, row: TaskRunRow, day: dt.date) -> None:
 
 def request(session: Session, earliest_affected: dt.date) -> dict:
     """登记数据变更并触发重算；若有执行中任务则记录 pending 起点并合并。"""
-    today = dt.date.today()
+    today = local_today(_settings())
     if (running := blocking_task(session)) is not None:
         queued_from = min(earliest_affected, _pending_start(running) or earliest_affected)
         _set_pending(session, running, queued_from)
@@ -209,7 +210,9 @@ def run(session: Session, start: dt.date, end: dt.date, *, _drain_depth: int = 0
         except ValueError:
             pending_start = None
         if pending_start is not None:
-            return run(session, pending_start, dt.date.today(), _drain_depth=_drain_depth + 1)
+            return run(
+                session, pending_start, local_today(_settings()), _drain_depth=_drain_depth + 1
+            )
     return {
         "accepted": True, "task_id": row.id, "from": s_iso, "to": e_iso, "days": days,
         "status": status.value, "errors": errors, "daily_report_generated": reports_ok == days,

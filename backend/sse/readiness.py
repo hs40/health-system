@@ -126,7 +126,14 @@ def assess_readiness(
     if para_sat:
         notes.append("识别为副交感神经饱和（Parasympathetic Saturation）：排除假红旗过度训练误判")
 
-    if ln_z is not None:
+    if tier is DataTier.TIER_2_FULL:
+        w_hrv, w_rhr, w_sleep, w_wellness, w_acwr = 0.30, 0.15, 0.15, 0.25, 0.15
+    elif tier is DataTier.TIER_1_WEARABLE:
+        w_hrv, w_rhr, w_sleep, w_wellness, w_acwr = 0.0, 0.20, 0.20, 0.40, 0.20
+    else:
+        w_hrv, w_rhr, w_sleep, w_wellness, w_acwr = 0.0, 0.0, 0.0, 0.65, 0.35
+
+    if ln_z is not None and w_hrv > 0:
         if para_sat:
             s_hrv = 80.0
         else:
@@ -138,9 +145,9 @@ def assess_readiness(
                 and telemetry.rhr_bpm - c.rhr_baseline_mean > 3.0
             ):
                 s_hrv = _clamp(s_hrv - 10.0)
-        sub_scores.append((0.30, s_hrv))
+        sub_scores.append((w_hrv, s_hrv))
 
-    if telemetry.rhr_bpm is not None and c.rhr_baseline_mean is not None:
+    if telemetry.rhr_bpm is not None and c.rhr_baseline_mean is not None and w_rhr > 0:
         rhr_z = z_score(
             telemetry.rhr_bpm,
             c.rhr_baseline_mean,
@@ -148,27 +155,28 @@ def assess_readiness(
             lower_is_better=True,
             std_floor=2.0,
         )
-        sub_scores.append((0.20, _score_from_z(rhr_z)))
+        sub_scores.append((w_rhr, _score_from_z(rhr_z)))
 
-    if telemetry.sleep_score is not None and telemetry.sleep_hours is not None:
-        capped_sleep = min(
-            _clamp(telemetry.sleep_score), _sleep_score_from_hours(telemetry.sleep_hours)
-        )
-        sub_scores.append((0.25, capped_sleep))
-    elif telemetry.sleep_score is not None:
-        sub_scores.append((0.25, _clamp(telemetry.sleep_score)))
-    elif telemetry.sleep_hours is not None:
-        sub_scores.append((0.25, _sleep_score_from_hours(telemetry.sleep_hours)))
+    if w_sleep > 0:
+        if telemetry.sleep_score is not None and telemetry.sleep_hours is not None:
+            capped_sleep = min(
+                _clamp(telemetry.sleep_score), _sleep_score_from_hours(telemetry.sleep_hours)
+            )
+            sub_scores.append((w_sleep, capped_sleep))
+        elif telemetry.sleep_score is not None:
+            sub_scores.append((w_sleep, _clamp(telemetry.sleep_score)))
+        elif telemetry.sleep_hours is not None:
+            sub_scores.append((w_sleep, _sleep_score_from_hours(telemetry.sleep_hours)))
 
-    if telemetry.body_battery_morning is not None:
+    if telemetry.body_battery_morning is not None and tier is not DataTier.TIER_0_SUBJECTIVE_ONLY:
         sub_scores.append((0.15, _clamp(telemetry.body_battery_morning)))
 
-    if telemetry.wellness is not None:
+    if telemetry.wellness is not None and w_wellness > 0:
         w_abs = _clamp((telemetry.wellness.hooper_positive_sum - 4.0) / 24.0 * 100.0)
-        sub_scores.append((0.20, w_abs))
+        sub_scores.append((w_wellness, w_abs))
 
-    if c.acwr_ratio is not None:
-        sub_scores.append((0.20, _load_score_from_acwr(c.acwr_ratio, c.monotony_7d)))
+    if c.acwr_ratio is not None and w_acwr > 0:
+        sub_scores.append((w_acwr, _load_score_from_acwr(c.acwr_ratio, c.monotony_7d)))
 
     if sub_scores:
         w_sum = sum(w for w, _ in sub_scores)

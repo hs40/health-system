@@ -15,6 +15,7 @@ from app.adapters.llm import LlmAdapter
 from app.config import get_settings
 from app.db.models import AuditEventRow, TaskRunRow
 from app.db.session import get_session
+from app.domain.dates import local_today
 from app.domain.rule_registry import RISK_RULE_VERSION
 from app.domain.training_profile import hr_zones_for
 from app.errors import AppError
@@ -270,18 +271,19 @@ def fault_confirm(fault_id: str, session: Session = Depends(get_session)) -> Fau
 @router.post("/backfill-health")
 def backfill_health(req: HealthBackfillRequest, session: Session = Depends(get_session)) -> dict:
     """受控批量刷新指定日期区间的核心健康集并标准化入库（单次上限 45 天）。"""
+    settings = get_settings()
+    today = local_today(settings)
     try:
         start = dt_date.fromisoformat(req.since)
-        end = dt_date.fromisoformat(req.until) if req.until else dt_date.today()
+        end = dt_date.fromisoformat(req.until) if req.until else today
     except ValueError as exc:
         raise AppError(ErrorCode.VALIDATION, f"日期格式不合法：{exc}") from exc
     if start > end:
         raise AppError(ErrorCode.VALIDATION, f"起始日期 {start} 晚于结束日期 {end}")
     if (end - start).days + 1 > 45:
         raise AppError(ErrorCode.VALIDATION, "单次批量回补最多支持 45 天")
-    settings = get_settings()
     return refresh_rolling_health(
-        session, GarminAdapter(settings), dt_date.today(), settings,
+        session, GarminAdapter(settings), today, settings,
         since=start, until=end, force=req.force,
     )
 

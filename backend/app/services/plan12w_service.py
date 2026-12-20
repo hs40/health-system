@@ -9,6 +9,7 @@ from dataclasses import replace
 from sqlmodel import Session
 
 from app.config import Settings
+from app.domain.dates import local_today
 from app.domain.dates import week_start as _monday_of
 from app.domain.plan12w_templates import (
     WeekSchedulingSignals,
@@ -124,7 +125,7 @@ def update_plan12w_schedule(
     confirmed_schedule_weeks: list[dt.date] | None = None,
 ) -> Plan12Week:
     """静默保存夜班排班勾选与锁定状态，不触发重排课表、不动已确认周计划。"""
-    anchor_monday = _monday_of(anchor_date or dt.date.today())
+    anchor_monday = _monday_of(anchor_date or local_today(settings))
     prev = latest_plan12w(session) or generate_plan12w(
         session, settings, start_date=anchor_monday, night_shift_days=[],
         no_night_shift_weeks=[], confirmed_schedule_weeks=[], roll_from_previous=False,
@@ -160,7 +161,7 @@ def generate_plan12w(
 ) -> Plan12Week:
     """真实 13 周周期滚动 + 共用蓝图排课引擎 + 夜班门禁 + 保护已确认周。"""
     del use_llm
-    anchor_monday, prev = _monday_of(start_date or dt.date.today()), latest_plan12w(session)
+    anchor_monday, prev = _monday_of(start_date or local_today(settings)), latest_plan12w(session)
     cycle_end_max = prev.start_date + dt.timedelta(days=7 * (PLAN12W_WEEKS - 1)) if prev else None
     can_roll = (
         roll_from_previous and not force_new_cycle and prev is not None
@@ -172,7 +173,7 @@ def generate_plan12w(
         prev, anchor_monday, night_shift_days, no_night_shift_weeks, confirmed_schedule_weeks
     )
 
-    today = dt.date.today()
+    today = local_today(settings)
     as_of = (
         start_date if start_date is not None and start_date < today - dt.timedelta(days=7)
         else min(today, anchor_monday + dt.timedelta(days=6))

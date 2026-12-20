@@ -12,38 +12,50 @@ class ESDResult:
     esd_pct: float
     has_deficit: bool
     recommendation: str
+    training_focus: str = "MAX_STRENGTH"
 
 
 def calc_esd(force_at_200ms_n: float, peak_force_n: float) -> ESDResult:
-    """爆发力赤字指数（ESD）：200ms 瞬时发力 / 峰值力 <= 50% 判定存在爆发力赤字。"""
+    """爆发力赤字指数（ESD = (F_peak - F_200ms) / F_peak * 100%，>= 50% 判定存在爆发力赤字）。"""
     if peak_force_n <= 0:
-        return ESDResult(0.0, False, "峰值肌力输入无效")
-    pct = round((force_at_200ms_n / peak_force_n) * 100.0, 2)
-    deficit = pct <= 50.0
+        return ESDResult(0.0, False, "峰值肌力输入无效", "MAX_STRENGTH")
+    pct = round(((peak_force_n - force_at_200ms_n) / peak_force_n) * 100.0, 2)
+    deficit = pct >= 50.0
+    focus = "RFD_EXPLOSIVE" if deficit else "MAX_STRENGTH"
     rec = (
-        "ESD <= 50%：存在显著爆发力赤字，建议优先安排弹道式/奥林匹克爆发力与快速 RFD 训练。"
+        "ESD >= 50%（RFD_EXPLOSIVE）：存在显著爆发力赤字，"
+        "建议优先安排弹道式/奥林匹克爆发力与快速 RFD 训练。"
         if deficit
-        else "ESD > 50%：启动发力速率良好，可均衡维持最大力量与高速转换训练。"
+        else "ESD < 50%（MAX_STRENGTH）：启动发力速率良好，建议以最大力量发展为主。"
     )
-    return ESDResult(esd_pct=pct, has_deficit=deficit, recommendation=rec)
+    return ESDResult(esd_pct=pct, has_deficit=deficit, recommendation=rec, training_focus=focus)
 
 
 def calc_ies_and_gradients(
     peak_force_n: float,
     time_to_peak_ms: float,
-    force_0_50ms_n: float,
-    max_rfd_n_per_s: float,
-    body_mass_kg: float,
+    force_0_50ms_n: float = 0.0,
+    max_rfd_n_per_s: float = 0.0,
+    body_mass_kg: float = 70.0,
+    *,
+    time_to_half_peak_ms: float | None = None,
 ) -> dict[str, float]:
-    """发力指数（IES = F_peak / t_peak / BM）、起动梯度 S 与加速梯度 A。"""
-    t_sec = max(0.01, time_to_peak_ms / 1000.0)
-    bm = max(30.0, body_mass_kg)
-    ies = (peak_force_n / t_sec) / bm
-    s_grad = force_0_50ms_n / 0.05 if force_0_50ms_n > 0 else max_rfd_n_per_s * 0.5
-    half_force = peak_force_n * 0.5
-    rem_t = max(0.02, t_sec - 0.05)
-    a_grad = max(0.0, (peak_force_n - half_force) / rem_t)
+    """发力指数 IES=F_mm/T_m、起动梯度 S=F_0.5/T_0.5、加速梯度 A=F_0.5/(T_m-T_0.5)。"""
+    _ = (force_0_50ms_n, max_rfd_n_per_s, body_mass_kg)
+    t_m = max(0.01, time_to_peak_ms / 1000.0)
+    ies = peak_force_n / t_m
+    f_half = peak_force_n * 0.5
+    t_half = max(
+        0.005,
+        (time_to_half_peak_ms / 1000.0)
+        if time_to_half_peak_ms is not None
+        else min(0.05, t_m * 0.5),
+    )
+    s_grad = f_half / t_half
+    rem_t = max(0.005, t_m - t_half)
+    a_grad = f_half / rem_t
     return {
+        "ies_n_per_s": round(ies, 2),
         "ies_n_per_s_per_kg": round(ies, 2),
         "s_gradient_n_per_s": round(s_grad, 1),
         "a_gradient_n_per_s": round(a_grad, 1),
@@ -59,9 +71,9 @@ def calc_hill_power_anchors(
     f0_max_force_n: float,
     v0_max_velocity_mps: float,
 ) -> tuple[float, float, float]:
-    """Hill 力学-速度双曲线最适功率锚点（~0.33 * F0 与 ~0.33 * V0）。"""
-    f_opt = round(f0_max_force_n * 0.33, 2)
-    v_opt = round(v0_max_velocity_mps * 0.33, 3)
+    """Hill 力学-速度双曲线最适功率锚点（1/2 * F_mm 与 1/3 * V_mm）。"""
+    f_opt = round(f0_max_force_n * 0.50, 2)
+    v_opt = round(v0_max_velocity_mps / 3.0, 3)
     p_max = round(f_opt * v_opt, 2)
     return f_opt, v_opt, p_max
 
@@ -117,17 +129,27 @@ def estimate_l3_disc_load(
     return round(compression_n, 1), round(shear_n, 1), iap_active, alerts
 
 
-def audit_lower_limb_symmetry(left_val: float, right_val: float) -> tuple[float, list[str]]:
-    """双侧下肢对称性审计：>=15% 触发高损伤风险，>=10% 触发警戒。"""
+def audit_lower_limb_symmetry(
+    left_val: float,
+    right_val: float,
+    *,
+    hq_ratio_pct: float | None = None,
+    single_leg_hop_diff_cm: float | None = None,
+) -> tuple[float, list[str]]:
+    """双侧下肢对称性审计：>=15% 触发高损伤风险，>=10% 触发警戒，含 H/Q 比与单腿跳差。"""
     peak = max(left_val, right_val)
-    if peak <= 0:
-        return 0.0, []
-    asym = round(abs(left_val - right_val) / peak * 100.0, 2)
     alerts: list[str] = []
-    if asym >= 15.0:
-        alerts.append("ASYMMETRY_HIGH_RISK")
-    elif asym >= 10.0:
-        alerts.append("ASYMMETRY_WARNING")
+    asym = 0.0
+    if peak > 0:
+        asym = round(abs(left_val - right_val) / peak * 100.0, 2)
+        if asym >= 15.0:
+            alerts.append("ASYMMETRY_HIGH_RISK")
+        elif asym >= 10.0:
+            alerts.append("ASYMMETRY_WARNING")
+    if hq_ratio_pct is not None and hq_ratio_pct < 60.0:
+        alerts.append("HQ_RATIO_IMBALANCE_LT_60")
+    if single_leg_hop_diff_cm is not None and single_leg_hop_diff_cm > 3.0:
+        alerts.append("SINGLE_LEG_HOP_ASYMMETRY_GT_3CM")
     return asym, alerts
 
 
@@ -164,9 +186,16 @@ def evaluate_spst_vbt(req: SPSTBiomechRequest) -> SPSTBiomechReport:
     alerts.extend(l3_alerts)
 
     asym_pct: float | None = None
-    if req.left_limb_metric is not None and req.right_limb_metric is not None:
+    if (
+        (req.left_limb_metric is not None and req.right_limb_metric is not None)
+        or req.hq_ratio_pct is not None
+        or req.single_leg_hop_diff_cm is not None
+    ):
         asym_pct, sym_alerts = audit_lower_limb_symmetry(
-            req.left_limb_metric, req.right_limb_metric
+            req.left_limb_metric or 0.0,
+            req.right_limb_metric or 0.0,
+            hq_ratio_pct=req.hq_ratio_pct,
+            single_leg_hop_diff_cm=req.single_leg_hop_diff_cm,
         )
         alerts.extend(sym_alerts)
 
