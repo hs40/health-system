@@ -135,8 +135,9 @@ class LlmAdapter:
             )
         except Exception as first_exc:  # noqa: BLE001
             msg = str(first_exc).lower()
-            hints = ("response_format", "json_object", "unsupported", "400", "invalid")
-            if any(k in msg for k in hints):
+            is_400 = getattr(first_exc, "status_code", None) == 400 or "400" in msg
+            format_hints = ("response_format", "json_object", "not supported", "unsupported")
+            if is_400 and any(k in msg for k in format_hints):
                 logger.info(
                     "模型 %s 不支持 response_format=json_object，降级纯文本提取", used_model
                 )

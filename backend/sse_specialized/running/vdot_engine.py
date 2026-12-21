@@ -22,6 +22,11 @@ def lookup_vdot_entry(vdot: float) -> dict:
     for key, val in r_lo.items():
         if isinstance(val, (int, float)) and isinstance(r_hi.get(key), (int, float)):
             out[key] = round(float(val) + frac * (float(r_hi[key]) - float(val)), 2)
+    if isinstance(out.get("marathon_sec"), (int, float)):
+        total_s = round(float(out["marathon_sec"]))
+        h, rem = divmod(total_s, 3600)
+        m, s = divmod(rem, 60)
+        out["marathon_str"] = f"{h}:{m:02d}:{s:02d}"
     return out
 
 
@@ -146,7 +151,7 @@ def compute_vdot_profile(req: VdotCalcRequest) -> VdotPaceProfile:
     if req.altitude_m >= 1500.0:
         alt_slow = 10.0 if req.altitude_m >= 2000.0 else 5.0
         slow_sec += alt_slow
-        env_notes.append(f"海拔 {req.altitude_m:.0f}m：M/T/I 建议放慢 +{alt_slow:.0f}s/km")
+        env_notes.append(f"海拔 {req.altitude_m:.0f}m：E/M/T/I 建议放慢 +{alt_slow:.0f}s/km")
 
     eq_flat = None
     if req.treadmill_speed_kmh is not None and req.treadmill_grade_pct is not None:

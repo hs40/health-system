@@ -542,8 +542,16 @@ def test_fault_injection_upload_and_reconcile(db_session, test_settings, monkeyp
 
     # 回读核对：命中 vs 未命中
     monkeypatch.setattr(
-        plan_upload, "scheduled_on",
-        lambda _s, _d: [{"itemType": "workout", "workoutId": 123, "id": 456}],
+        plan_upload,
+        "scheduled_on",
+        lambda _s, _d: [
+            {
+                "itemType": "workout",
+                "workoutId": 123,
+                "id": 456,
+                "title": f"{D.strftime('%m%d')}-轻松跑",
+            }
+        ],
     )
     assert plan_service.reconcile_unknown(db_session, sid1, test_settings).status == "scheduled"
     assert db_session.get(TrainingSessionRow, sid1).garmin_workout_id == 123

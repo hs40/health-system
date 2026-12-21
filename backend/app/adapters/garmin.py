@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.domain import load as load_domain
@@ -118,7 +119,9 @@ def prune_superseded(
             file_day = dt.date.fromisoformat(p.name[:10])
         except ValueError:
             try:
-                file_day = dt.date.fromtimestamp(p.stat().st_mtime)
+                file_day = dt.datetime.fromtimestamp(
+                    p.stat().st_mtime, tz=ZoneInfo("Asia/Shanghai")
+                ).date()
             except OSError:
                 continue
         if file_day < cutoff:
@@ -486,7 +489,7 @@ class GarminAdapter:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, dst)
         path.write_bytes(payload)
-        prune_superseded(self.raw_root, keep_days=30)
+        prune_superseded(self.raw_root, keep_days=30, today=today)
         return "superseded"
 
     # ---- 标准化 ----

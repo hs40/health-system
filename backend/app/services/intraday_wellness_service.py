@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from app.domain.wellness_intraday import parse_stress_json_3min, parse_wellness_zip
 from app.services._backfill_common import atomic_write_json
+
+logger = logging.getLogger("hs.services.intraday_wellness")
 
 
 def _read_json_safe(path: Path) -> Any | None:
@@ -46,7 +49,10 @@ def extract_and_save_wellness_zip(
         return None
     out_path = derived_dir / f"{day.isoformat()}.json"
     if out_path.exists() and not force:
-        return json.loads(out_path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(out_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            logger.warning("日内压力派生缓存损坏，将从 ZIP 重建 (%s): %s", out_path, exc)
     parsed = parse_wellness_zip(zip_path.read_bytes(), date_str=day.isoformat())
     atomic_write_json(out_path, parsed)
     return parsed

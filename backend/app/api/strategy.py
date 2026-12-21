@@ -62,13 +62,12 @@ def _created_day(row) -> dt.date:  # noqa: ANN001
 
 @router.get("/current", response_model=StrategyResponse)
 def current(
-    type: str = Query(default="season"),  # noqa: A002
+    type: str | None = Query(default=None),  # noqa: A002
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> StrategyResponse:
-    """当前有效策略（无则初始化）。"""
-    _ = type
-    row = strategy_service.current(session, settings)
+    """当前有效策略（未传 type 时默认使用 settings.strategy_type，无则初始化）。"""
+    row = strategy_service.current(session, settings, strategy_type=type)
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND, "无有效策略版本")
     return _to_response(row)

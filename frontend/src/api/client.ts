@@ -60,6 +60,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         detail = { errors: body.detail }
       } else if (typeof body?.detail === 'string') {
         message = body.detail
+      } else if (typeof body?.reason === 'string') {
+        message = body.reason
       }
     } catch { /* 非 JSON 响应 */ }
     throw new ApiError(res.status, code, message, detail, echoed)

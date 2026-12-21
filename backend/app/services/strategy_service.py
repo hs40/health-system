@@ -157,11 +157,13 @@ def activate(session: Session, settings: Settings, version_id: str) -> str:
     return version_id
 
 
-def current(session: Session, settings: Settings):  # noqa: ANN201
+def current(session: Session, settings: Settings, *, strategy_type: str | None = None):  # noqa: ANN201
+    stype = strategy_type or settings.strategy_type
     store = StrategyVersionStore(session)
-    if (active := store.get_active(strategy_type=settings.strategy_type)) is None:
+    active = store.get_active(strategy_type=stype)
+    if active is None and stype == settings.strategy_type:
         ensure_initial_version(session, settings)
-        active = store.get_active(strategy_type=settings.strategy_type)
+        active = store.get_active(strategy_type=stype)
     return active
 
 

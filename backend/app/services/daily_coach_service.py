@@ -21,7 +21,7 @@ from app.domain.daily_adjustment import (
     evaluate_daily_adjustment,
     validate_session_against_verdict,
 )
-from app.domain.dates import local_today
+from app.domain.dates import local_now, local_today
 from app.domain.environment_rules import evaluate_environment
 from app.domain.indoor_cardio import NO_EQUIPMENT_CARDIO_PROMPT_HINT
 from app.domain.load.acwr import load_metrics_on
@@ -544,7 +544,7 @@ def _generate_daily_proposal_core(
     if proposed is not None and (gate.upload_blocked or verdict.decision is CoachDecision.REST):
         proposed = proposed.model_copy(update={"upload_allowed": False})
 
-    now = dt.datetime.now()
+    now = local_now(settings).replace(tzinfo=None)
     for old in session.exec(
         select(DailyPlanProposalRow).where(
             DailyPlanProposalRow.date == day, DailyPlanProposalRow.status == "pending"
@@ -663,7 +663,7 @@ def confirm_daily_proposal(
             if upload_res.garmin_workout_id:
                 row.garmin_workout_id = upload_res.garmin_workout_id
 
-    now = dt.datetime.now()
+    now = local_now(settings).replace(tzinfo=None)
     row.status = new_status
     if edited_session is not None and action == "confirm_proposed" and chosen is not None:
         row.proposed_session = chosen.model_dump(mode="json")

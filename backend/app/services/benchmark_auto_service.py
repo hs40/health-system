@@ -27,7 +27,9 @@ _THRESH_TOKENS = ("lthr", "阈值", "threshold", "tempo", "测试")
 _COOPER_TOKENS = ("cooper", "12min", "测试")
 
 
-def activity_date_of(act: dict[str, Any], fallback: dt.date) -> dt.date:
+def activity_date_of(
+    act: dict[str, Any], fallback: dt.date, *, tz_name: str = "Asia/Shanghai"
+) -> dt.date:
     start_local = act.get("startTimeLocal")
     if isinstance(start_local, str) and len(start_local) >= 10:
         try:
@@ -38,7 +40,9 @@ def activity_date_of(act: dict[str, Any], fallback: dt.date) -> dt.date:
     if isinstance(start_gmt, str) and len(start_gmt) >= 10:
         try:
             parsed = dt.datetime.fromisoformat(start_gmt.replace("Z", "+00:00"))
-            return parsed.astimezone(ZoneInfo("Asia/Shanghai")).date()
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=dt.UTC)
+            return parsed.astimezone(ZoneInfo(tz_name)).date()
         except ValueError:
             pass
     return fallback
@@ -67,13 +71,14 @@ def iter_raw_activity_files(
 
 
 def _load_recent_activities(
-    raw_root: Path, start: dt.date, end: dt.date
+    raw_root: Path, start: dt.date, end: dt.date, *, tz_name: str = "Asia/Shanghai"
 ) -> list[tuple[dt.date, dict[str, Any]]]:
     return [
         (d, act)
         for file_day, acts in iter_raw_activity_files(raw_root, start=start, end=end, pad_days=1)
         for act in (acts or ())
-        if isinstance(act, dict) and start <= (d := activity_date_of(act, file_day)) <= end
+        if isinstance(act, dict)
+        and start <= (d := activity_date_of(act, file_day, tz_name=tz_name)) <= end
     ]
 
 
@@ -122,7 +127,8 @@ def auto_derive_benchmarks(
     has_strict_pullup = False
     flex_sessions_28d, flex_minutes_28d, last_flex_date = 0, 0.0, None
 
-    for act_day, act in _load_recent_activities(raw_root, start_84, target):
+    tz_name = str(getattr(settings, "sched_tz", None) or "Asia/Shanghai")
+    for act_day, act in _load_recent_activities(raw_root, start_84, target, tz_name=tz_name):
         type_key = str((act.get("activityType") or {}).get("typeKey") or "").lower()
         act_name = str(act.get("activityName") or type_key).strip()
         name_low = act_name.lower()

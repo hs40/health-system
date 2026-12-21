@@ -40,7 +40,12 @@ def calc_ies_and_gradients(
     *,
     time_to_half_peak_ms: float | None = None,
 ) -> dict[str, float | None]:
-    """发力指数 IES=F_mm/T_m、起动梯度 S=F_0.5/T_0.5、加速梯度 A=F_0.5/(T_m-T_0.5)。"""
+    """发力指数 IES=F_mm/T_m、起动梯度 S=F_0.5/T_0.5、加速梯度 A=F_0.5/(T_m-T_0.5)。
+
+    注：``force_0_50ms_n`` 与 ``max_rfd_n_per_s`` 为保留的测力台扩展入参，
+    待接入完整力-时间（F-t）曲线遥测数据时启用，当前版本不参与 IES/S/A 计算。
+    """
+    # 保留的测力台扩展入参（待接入完整 F-t 曲线时启用）
     _ = (force_0_50ms_n, max_rfd_n_per_s)
     t_m = max(0.01, time_to_peak_ms / 1000.0)
     ies = peak_force_n / t_m

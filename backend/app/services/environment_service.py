@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from app.adapters.weather import WeatherAdapter, WeatherResult
 from app.config import Settings
 from app.db.models import EnvironmentDailyRow
-from app.domain.dates import local_today
+from app.domain.dates import local_now, local_today
 from app.schemas.domain import EnvironmentDaily
 from app.storage.config_store import get_config, set_config
 from app.storage.environment_store import get_environment, upsert_environment
@@ -50,10 +50,12 @@ def set_locations(session: Session, locations: list[str]) -> None:
 def _unavailable(
     day: dt.date, *, location_id: str, location_name: str,
     lat: float | None = None, lon: float | None = None,
+    settings: Settings | None = None,
 ) -> EnvironmentDaily:
     return EnvironmentDaily(
         date=day, location_id=location_id, location_name=location_name,
-        lat=lat, lon=lon, available=False, source="qweather", fetched_at=dt.datetime.now(),
+        lat=lat, lon=lon, available=False, source="qweather",
+        fetched_at=local_now(settings).replace(tzinfo=None),
     )
 
 
@@ -69,9 +71,13 @@ def get_or_fetch_today_environment(
         and cached is not None
         and cached.available
         and cached.fetched_at is not None
-        and (dt.datetime.now() - cached.fetched_at).total_seconds() < max_age_sec
     ):
-        return cached
+        now_local = local_now(settings)
+        fetched = cached.fetched_at
+        if fetched.tzinfo is not None:
+            fetched = fetched.astimezone(now_local.tzinfo).replace(tzinfo=None)
+        if (now_local.replace(tzinfo=None) - fetched).total_seconds() < max_age_sec:
+            return cached
     try:
         fresh = fetch_environment(session, day, settings)
         if fresh is not None and fresh.available:
@@ -89,7 +95,8 @@ def fetch_environment(
     loc = adapter.resolve_training_location(location)
     if loc is None:
         env = _unavailable(
-            day, location_id="", location_name=location or settings.qweather_location
+            day, location_id="", location_name=location or settings.qweather_location,
+            settings=settings,
         )
         upsert_environment(session, env)
         return env
@@ -99,10 +106,11 @@ def fetch_environment(
     else:
         result = _pick_daily(adapter.daily(loc.lat, loc.lon, days=10), day, settings)
     env = (
-        _normalize(day, loc, result.data, result.available)
+        _normalize(day, loc, result.data, result.available, settings=settings)
         if result is not None and result.available
         else _unavailable(
-            day, location_id=loc.location_id, location_name=loc.name, lat=loc.lat, lon=loc.lon
+            day, location_id=loc.location_id, location_name=loc.name,
+            lat=loc.lat, lon=loc.lon, settings=settings,
         )
     )
     upsert_environment(session, env)
@@ -132,13 +140,17 @@ def _daily_date(item: dict, settings: Settings | None = None) -> dt.date | None:
                 tz = ZoneInfo(tz_name)
             except Exception:  # noqa: BLE001
                 tz = ZoneInfo("Asia/Shanghai")
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=tz)
             return parsed.astimezone(tz).date()
         return dt.date.fromisoformat(text[:10])
     except ValueError:
         return None
 
 
-def _normalize(day: dt.date, loc, data: dict, available: bool) -> EnvironmentDaily:
+def _normalize(
+    day: dt.date, loc, data: dict, available: bool, *, settings: Settings | None = None
+) -> EnvironmentDaily:
     raw = data.get("day") or data.get("now") or data
     daytime = raw.get("daytime") or {}
     text = _first_text(
@@ -166,7 +178,7 @@ def _normalize(day: dt.date, loc, data: dict, available: bool) -> EnvironmentDai
         weather_text=text, is_rain=(ptype == "rain" or "雨" in text),
         is_snow=(ptype == "snow" or "雪" in text),
         wind_scale=str(wind_scale) if wind_scale not in (None, "") else None,
-        source="qweather", fetched_at=dt.datetime.now(),
+        source="qweather", fetched_at=local_now(settings).replace(tzinfo=None),
     )
 
 

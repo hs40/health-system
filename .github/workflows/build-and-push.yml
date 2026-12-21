@@ -3,7 +3,7 @@
 #
 # 触发：
 #   - push main  → 推 :latest + :sha-<短哈希>
-#   - git tag v* → 推 :v<版本号> + :latest
+#   - git tag v* → 推 :v<版本号> + :sha-<短哈希>
 #
 # 镜像 secret-free：secrets/ 不在仓库中（gitignore + dockerignore），
 # 运行时通过 compose 卷挂载注入。
@@ -141,7 +141,7 @@ jobs:
             type=semver,pattern={{raw}}
             # 每次构建 → "sha-<短哈希>"
             type=sha,prefix=sha-,format=short
-            # 仅默认主分支或语义化发版 tag 更新 latest，避免旧分支/非标准构建覆盖 latest
+            # 仅默认主分支更新 latest，v* 发版 tag 推 :v<版本号>，避免旧分支/非标准构建覆盖 latest
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push

@@ -51,7 +51,12 @@ def _load_score_from_acwr(acwr: float, monotony_7d: float | None = None) -> floa
     return _clamp(base)
 
 
-def detect_data_tier(telemetry: DailyTelemetry, has_wearable_load: bool = True) -> DataTier:
+def detect_data_tier(
+    telemetry: DailyTelemetry,
+    has_wearable_load: bool = True,
+    *,
+    has_hrv_baseline: bool = True,
+) -> DataTier:
     """自动判定数据降级层级（T2 全源 / T1 穿戴客观 / T0 纯主观降级）。"""
     has_hrv = telemetry.ln_rmssd is not None or telemetry.rmssd_ms is not None
     has_wearable = has_hrv or any(
@@ -64,7 +69,7 @@ def detect_data_tier(telemetry: DailyTelemetry, has_wearable_load: bool = True) 
     )
     if not has_wearable:
         return DataTier.TIER_0_SUBJECTIVE_ONLY
-    if has_hrv and telemetry.wellness is not None and has_wearable_load:
+    if has_hrv and has_hrv_baseline and telemetry.wellness is not None and has_wearable_load:
         return DataTier.TIER_2_FULL
     return DataTier.TIER_1_WEARABLE
 
@@ -93,7 +98,11 @@ def assess_readiness(
 ) -> ReadinessState:
     """融合可用维度计算准备度（0–100）、分级信号灯、速度触发与过度训练分类。"""
     c = ctx or ReadinessContext()
-    tier = detect_data_tier(telemetry, has_wearable_load=c.has_wearable_load)
+    tier = detect_data_tier(
+        telemetry,
+        has_wearable_load=c.has_wearable_load,
+        has_hrv_baseline=(c.ln_rmssd_baseline_mean is not None),
+    )
     notes: list[str] = []
 
     sub_scores: list[tuple[float, float]] = []

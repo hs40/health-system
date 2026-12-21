@@ -239,6 +239,8 @@ class WeatherAdapter:
             return None
         candidates = self.lookup_city(target, number=3)
         if not candidates:
+            candidates = self.lookup_city(target, number=3, range_code=None)
+        if not candidates:
             return None
         exact = [c for c in candidates if target.endswith(c.name)]
         return exact[0] if exact else candidates[0]

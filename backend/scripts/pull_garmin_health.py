@@ -51,6 +51,7 @@ sys.path.insert(0, str(BACKEND))
 from app.adapters.garmin import RAW_REFRESH_WINDOW_DAYS, GarminAdapter  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db.session import session_scope  # noqa: E402
+from app.domain.dates import local_today  # noqa: E402
 from app.schemas.enums import AuditCategory  # noqa: E402
 from app.storage.audit_store import record as audit  # noqa: E402
 from app.storage.standard_store import upsert_standard  # noqa: E402
@@ -60,7 +61,7 @@ AUDIT_DIR = get_settings().audit_dir
 
 def resolve_days(days: int, since: str | None, until: str | None) -> list[dt.date]:
     """解析目标日期区间（升序、含首尾）。``--since`` 优先于 ``--days``。"""
-    end = dt.date.fromisoformat(until) if until else dt.date.today()
+    end = dt.date.fromisoformat(until) if until else local_today()
     start = (
         dt.date.fromisoformat(since)
         if since
@@ -102,12 +103,13 @@ def main(argv: list[str]) -> int:
 
     settings = get_settings()
     adapter = GarminAdapter(settings)
+    today = local_today(settings)
     window = (
-        max(1, (dt.date.today() - min(days)).days + 1)
+        max(1, (today - min(days)).days + 1)
         if args.force
         else RAW_REFRESH_WINDOW_DAYS
     )
-    cutoff = dt.date.today() - dt.timedelta(days=RAW_REFRESH_WINDOW_DAYS - 1)
+    cutoff = today - dt.timedelta(days=RAW_REFRESH_WINDOW_DAYS - 1)
     print(f"[plan] {days[0]} ~ {days[-1]}（{len(days)} 天）")
     if args.force:
         print(f"[plan] --force：覆盖窗口放宽到 {window} 天（历史修复模式）")

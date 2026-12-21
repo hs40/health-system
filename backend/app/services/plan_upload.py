@@ -149,14 +149,33 @@ def scheduled_on(settings: Settings, day: dt.date) -> list[dict]:
     return out
 
 
+def _match_scheduled_item(
+    items: list[dict], row: TrainingSessionRow, ts: TrainingSession
+) -> dict | None:
+    """按 garmin_workout_id 精确匹配，其次按规范化课表名匹配；不盲取无关课程。"""
+    if row.garmin_workout_id is not None:
+        target_wid = str(row.garmin_workout_id)
+        for it in items:
+            if it.get("workoutId") is not None and str(it.get("workoutId")) == target_wid:
+                return it
+    target_names = {
+        n for n in (_garmin_workout_name(ts).strip().lower(), ts.name.strip().lower()) if n
+    }
+    for it in items:
+        raw_name = str(it.get("title") or it.get("workoutName") or it.get("name") or "").strip()
+        if raw_name and raw_name.lower() in target_names:
+            return it
+    return None
+
+
 def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> UploadResult:
     """对 unknown 任务回读 Garmin 真实状态并落库，同时解锁 TaskRunRow。"""
     row, ts = _require_session(session, session_id)
     run = task_state.find_by_key(session, _idem(session_id))
-    if items := scheduled_on(settings, ts.date):
-        first = items[0]
-        row.garmin_workout_id = first.get("workoutId") or row.garmin_workout_id
-        row.garmin_scheduled_id = first.get("id") or first.get("scheduledWorkoutId")
+    items = scheduled_on(settings, ts.date)
+    if (matched := _match_scheduled_item(items, row, ts)) is not None:
+        row.garmin_workout_id = matched.get("workoutId") or row.garmin_workout_id
+        row.garmin_scheduled_id = matched.get("id") or matched.get("scheduledWorkoutId")
         row.status = SessionStatus.UPLOADED.value
         session.add(row)
         session.commit()
@@ -164,7 +183,7 @@ def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> 
             task_state.finish(session, run.id, TaskStatus.SUCCESS)
         audit(
             session, AuditCategory.UPLOAD, ref=session_id,
-            detail={"op": "reconcile", "result": "found", "item": first},
+            detail={"op": "reconcile", "result": "found", "item": matched},
             audit_dir=settings.audit_dir,
         )
         return UploadResult(
@@ -185,7 +204,8 @@ def reconcile_unknown(session: Session, session_id: str, settings: Settings) -> 
         )
     audit(
         session, AuditCategory.UPLOAD, ref=session_id,
-        detail={"op": "reconcile", "result": "not_found"}, audit_dir=settings.audit_dir,
+        detail={"op": "reconcile", "result": "not_found", "candidates_count": len(items)},
+        audit_dir=settings.audit_dir,
     )
     return UploadResult(
         session_id=session_id, status="failed", message="回读确认：Garmin 端无该日课程，可安全重传"

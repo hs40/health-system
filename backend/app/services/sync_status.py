@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db.models import SyncLedgerRow
+from app.domain.dates import local_now
 from app.schemas.enums import MessageCategory, MessageImportance
 from app.services.notify_service import send_message_once
 
@@ -41,7 +41,7 @@ def verification_message(
     )
 
 
-def build_sync_status(raw_root: Path) -> dict[str, Any]:
+def build_sync_status(raw_root: Path, settings: Settings | None = None) -> dict[str, Any]:
     """扫描本地 raw 目录覆盖情况（跳过以下划线开头的目录与无日期文件目录）。"""
     root = Path(raw_root)
     datasets: dict[str, dict[str, Any]] = {}
@@ -53,14 +53,14 @@ def build_sync_status(raw_root: Path) -> dict[str, Any]:
             if files:
                 datasets[d.name] = {"files": len(files), "latest": max(p.stem for p in files)}
     return {
-        "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "generated_at": local_now(settings).replace(tzinfo=None).isoformat(timespec="seconds"),
         "datasets": datasets,
     }
 
 
 def get_full_sync_status(session: Session, settings: Settings) -> dict[str, Any]:
     """汇总本地 raw 覆盖、同步账本统计与最近一次云端校验结果。"""
-    status = build_sync_status(Path(settings.raw_data_dir) / "garmin")
+    status = build_sync_status(Path(settings.raw_data_dir) / "garmin", settings)
     ledger = session.exec(select(SyncLedgerRow)).all()
     status["sync_ledger"] = {
         "rows": len(ledger),
