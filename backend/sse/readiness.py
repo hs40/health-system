@@ -64,6 +64,7 @@ def detect_data_tier(
         for v in (
             telemetry.rhr_bpm,
             telemetry.sleep_score,
+            telemetry.sleep_hours,
             telemetry.body_battery_morning,
         )
     )

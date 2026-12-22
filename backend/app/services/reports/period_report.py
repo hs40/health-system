@@ -21,6 +21,7 @@ from app.db.models import (
 )
 from app.domain.adjustment import DayJudgment, build_week_execution
 from app.domain.algo_version import algo_versions
+from app.domain.dates import local_now
 from app.errors import AppError
 from app.schemas.api import MonthlyReport, WeeklyReport
 from app.schemas.domain import StandardDaily
@@ -116,7 +117,9 @@ def _collect_period(
         )
     ).all()
     strategy = build_strategy_link(
-        session, report_generated_at=dt.datetime.now(), data_range=(start, end),
+        session,
+        report_generated_at=local_now(settings).replace(tzinfo=None),
+        data_range=(start, end),
         rule_version=settings.risk_rule_version,
         model_version=getattr(settings, "llm_model_reasoning", "") or "",
         strategy_type=settings.strategy_type,

@@ -192,14 +192,18 @@ def evaluate_spst_vbt(req: SPSTBiomechRequest) -> SPSTBiomechReport:
     alerts.extend(l3_alerts)
 
     asym_pct: float | None = None
-    if (
-        (req.left_limb_metric is not None and req.right_limb_metric is not None)
-        or req.hq_ratio_pct is not None
-        or req.single_leg_hop_diff_cm is not None
-    ):
+    if req.left_limb_metric is not None and req.right_limb_metric is not None:
         asym_pct, sym_alerts = audit_lower_limb_symmetry(
-            req.left_limb_metric or 0.0,
-            req.right_limb_metric or 0.0,
+            req.left_limb_metric,
+            req.right_limb_metric,
+            hq_ratio_pct=req.hq_ratio_pct,
+            single_leg_hop_diff_cm=req.single_leg_hop_diff_cm,
+        )
+        alerts.extend(sym_alerts)
+    elif req.hq_ratio_pct is not None or req.single_leg_hop_diff_cm is not None:
+        _, sym_alerts = audit_lower_limb_symmetry(
+            0.0,
+            0.0,
             hq_ratio_pct=req.hq_ratio_pct,
             single_leg_hop_diff_cm=req.single_leg_hop_diff_cm,
         )

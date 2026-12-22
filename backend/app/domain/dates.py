@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 DEFAULT_TZ_NAME = "Asia/Shanghai"
 
 
-def _resolve_tz(settings: Any = None) -> ZoneInfo:
+def local_tz(settings: Any = None) -> ZoneInfo:
     if isinstance(settings, str) and settings.strip():
         tz_name = settings.strip()
     else:
@@ -20,9 +20,12 @@ def _resolve_tz(settings: Any = None) -> ZoneInfo:
         return ZoneInfo(DEFAULT_TZ_NAME)
 
 
+_resolve_tz = local_tz
+
+
 def local_now(settings: Any = None) -> dt.datetime:
     """返回配置时区下的当前带时区时间（默认 Asia/Shanghai）。"""
-    return dt.datetime.now(_resolve_tz(settings))
+    return dt.datetime.now(local_tz(settings))
 
 
 def local_today(settings: Any = None) -> dt.date:

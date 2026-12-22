@@ -116,7 +116,7 @@ def load_local_fit_ids() -> set[str]:
     """本地已有 FIT 的 activityId 集合。"""
     if not FIT_DIR.is_dir():
         return set()
-    return {p.stem for p in FIT_DIR.glob("*.fit")}
+    return {p.stem.split("_")[0] for p in FIT_DIR.glob("*.fit")}
 
 
 def fetch_all_activities(client: Any) -> list[dict]:

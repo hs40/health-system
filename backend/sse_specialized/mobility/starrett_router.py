@@ -67,6 +67,16 @@ def run_starrett_5step_funnel(req: MobilityDiagnosisRequest) -> MobilityPrescrip
             allow_stretching=not is_hyper,
             stage="step1_motor_control_audit",
             funnel_step_reached=1,
+            forbidden_stretch_types=(
+                [
+                    StretchType.STATIC,
+                    StretchType.PASSIVE,
+                    StretchType.PNF,
+                    StretchType.BALLISTIC,
+                ]
+                if is_hyper
+                else [StretchType.BALLISTIC]
+            ),
             motor_control_prerequisite=[
                 "Bracing Sequence（中立脊柱 20% 腹内压锁定）",
                 "One-Joint Rule（脊柱固定后再做肩/髋球窝扭矩外旋）",

@@ -39,6 +39,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import os
@@ -202,11 +203,14 @@ def run_step(step: Step, log, *, dry_run: bool) -> Result:
         print(f"    [error] {e}", flush=True)
         return Result(step.key, step.label, False, -2, seconds, [f"spawn failed: {e}"])
 
+    log_lock = threading.Lock()
+
     def _drain(stream, sink: list[str], tag: str, logfile) -> None:
         for line in stream:  # type: ignore[union-attr]
             line = line.rstrip("\n")
             sink.append(line)
-            logfile.write(line + tag + "\n")
+            with log_lock:
+                logfile.write(line + tag + "\n")
 
     t_out = threading.Thread(target=_drain, args=(proc.stdout, out_lines, "", log), daemon=True)
     t_err = threading.Thread(
@@ -225,17 +229,21 @@ def run_step(step: Step, log, *, dry_run: bool) -> Result:
                 if ln.strip():
                     print(f"    {ln}", flush=True)
             reported_lines = len(out_lines)
-            log.flush()
+            with log_lock:
+                log.flush()
             last_report = time.monotonic()
         elif time.monotonic() - last_report >= STEP_STALL_WARN_SEC:
             wait = int(time.monotonic() - last_report)
             print(f"    [stall] 已 {wait}s 无输出，仍在运行…", flush=True)
-            log.write(f"    [stall] 已 {wait}s 无输出\n")
-            log.flush()
+            with log_lock:
+                log.write(f"    [stall] 已 {wait}s 无输出\n")
+                log.flush()
             last_report = time.monotonic()
         if time.monotonic() - started > STEP_TIMEOUT_SEC:
             timed_out = True
             proc.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=5)
             break
 
     t_out.join(timeout=5)

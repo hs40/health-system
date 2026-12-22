@@ -42,12 +42,13 @@ const mkBar = (name: string, color: string, data: number[]) => ({
   data,
 })
 
-const mkMetricLine = (name: string, color: string, data: number[], dashed = false) => ({
+const mkMetricLine = (name: string, color: string, data: (number | null)[], dashed = false) => ({
   name,
   type: 'line' as const,
   yAxisIndex: 0,
   smooth: true,
   symbol: 'none',
+  connectNulls: false,
   data,
   lineStyle: { width: dashed ? 1.8 : 2, ...(dashed ? { type: 'dashed' as const } : {}), color },
   itemStyle: { color },
@@ -170,9 +171,9 @@ export function TrainingLoadSection() {
     ],
     series: [
       ...barSeries,
-      mkMetricLine('CTL (42d)', '#2563EB', days.map((d) => d.ctl_42d ?? 0)),
-      mkMetricLine('ATL (7d)', '#FF5A1F', days.map((d) => d.atl_7d ?? 0), true),
-      mkMetricLine('TSB (42d)', '#10B981', days.map((d) => d.tsb_42d ?? 0)),
+      mkMetricLine('CTL (42d)', '#2563EB', days.map((d) => d.ctl_42d ?? null)),
+      mkMetricLine('ATL (7d)', '#FF5A1F', days.map((d) => d.atl_7d ?? null), true),
+      mkMetricLine('TSB (42d)', '#10B981', days.map((d) => d.tsb_42d ?? null)),
       {
         name: '有氧/综合 ACWR',
         type: 'line',

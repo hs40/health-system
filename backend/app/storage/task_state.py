@@ -117,37 +117,38 @@ def blocking_recompute_task(
     stale_after: dt.timedelta = STALE_TASK_AFTER,
 ) -> TaskRunRow | None:
     """判定是否存在阻塞中的重算任务：超时僵尸任务自动标记 failed 并审计。"""
-    running = running_recompute_task(session)
-    if running is None:
-        return None
-    if dt.datetime.now() - running.started_at < stale_after:
-        return running
+    resolved_audit_dir = audit_dir
+    while True:
+        running = running_recompute_task(session)
+        if running is None:
+            return None
+        now = dt.datetime.now()
+        if now - running.started_at < stale_after:
+            return running
 
-    session.rollback()
-    age_h = (dt.datetime.now() - running.started_at).total_seconds() / 3600.0
-    message = (
-        f"重算任务启动 {age_h:.1f} 小时后仍无终态，判定进程已死，"
-        f"按僵尸任务终止（checkpoint={running.checkpoint}）"
-    )
-    finish(
-        session,
-        running.id,
-        TaskStatus.FAILED,
-        error=TaskError(code=ErrorCode.EXTERNAL_TIMEOUT.value, message=message),
-    )
-    if audit_dir is None:
-        from app.config import get_settings
+        age_h = (now - running.started_at).total_seconds() / 3600.0
+        message = (
+            f"重算任务启动 {age_h:.1f} 小时后仍无终态，判定进程已死，"
+            f"按僵尸任务终止（checkpoint={running.checkpoint}）"
+        )
+        finish(
+            session,
+            running.id,
+            TaskStatus.FAILED,
+            error=TaskError(code=ErrorCode.EXTERNAL_TIMEOUT.value, message=message),
+        )
+        if resolved_audit_dir is None:
+            from app.config import get_settings
 
-        audit_dir = get_settings().audit_dir
-    audit(
-        session,
-        AuditCategory.TASK,
-        ref=running.id,
-        detail={
-            "reason": "stale_recompute",
-            "age_hours": round(age_h, 2),
-            "checkpoint": running.checkpoint,
-        },
-        audit_dir=audit_dir,
-    )
-    return None
+            resolved_audit_dir = get_settings().audit_dir
+        audit(
+            session,
+            AuditCategory.TASK,
+            ref=running.id,
+            detail={
+                "reason": "stale_recompute",
+                "age_hours": round(age_h, 2),
+                "checkpoint": running.checkpoint,
+            },
+            audit_dir=resolved_audit_dir,
+        )

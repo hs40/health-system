@@ -64,10 +64,10 @@ class RiskInput:
     spo2_lowest: int | None = None
 
     def to_state_input(self) -> DataStateInput:
-        return DataStateInput(
-            rhr_today=self.resting_heart_rate,
-            **{k: getattr(self, k) for k in _STATE_SHARED_FIELDS},
-        )
+        vals = {k: getattr(self, k) for k in _STATE_SHARED_FIELDS}
+        if isinstance(vals.get("hrv_status"), str):
+            vals["hrv_status"] = vals["hrv_status"].strip().upper()
+        return DataStateInput(rhr_today=self.resting_heart_rate, **vals)
 
 
 def evaluate(inp: RiskInput) -> RiskAssessment:

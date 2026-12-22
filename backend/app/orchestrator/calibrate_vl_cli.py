@@ -19,6 +19,7 @@ from app.db.models import AthleteProfileRow, StandardDailyRow, TrainingLoadRow
 from app.db.session import engine
 from app.domain import load as load_domain
 from app.domain.dates import local_today
+from app.domain.lifestyle import parse_lifestyle_raw
 from app.domain.load.sports import running as run_mod
 from app.domain.training_profile import effective_lthr_bpm
 from app.storage import raw_store
@@ -32,8 +33,7 @@ def _has_alcohol_flag(raw_root: Path, day: dt.date) -> bool:
     ll = raw_store.read_raw_json(raw_root, "lifestyle_logging", day)
     if not isinstance(ll, dict):
         return False
-    text = json.dumps(ll, ensure_ascii=False).lower()
-    return "alcohol" in text or "饮酒" in text or "酒" in text
+    return bool(parse_lifestyle_raw(ll, day).get("alcohol"))
 
 
 def _strength_session_hrss(

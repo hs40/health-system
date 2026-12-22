@@ -38,7 +38,7 @@ def check_cc2_gate(
     *,
     clutch_flag_sec: float = 0.0,
 ) -> None:
-    """CC2 进阶硬件门控：顺风旗推举需抓握顺风旗>=10s；摔跤手桥需 CC1 桥第10式满级。"""
+    """CC2 进阶硬件门控：顺风旗推举需抓握>=10s；摔跤手桥需 CC1 桥第6式（Full Bridge）。"""
     c = chain.lower()
     if c == "press_flag" and clutch_flag_sec < 10.0:
         raise GuardrailViolationError(

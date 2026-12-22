@@ -120,8 +120,8 @@ class StrengthSetInput(BaseModel):
     unilateral: bool = False
     is_bodyweight: bool = False
     bodyweight_factor: float = Field(ge=0.0, le=2.0, default=0.0)
-    rir: float | None = None
-    ri: float | None = None
+    rir: float | None = Field(default=None, ge=0.0, le=10.0)
+    ri: float | None = Field(default=None, ge=0.0, le=100.0)
     movement_pattern_8: str | None = None
     hamstring_locus: Literal["none", "proximal_hip_hinge", "distal_knee_flexion", "both"] = "none"
 

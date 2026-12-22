@@ -384,6 +384,8 @@ def _merge_sse_bridge_verdict(
             elif inp.is_night_shift_yesterday:
                 decision = CoachDecision.DOWNGRADE
                 allowed = [Sport.RUNNING.value, Sport.MOBILITY.value]
+                if max_hr_zone not in ("Z1", "Z2"):
+                    max_hr_zone = "Z2"
             else:
                 decision = (
                     CoachDecision.MAINTAIN if inp.is_deload_week else CoachDecision.UPGRADE_MAKEUP
@@ -393,7 +395,8 @@ def _merge_sse_bridge_verdict(
                     if strength_forbidden
                     else [Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value]
                 )
-            max_hr_zone = "Z4" if max_hr_zone in ("Z1", "Z2") else max_hr_zone
+            if decision is not CoachDecision.DOWNGRADE and max_hr_zone in ("Z1", "Z2"):
+                max_hr_zone = "Z4"
         else:
             if weather_swap_needed:
                 decision = CoachDecision.WEATHER_SWAP
@@ -401,6 +404,8 @@ def _merge_sse_bridge_verdict(
             elif inp.is_night_shift_yesterday:
                 decision = CoachDecision.DOWNGRADE
                 allowed = [Sport.RUNNING.value, Sport.MOBILITY.value]
+                if max_hr_zone not in ("Z1", "Z2"):
+                    max_hr_zone = "Z2"
             else:
                 decision = CoachDecision.MAINTAIN
                 allowed = (
@@ -408,12 +413,16 @@ def _merge_sse_bridge_verdict(
                     if strength_forbidden
                     else [Sport.RUNNING.value, Sport.STRENGTH.value, Sport.MOBILITY.value]
                 )
-            if max_hr_zone in ("Z1", "Z2") and verdict.decision in (
-                CoachDecision.REST, CoachDecision.DOWNGRADE
+            if (
+                decision is not CoachDecision.DOWNGRADE
+                and max_hr_zone in ("Z1", "Z2")
+                and verdict.decision in (CoachDecision.REST, CoachDecision.DOWNGRADE)
             ):
                 max_hr_zone = "Z4"
             # 若释放了旧规则的休息/降级误报，清除旧阻断理由避免自相矛盾
-            if verdict.decision in (CoachDecision.REST, CoachDecision.DOWNGRADE):
+            if decision is not CoachDecision.DOWNGRADE and verdict.decision in (
+                CoachDecision.REST, CoachDecision.DOWNGRADE
+            ):
                 reasons = [
                     "SSE 客观仲裁判定维持原计划（已释放旧规则误报）",
                 ]

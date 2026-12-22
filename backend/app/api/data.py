@@ -51,6 +51,13 @@ def get_series(
     field = _METRIC_FIELDS.get(metric)
     if field is None:
         raise AppError(ErrorCode.VALIDATION, f"不支持的指标: {metric}")
+    if from_ > to:
+        raise AppError(ErrorCode.VALIDATION, f"起始日期不能晚于结束日期: {from_} > {to}")
+    if (to - from_).days > SERIES_MAX_DAYS:
+        raise AppError(
+            ErrorCode.VALIDATION,
+            f"查询跨度不能超过 {SERIES_MAX_DAYS} 天（当前 {(to - from_).days} 天）",
+        )
     rows = list_date_range(session, StandardDailyRow, from_, to)
     points = [
         SeriesPoint(date=r.date, value=float(val))

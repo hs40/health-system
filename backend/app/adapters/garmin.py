@@ -11,11 +11,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.domain import load as load_domain
-from app.domain.dates import local_today
+from app.domain.dates import local_today, local_tz
 from app.domain.garmin_standardize import (
     _epoch_ms_to_local as _epoch_ms_to_local,
 )
@@ -120,7 +119,7 @@ def prune_superseded(
         except ValueError:
             try:
                 file_day = dt.datetime.fromtimestamp(
-                    p.stat().st_mtime, tz=ZoneInfo("Asia/Shanghai")
+                    p.stat().st_mtime, tz=local_tz()
                 ).date()
             except OSError:
                 continue

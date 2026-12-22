@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import sys
@@ -122,9 +123,10 @@ def sync_section(profile: str) -> dict[str, Any]:
     out: dict[str, Any] = {"profile": profile}
 
     if LOG_DIR.joinpath("daily-last.json").exists():
-        out["last_run"] = json.loads(LOG_DIR.joinpath("daily-last.json").read_text("utf-8"))
+        with contextlib.suppress(json.JSONDecodeError, UnicodeDecodeError, OSError):
+            out["last_run"] = json.loads(LOG_DIR.joinpath("daily-last.json").read_text("utf-8"))
 
-    audit = ROOT / "data" / "audit"
+    audit = _SETTINGS.audit_dir
     reports = sorted(audit.glob("cloud-verify-*.json"), reverse=True)
     blocks: dict[str, dict[str, Any]] = {}
     latest_file = None
@@ -156,16 +158,20 @@ def sync_section(profile: str) -> dict[str, Any]:
 
     pulls = sorted(audit.glob("health-pull-*.json"))
     if pulls:
-        report = json.loads(pulls[-1].read_text("utf-8"))
-        out["health_pull"] = {
-            "file": pulls[-1].name,
-            "generated_at": report.get("generated_at"),
-            "written": report.get("written"),
-            "superseded": report.get("superseded"),
-            "frozen": report.get("frozen"),
-            "drift": len(report.get("drift") or []),
-            "errors": len(report.get("errors") or []),
-        }
+        try:
+            report = json.loads(pulls[-1].read_text("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+            report = None
+        if isinstance(report, dict):
+            out["health_pull"] = {
+                "file": pulls[-1].name,
+                "generated_at": report.get("generated_at"),
+                "written": report.get("written"),
+                "superseded": report.get("superseded"),
+                "frozen": report.get("frozen"),
+                "drift": len(report.get("drift") or []),
+                "errors": len(report.get("errors") or []),
+            }
     return out
 
 

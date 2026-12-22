@@ -83,11 +83,7 @@ RUN chmod +x /app/entrypoint.sh
 # 不直接看退出码——Debian 的 nginx.conf 带 ``user www-data;``，在任何
 # 「非 root 或缺该用户」的环境里 -t 会因这个无关原因返回非零，那会把
 # 一个无害的环境差异变成构建失败。``[warn]`` 同样放过。
-RUN nginx -t -c /etc/nginx/nginx.conf > /tmp/nginx-t.log 2>&1 || true; \
-    if grep -qE '\[(emerg|error)\]' /tmp/nginx-t.log; then \
-        echo "nginx 配置校验失败：" ; cat /tmp/nginx-t.log ; exit 1 ; \
-    fi ; \
-    echo "nginx 配置校验通过" ; rm -f /tmp/nginx-t.log
+RUN nginx -t -c /etc/nginx/nginx.conf
 
 EXPOSE 80
 

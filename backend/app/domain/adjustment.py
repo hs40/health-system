@@ -182,16 +182,26 @@ def judge_day(
         j.status = ExecutionStatus.SUBSTITUTED
         return j
     j.actual_min = round(sum(float(a.get("minutes") or 0.0) for a in matching), 1)
-    hrs = [a["average_hr"] for a in matching if a.get("average_hr") is not None]
-    if hrs:
-        j.actual_zone = _hr_zone(sum(hrs) / len(hrs))
+    hr_pairs = [
+        (float(a["average_hr"]), max(0.0, float(a.get("minutes") or 0.0)))
+        for a in matching
+        if a.get("average_hr") is not None
+    ]
+    if hr_pairs:
+        w_sum = sum(w for _, w in hr_pairs)
+        avg_hr = (
+            sum(hr * w for hr, w in hr_pairs) / w_sum
+            if w_sum > 0
+            else sum(hr for hr, _ in hr_pairs) / len(hr_pairs)
+        )
+        j.actual_zone = _hr_zone(avg_hr)
     if planned_min is None or planned_min <= 0:
         j.status, j.notes = ExecutionStatus.OTHER, ("计划时长缺失，无法判定时长",)
         return j
-    j.duration_met = actual_min >= planned_min - DURATION_TOLERANCE_MIN
+    j.duration_met = j.actual_min >= planned_min - DURATION_TOLERANCE_MIN
     if target_zone is None:
         j.notes = (_NO_TARGET_NOTE,)
-    elif hrs:
+    elif hr_pairs:
         j.intensity_met, j.notes = (j.actual_zone == target_zone), (_INTENSITY_LIMIT_NOTE,)
     else:
         j.notes = (_NO_HR_NOTE,)

@@ -283,7 +283,10 @@ def _running_structure_conflicts(
                 if st.get("repeat") and isinstance(st.get("steps"), list) else [(1, st)]
             )
             for rep, item in subs:
-                if (zone_int(f"Z{item.get('hr_zone')}") or 0) >= 4:
+                raw_z = item.get("hr_zone")
+                z_str = str(raw_z).upper() if raw_z is not None else ""
+                z_key = z_str if z_str.startswith("Z") else f"Z{z_str}"
+                if (zone_int(z_key) or 0) >= 4:
                     high_s += rep * float(item.get("duration_sec") or 0)
                     has_hi = True
         if _zone(d.session) in _HARD:

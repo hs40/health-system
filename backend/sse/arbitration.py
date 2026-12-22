@@ -38,6 +38,7 @@ class ArbitrationContext:
     resistance_cv_pct: float | None = None
     weekly_load_spike_pct: float | None = None
     planned_modality: SportModality = SportModality.RUNNING
+    planned_is_low_intensity: bool = False
     concurrent_endurance_before_strength_hours: float | None = None
     next_heavy_squat_in_hours: float | None = None
     hiit_sessions_this_week: int = 0
@@ -291,6 +292,7 @@ def arbitrate(
         )
     if env.volume_multiplier < 1.0 or env.force_indoor_cardio or env.warm_up_extension_min > 0:
         vol_mult = min(vol_mult, env.volume_multiplier)
+    if env.advisories:
         p2_hits.extend(env.advisories)
     if (
         telemetry.long_haul_flight_in_hours is not None
@@ -351,6 +353,7 @@ def arbitrate(
         c.next_heavy_squat_in_hours is not None
         and c.next_heavy_squat_in_hours <= 24.0
         and c.planned_modality is SportModality.RUNNING
+        and not c.planned_is_low_intensity
     ):
         blocked.append("RUNNING_HIIT_BEFORE_STRENGTH")
         p3_hits.append(

@@ -403,7 +403,8 @@ def evaluate_day_for_host(
             ls = load_daily_lifestyle(
                 session, day, settings, sd=sd_eff, week_plan=week_plan
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("加载每日生活日志失败(%s): %s", day, exc)
             ls = {}
     eff_night_today = bool(is_night_shift_today or ls.get("night_shift_today"))
     eff_night_yest = bool(is_night_shift_yesterday or ls.get("night_shift_prev"))

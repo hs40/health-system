@@ -176,7 +176,7 @@ export function SystemConfigSection() {
                 器材分级
                 <select className={`mt-1 w-full ${SMALL_CLS}`} value={f.equipmentTier} onChange={(e) => patch('equipmentTier', e.target.value)}>
                   <option value="tier1_home">Tier 1 居家徒手+哑铃</option>
-                  <option value="tier2_home_rack">Tier 2 居家龙门架</option>
+                  <option value="tier2_home_plus">Tier 2 居家龙门架</option>
                   <option value="tier3_gym">Tier 3 商业健身房</option>
                 </select>
               </label>

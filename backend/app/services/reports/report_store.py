@@ -25,7 +25,9 @@ def _upsert_report_row(session: Session, model_cls, key_field: str, key_val, pay
 
 
 def _persist(session: Session, report: DailyReport, settings: Settings) -> None:
-    _upsert_report_row(session, DailyReportRow, "date", report.date, report.model_dump(mode="json"))
+    version = _upsert_report_row(
+        session, DailyReportRow, "date", report.date, report.model_dump(mode="json")
+    )
     r = report.risk
     risk_row = session.exec(
         select(RiskAssessmentRow).where(RiskAssessmentRow.date == report.date)
@@ -59,7 +61,7 @@ def _persist(session: Session, report: DailyReport, settings: Settings) -> None:
     )
     audit(
         session, AuditCategory.CALCULATION, ref=ref,
-        detail={"report_version": report.version, "quality": report.quality.grade.value},
+        detail={"report_version": version, "quality": report.quality.grade.value},
         audit_dir=settings.audit_dir,
     )
 

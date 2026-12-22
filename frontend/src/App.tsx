@@ -27,8 +27,15 @@ const navStyle = ({ isActive }: { isActive: boolean }) => ({ color: isActive ? '
 const navCls = (extra: string) => ({ isActive }: { isActive: boolean }) =>
   `${extra} rounded-[var(--hs-r-sm)] px-2.5 py-1.5 text-[var(--hs-fs-small)] font-semibold transition ${isActive ? '' : 'hover:bg-[var(--hs-surface-2)]'}`
 
-const useTodayEnv = (staleTime?: number) =>
-  useQuery<EnvironmentResponse>({ queryKey: ['environment', 'today'], queryFn: () => api.get(`/api/environment/daily?date=${todayISO()}`), retry: false, staleTime })
+const useTodayEnv = (staleTime?: number) => {
+  const today = todayISO()
+  return useQuery<EnvironmentResponse>({
+    queryKey: ['environment', 'today', today],
+    queryFn: () => api.get(`/api/environment/daily?date=${today}`),
+    retry: false,
+    staleTime,
+  })
+}
 
 export default function App() {
   const [drawer, setDrawer] = useState<'env' | 'messages' | null>(null)
@@ -210,7 +217,9 @@ function MessagesDrawerBody({ onOpenLink }: { onOpenLink: (link: string) => void
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>共 {items.length} 条 · 未读 {unread} 条</span>
+        <span className="text-[var(--hs-fs-micro)]" style={{ color: 'var(--hs-ink-4)' }}>
+          共 {items.length} 条 · 未读 {unread} 条{items.length > 60 ? '（仅展示最近 60 条）' : ''}
+        </span>
         <button className="hs-btn" aria-label="全部标记已读" onClick={() => { setErr(null); markAll.mutate() }} disabled={busy || unread === 0}>
           {markAll.isPending ? '处理中…' : '全部标记已读'}
         </button>

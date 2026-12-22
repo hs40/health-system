@@ -383,6 +383,7 @@ def get_specialized_catalog(
             it for it in data["sports"] if not ql or ql in str(it).lower()
         ]
         out["total"] = len(inj_items)
+        out["totals"] = {"injuries": len(inj_items), "sports": len(sp_items)}
         out["items"] = inj_items[offset : offset + limit]
         out["injuries_total"] = len(inj_items)
         out["injuries"] = inj_items[offset : offset + limit]
@@ -404,6 +405,11 @@ def get_specialized_catalog(
             faults_list = list(raw_faults)
         faults_items = [it for it in faults_list if not ql or ql in str(it).lower()]
         out["total"] = len(areas_items)
+        out["totals"] = {
+            "areas": len(areas_items),
+            "pains": len(pains_items),
+            "faults": len(faults_items),
+        }
         out["items"] = areas_items[offset : offset + limit]
         out["areas_total"] = len(areas_items)
         out["areas"] = areas_items[offset : offset + limit]

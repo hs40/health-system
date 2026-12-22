@@ -61,7 +61,7 @@ export default function DailyPage() {
     invalidateReport(qc, 'daily', targetDay)
     qc.invalidateQueries({ queryKey: ['dailyProposal', targetDay] })
     qc.invalidateQueries({ queryKey: ['environment', 'today'] })
-    qc.invalidateQueries({ queryKey: ['loadSeries'] })
+    qc.invalidateQueries({ queryKey: ['load-series'] })
     qc.invalidateQueries({ queryKey: ['series'] })
   }
   const runSync = useActionMutation<unknown, string>({

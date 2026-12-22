@@ -31,6 +31,9 @@ export function Drawer({
         aria-hidden={!open}
       />
       <aside
+        ref={(el) => {
+          if (el) el.inert = !open
+        }}
         className={`fixed right-0 top-0 z-50 flex h-full flex-col border-l transition-transform duration-200 ${
           open ? 'translate-x-0' : 'translate-x-full'
         }`}
@@ -40,8 +43,9 @@ export function Drawer({
           borderColor: 'var(--hs-border)',
           boxShadow: '-12px 0 40px -24px rgba(16,21,28,.35)',
         }}
-        role="dialog"
-        aria-modal="true"
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? true : undefined}
+        aria-hidden={!open}
         aria-label={title}
       >
         <header

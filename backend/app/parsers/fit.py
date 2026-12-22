@@ -260,7 +260,7 @@ def _cross_check(data: bytes, normalized: dict[str, list[dict[str, Any]]]) -> di
     return {
         "mismatches": mm,
         "ok": not mm,
-        "sdk_counts": dict(sorted(normalized.items())),
+        "sdk_counts": {k: len(v) for k, v in sorted(normalized.items())},
         "fitdecode_counts": dict(sorted(fd_counts.items())),
     }
 

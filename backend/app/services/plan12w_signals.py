@@ -44,13 +44,20 @@ def _recent_run_volume_28d(
     return _opt_float(rec_run.get("avg_duration_min")), None
 
 
+def _sport_items(by_sport: dict | None) -> dict:
+    if not isinstance(by_sport, dict):
+        return {}
+    items = by_sport.get("items")
+    return items if isinstance(items, dict) else by_sport
+
+
 def _outdoor_ef_and_decoupling(session: Session, as_of: dt.date) -> tuple[float | None, bool]:
     rows = session.exec(
         select(TrainingLoadRow).where(
             TrainingLoadRow.date >= as_of - dt.timedelta(days=27), TrainingLoadRow.date <= as_of
         )
     ).all()
-    run_rows = [r for r in rows if "running" in (r.by_sport or {})]
+    run_rows = [r for r in rows if "running" in _sport_items(r.by_sport)]
     cut = as_of - dt.timedelta(days=13)
     decs = [
         float(r.decoupling_pct) for r in run_rows

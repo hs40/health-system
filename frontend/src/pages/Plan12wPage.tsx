@@ -92,12 +92,13 @@ export default function Plan12wPage() {
     if (!schedule.initialized && plan.data) setSchedule(scheduleFromPlan(plan.data))
   }, [schedule.initialized, plan.data])
 
-  const saveSchedule = useActionMutation<Plan12Week, { payload: Plan12WeekScheduleUpdateRequest; notice?: string }>({
+  const saveSchedule = useActionMutation<Plan12Week, { payload: Plan12WeekScheduleUpdateRequest; notice?: string; prev: ScheduleState }>({
     mutationFn: ({ payload }) => api.put('/api/reports/plan12w/night-shifts', payload),
     setStatus: (m) => setStatusMsg(m),
     successMsg: (_, vars) => vars.notice,
     errorPrefix: '保存夜班排班失败',
     onSuccess: (res) => { qc.setQueryData(['plan12w'], res); setSchedule(scheduleFromPlan(res)) },
+    onError: (_err, vars) => setSchedule(vars.prev),
   })
 
   const roll = useActionMutation<Plan12Week, boolean>({
@@ -124,11 +125,13 @@ export default function Plan12wPage() {
   })
 
   const commitSchedule = (patch: Partial<ScheduleState>, notice?: string) => {
+    const prev = schedule
     const next = { ...schedule, ...patch }
     setSchedule(next)
     saveSchedule.mutate({
       payload: { anchor_date: currentMonday, night_shift_days: next.nightShifts, no_night_shift_weeks: next.noNightWeeks, confirmed_schedule_weeks: next.confirmedWeeks },
       notice,
+      prev,
     })
   }
 
@@ -505,7 +508,14 @@ function AutoBenchmarkCard() {
           </div>
 
           {schedMsg && (
-            <div className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)] font-medium" style={{ borderColor: 'var(--hs-p4)', background: 'var(--hs-p4-soft)', color: 'var(--hs-p4)' }}>
+            <div
+              className="rounded-[var(--hs-r-sm)] border px-3 py-2 text-[var(--hs-fs-small)] font-medium"
+              style={
+                schedMsg.startsWith('安排失败')
+                  ? { borderColor: 'var(--hs-p1)', background: 'var(--hs-p1-soft)', color: 'var(--hs-p1)' }
+                  : { borderColor: 'var(--hs-p4)', background: 'var(--hs-p4-soft)', color: 'var(--hs-p4)' }
+              }
+            >
               {schedMsg}
             </div>
           )}

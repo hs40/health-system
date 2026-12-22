@@ -18,6 +18,7 @@ from app.domain.adjustment import (
 )
 from app.domain.algo_version import algo_versions
 from app.domain.baseline import compute_all
+from app.domain.dates import local_now
 from app.domain.dates import week_start as _week_start_of
 from app.domain.load import SPORT_TIERS, TIER_COUNTED, hr_mod
 from app.domain.load.types import VS_INSUFFICIENT, VS_UNREGISTERED
@@ -536,7 +537,7 @@ def generate_daily(
         lifestyle=lifestyle, algo_versions=algo_versions(), version=1,
     )
     report.strategy = build_strategy_link(
-        session, report_generated_at=dt.datetime.now(),
+        session, report_generated_at=local_now(settings).replace(tzinfo=None),
         data_range=(_BASELINE_HISTORY_START, day), rule_version=risk.rule_version,
         model_version=getattr(settings, "llm_model_daily", "") or "",
         risk_state=risk.priority.value, strategy_type=settings.strategy_type,

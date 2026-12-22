@@ -26,6 +26,8 @@ class HrZoneStats:
     tempo_pct: float = 0.0
     high_pct: float = 0.0
     polarized_ok: bool = True
+    max_hr: int = hr_mod.MAX_HR
+    rest_hr: int = hr_mod.REST_HR_BASELINE
 
     def to_dict(self) -> dict:
         return {
@@ -38,8 +40,8 @@ class HrZoneStats:
             "high_pct": self.high_pct,
             "polarized_ok": self.polarized_ok,
             "method": hr_mod.HR_METHOD,
-            "max_hr": hr_mod.MAX_HR,
-            "rest_hr": hr_mod.REST_HR_BASELINE,
+            "max_hr": self.max_hr,
+            "rest_hr": self.rest_hr,
         }
 
 
@@ -83,4 +85,6 @@ def summarize(
         tempo_pct=tempo_pct,
         high_pct=high_pct,
         polarized_ok=polarized_ok,
+        max_hr=max_hr,
+        rest_hr=rest_hr,
     )

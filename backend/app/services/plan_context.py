@@ -14,6 +14,7 @@ from app.db.models import (
     TrainingSessionRow,
     WeeklyPlanRow,
 )
+from app.domain.dates import local_now
 from app.domain.prescription import complete_steps
 from app.schemas.api import Plan12Week, PlanEvaluation, WeeklyPlan
 from app.schemas.domain import DailyReport, TrainingSession
@@ -23,7 +24,9 @@ from app.services.report_link import build_strategy_link
 
 def strategy_link(session: Session, settings: Settings, start: dt.date, end: dt.date) -> dict:
     return build_strategy_link(
-        session, report_generated_at=dt.datetime.now(), data_range=(start, end),
+        session,
+        report_generated_at=local_now(settings).replace(tzinfo=None),
+        data_range=(start, end),
         rule_version=settings.risk_rule_version,
         model_version=getattr(settings, "llm_model_daily", "") or "",
         strategy_type=settings.strategy_type,

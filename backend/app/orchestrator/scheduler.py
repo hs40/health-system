@@ -205,6 +205,7 @@ def _run_downstream(session, target, settings, out: dict, sync) -> None:
             env = fetch_environment(session, target, settings)
             out["steps"]["environment"] = "ok" if env.available else "unavailable"
         except Exception as exc:  # noqa: BLE001
+            session.rollback()
             logger.warning("拉取当日实时天气失败（不阻断后续链路）: %s", exc)
             out["steps"]["environment"] = f"failed: {exc}"
 

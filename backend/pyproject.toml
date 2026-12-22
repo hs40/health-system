@@ -1,6 +1,6 @@
 [project]
 name = "health-system-backend"
-version = "5.0.9"
+version = "5.0.10"
 description = "健康运动管理系统 · 后端（FastAPI + python-garminconnect）"
 requires-python = ">=3.12"
 dependencies = [

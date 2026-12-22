@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
             start = dt.date.fromisoformat(args.start)
         else:
             latest = _latest_load_date(session)
-            start = max(latest or today, today - dt.timedelta(days=args.days))
+            start = min(latest or today, today - dt.timedelta(days=args.days))
         out = recompute_service.request(session, min(start, today))
 
     print(

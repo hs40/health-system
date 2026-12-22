@@ -58,7 +58,9 @@ class StandardScore:
 
     @property
     def display(self) -> int:
-        return max(1, int(self.score + 0.5)) if self.computed else 0
+        if not self.computed or self.score <= 0:
+            return 0
+        return max(1, int(self.score + 0.5))
 
     def to_dict(self) -> dict:
         return {

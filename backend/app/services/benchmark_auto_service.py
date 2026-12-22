@@ -7,13 +7,12 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db.models import FitnessBenchmarkRow
-from app.domain.dates import local_today
+from app.domain.dates import local_today, local_tz
 from app.domain.strength.assessment import build_recommended_test_workouts
 from app.errors import AppError
 from app.schemas.api import WeeklyPlan
@@ -42,7 +41,7 @@ def activity_date_of(
             parsed = dt.datetime.fromisoformat(start_gmt.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=dt.UTC)
-            return parsed.astimezone(ZoneInfo(tz_name)).date()
+            return parsed.astimezone(local_tz(tz_name)).date()
         except ValueError:
             pass
     return fallback

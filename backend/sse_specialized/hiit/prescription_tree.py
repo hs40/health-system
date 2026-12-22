@@ -121,6 +121,7 @@ def prescribe_hiit_session(req: HIITPrescriptionRequest) -> HIITSessionPrescript
             eff_relief_sec = 240
             eff_sets_count = 1
             eff_reps_per_set = 3
+            eff_intensity = min(eff_intensity, 100.0)
             hr_allowed = eff_work_sec >= 90 and eff_intensity <= 100.0
     elif modality == "swimming":
         erg = pool_css_session_adapter(req.profile.css_sec_per_100m or 105.0, eff_reps_per_set)

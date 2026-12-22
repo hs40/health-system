@@ -54,11 +54,11 @@ HRV_BALANCED_STATUS = "BALANCED"
 
 
 def hrv_available(status: str | None) -> bool:
-    return status is not None and status not in _HRV_UNAVAILABLE
+    return status is not None and status.strip().upper() not in ("", "NONE")
 
 
 def hrv_unbalanced(status: str | None) -> bool:
-    return hrv_available(status) and status != HRV_BALANCED_STATUS
+    return hrv_available(status) and status.strip().upper() != HRV_BALANCED_STATUS
 
 
 def _hrv_effective_delta(inp: Any, th: dict) -> tuple[float, bool]:
@@ -123,7 +123,7 @@ def _p2_hrv(i: Any, _s: DataState, t: dict) -> bool:
     return (
         (hrv is not None and i.hrv_baseline is not None and hrv < i.hrv_baseline - delta)
         or (hrv is not None and low is not None and hrv < low)
-        or str(i.hrv_status or "").upper() in ("LOW", "UNBALANCED")
+        or str(i.hrv_status or "").strip().upper() in ("LOW", "UNBALANCED")
     )
 
 

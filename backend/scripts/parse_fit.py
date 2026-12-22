@@ -266,7 +266,7 @@ def main() -> int:
     if args.only:
         wanted = set(args.only)
         files = [p for p in files if p.stem.split("_")[0] in wanted]
-    if args.limit:
+    if args.limit > 0:
         files = files[: args.limit]
     if not files:
         print(f"[parse_fit] 未找到 FIT 文件，跳过：{FIT_DIR}")

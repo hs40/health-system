@@ -82,7 +82,7 @@ export default function OpsPage() {
   const sync = useActionMutation<SyncResponse, string>({
     mutationFn: (d) => api.post('/api/ops/sync', { mode: 'incremental', date: d }),
     setStatus: (m) => setMessage(m), errorPrefix: '同步失败',
-    invalidate: [['tasks'], ['audit'], ['health'], ['daily'], ['dailyProposal'], ['environment', 'today'], ['syncStatus']],
+    invalidate: [['tasks'], ['audit'], ['health'], ['daily'], ['dailyProposal'], ['environment', 'today'], ['syncStatus'], ['load-series'], ['weekly'], ['monthly']],
     successMsg: (data) =>
       `同步完成（${data.date}）：${data.sync.status}，新写入 ${data.sync.written.length}，跳过 ${data.sync.skipped.length}，缺失 ${data.sync.missing.length}，错误 ${Object.keys(data.sync.errors || {}).length}` +
       (data.report ? ` · 优先级 ${data.report.priority ?? '—'}（${data.report.data_state ?? '—'} 态）/ 质量 ${data.report.quality}` : ''),

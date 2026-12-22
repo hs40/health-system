@@ -99,7 +99,7 @@ def _check_types_and_range(payload: dict) -> CheckResult:
         v = payload.get(key)
         if v is None:
             continue
-        if not isinstance(v, (int, float)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
             msg = f"{key} 非数值：{type(v).__name__}"
             return CheckResult("range", "参数类型和范围有效", False, msg)
         if not (0.0 <= float(v) <= 1.0):

@@ -58,8 +58,11 @@ def _effective_sets_total(row: TrainingLoadRow) -> float:
 
 
 def _flexibility_activity_count(row: TrainingLoadRow) -> float:
+    raw = row.by_sport or {}
+    items = raw.get("items") if isinstance(raw, dict) else None
+    sport_map = items if isinstance(items, dict) else raw
     return float(
-        sum(1 for k in (row.by_sport or {}) if any(tok in str(k).lower() for tok in _FLEX_TOKENS))
+        sum(1 for k in (sport_map or {}) if any(tok in str(k).lower() for tok in _FLEX_TOKENS))
     )
 
 
